@@ -8,7 +8,7 @@ targetSdk = "37"
 minSdk = "30"
 
 # AndroidX / Compose
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 activityCompose = "1.13.0"
 navigationCompose = "2.10.2"
 lifecycle = "2.11.0"

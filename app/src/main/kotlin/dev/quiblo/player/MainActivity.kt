@@ -22,10 +22,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.model.Appearance
@@ -69,8 +73,17 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                 ) {
-                    ConsentGate {
-                        ProfileGate { QuibloApp() }
+                    // The gates draw bare columns of text. Without a surface under them their text
+                    // is the default content colour, black, which vanished when the phone turned
+                    // ink (`BUG-067`). The surface sets the background and `onBackground` for
+                    // everything below, the app's own `Scaffold` included.
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        ConsentGate {
+                            ProfileGate { QuibloApp() }
+                        }
                     }
                 }
             }

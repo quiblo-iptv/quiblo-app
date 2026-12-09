@@ -15,8 +15,6 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
-## 0.35.0
-
 ### Changed
 
 - **The phone now looks like the television.** The same ink background, warm white text and one
@@ -39,6 +37,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ### Fixed
 
+- **The first screens on the phone are readable on the new dark look (`BUG-067`).** A fresh install
+  opened on an empty dark page with only a *Next* button: the words of the first-launch screens,
+  and the title of the profile chooser after them, were drawn black on ink. They are now the same
+  warm white as the rest of the app, and no longer sit under the status bar.
 - **An episode the provider answers with nothing is asked again, and is no longer called a format
   Quiblo cannot play (`BUG-066`).** A provider sometimes answers a film or an episode with an empty
   reply — when the account's one screen is still counted, or when the file is not really there.

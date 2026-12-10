@@ -35,11 +35,16 @@ Quiblo is free software under the GPLv3 and comes with no warranty of any kind.<
     <string name="profile_welcome">Welcome to Quiblo</string>
     <string name="profile_who">Who is watching?</string>
     <string name="profile_detail">Favourites and what you have half-watched are kept per person. Playlists and settings are shared.</string>
-    <string name="profile_add">Add</string>
+    <string name="profile_add">Add profile</string>
     <string name="profile_name">Name</string>
     <string name="profile_guest">Guest</string>
     <string name="profile_guest_detail">Nothing is kept when the session ends</string>
     <!-- FEAT-039: what a long press on a profile does, for TalkBack. -->
     <string name="profile_edit">Rename, change face or delete</string>
-    <string name="profile_continue_as_guest">Continue as guest</string>
+    <string name="profile_manage_hint">Press and hold a profile to rename it, change its face or delete it.</string>
+    <string name="profile_pick_face">Pick a face</string>
+    <!-- What TalkBack says for one of the faces on offer: "Face 3 of 12". -->
+    <string name="profile_face_label">Face %1$d of %2$d</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_cancel">Cancel</string>
 </resources>

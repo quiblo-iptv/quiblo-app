@@ -15,6 +15,23 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Changed
+
+- **Choosing who is watching on the phone now looks like the television.** Round tiles for each
+  profile, then *Add profile*, then *Guest*, centred under one question. Adding somebody is a step
+  of its own: type a name and pick one of twelve faces made from it, the same twelve the television
+  offers for that name. Renaming a profile or changing its face offers the same faces. The old
+  symbols (a star, a paw, a rocket…) are no longer offered, but a profile that has one keeps it.
+
+### Fixed
+
+- **No more text standing one letter to a line on the phone.** *Get a key* in Settings → Film
+  information ran down the edge of the card, and in portrait the player's title ran from the top of
+  the screen to the bottom. Buttons that do not fit now move to the next line. In portrait the
+  player's buttons sit on their own line under a title of up to two lines. Profile, backup,
+  category and series buttons wrap the same way at large font sizes.
+- **The player's buttons no longer hide under the lock** when the lock is moved to the right.
+
 ## 0.36.0
 
 ### Changed

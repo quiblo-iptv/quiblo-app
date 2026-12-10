@@ -20,7 +20,8 @@ package dev.quiblo.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -60,6 +61,7 @@ import dev.quiblo.designsystem.openLink
  * The key is stored encrypted, alongside playlist passwords rather than beside the playback
  * preferences, because that is what it is.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MetadataSettingsCard(
     savedKey: String?,
@@ -104,8 +106,12 @@ internal fun MetadataSettingsCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(
+            // A flow, not a row. Three buttons side by side are wider than a phone's card, and a
+            // row hands whatever is left to the last one — which drew *Get a key* one letter to a
+            // line down the right edge. A button that does not fit goes to the next line whole.
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(top = 12.dp),
             ) {
                 Button(
@@ -159,6 +165,7 @@ internal fun MetadataSettingsCard(
  * and a spinner for an hour says nothing. The scan does not belong to this screen — leaving
  * and coming back finds it where it is.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CatalogueScan(
     state: MetadataScanState,
@@ -221,8 +228,9 @@ private fun CatalogueScan(
             )
         }
 
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(top = 12.dp),
         ) {
             if (isWorking) {

@@ -63,7 +63,11 @@ data class AvatarFace(
 )
 
 /**
- * The set on offer, in the order the chooser shows them.
+ * The symbols the phone's chooser used to offer.
+ *
+ * **No longer offered, still drawn.** Both apps now offer generated faces
+ * ([GeneratedFacePicker]); a profile that chose one of these before keeps it, because what is
+ * stored is the key and every key here must go on drawing.
  *
  * Symbols rather than drawn portraits. `015` calls these "illustrated faces" and this is the
  * honest version of that: nine recognisable shapes on nine backgrounds, shipped as vectors that

@@ -22,10 +22,25 @@ plugins {
 
 android {
     namespace = "dev.quiblo.feature.player"
+
+    testOptions {
+        unitTests {
+            // Robolectric renders the real Compose UI, which needs the module's resources
+            // and a working `android.*` implementation rather than stubbed methods.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
     implementation(projects.core.data)
     implementation(projects.core.model)
     implementation(projects.core.media)
+
+    // The player's top bar is drawn at a phone's width under Robolectric. See `PlayerTopBarTest`.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testRuntimeOnly(libs.junit.vintage.engine)
 }

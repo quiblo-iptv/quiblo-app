@@ -1,6 +1,7 @@
 # FEAT-042 Automated Tests
 
-`ProfileChooserTest`, Robolectric at `w360dp`, drawing `ProfileChooserContent` without a ViewModel.
+`ProfileChooserTest`, Robolectric at `w360dp` in native graphics mode, drawing `ProfileChooserContent`
+without a ViewModel.
 
 | Test | Asserts |
 | --- | --- |
@@ -12,3 +13,8 @@
 | `a profile with no name cannot be saved, and cancel goes back to the tiles` | Save disabled; Cancel → tiles |
 
 `ManageProfilesTest` still covers rename and delete through `EditProfileDialog`.
+
+## Run result
+
+2026-12-10: all six **PASSED**, with `ManageProfilesTest` (four, its delete taps now scrolling to the
+button inside the dialog's scrolling body) and the television's 142 unit tests.

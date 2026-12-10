@@ -54,8 +54,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.quiblo.player"
-        versionCode = 63
-        versionName = "0.36.0"
+        versionCode = 64
+        versionName = "0.36.1"
     }
 
     buildFeatures {

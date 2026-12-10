@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.36.1
+
 ### Changed
 
 - **Choosing who is watching on the phone now looks like the television.** Round tiles for each

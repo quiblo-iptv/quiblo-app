@@ -24,7 +24,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -304,6 +305,7 @@ private fun LazyListScope.cardItem(content: @Composable () -> Unit) = item {
     Box(modifier = Modifier.padding(bottom = 16.dp)) { content() }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackupCard(
     isWorking: Boolean,
@@ -327,7 +329,10 @@ private fun BackupCard(
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Button(onClick = onExport, enabled = !isWorking) {
                     Text(text = stringResource(R.string.settings_backup_export))
                 }

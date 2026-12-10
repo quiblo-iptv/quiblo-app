@@ -20,7 +20,8 @@ package dev.quiblo.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
  * here: the chooser already exists, already handles the guest case, and two ways to do one
  * thing is how they come to disagree.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileCard(
     name: String?,
@@ -74,7 +76,12 @@ internal fun ProfileCard(
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A flow, so the second button moves under the first rather than being squeezed
+            // into a column of letters when the words are long or the type is large.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 OutlinedButton(onClick = onSwitch) {
                     Text(stringResource(R.string.settings_profile_switch))
                 }

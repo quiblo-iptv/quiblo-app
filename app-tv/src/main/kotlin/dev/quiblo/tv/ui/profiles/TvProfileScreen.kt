@@ -74,8 +74,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Profile
 import dev.quiblo.designsystem.BoringAvatar
+import dev.quiblo.designsystem.OFFERED_FACE_COUNT
 import dev.quiblo.designsystem.ProfileAvatar
 import dev.quiblo.designsystem.generatedAvatarKey
+import dev.quiblo.designsystem.offeredFaceSeed
 import dev.quiblo.feature.settings.ProfilesViewModel
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
@@ -412,12 +414,9 @@ private fun AvatarChoice(seed: String, isChosen: Boolean, onClick: () -> Unit) {
 /**
  * The seed behind the [index]th face offered for [name].
  *
- * A blank name still has to generate something — the picker is on screen before anybody has
- * typed — so it falls back to the app's own name rather than hashing an empty string, which
- * would give every unnamed profile on every device the identical dozen.
+ * The design system's, so the phone offers a name the same twelve faces the television does.
  */
-private fun avatarSeed(name: String, index: Int): String =
-    "${name.trim().ifEmpty { SEED_FALLBACK }}#$index"
+private fun avatarSeed(name: String, index: Int): String = offeredFaceSeed(name, index)
 
 /**
  * One tile.
@@ -547,13 +546,10 @@ private const val GUEST_KEY = "__guest__"
  * more here than choice does: a viewer who has to walk a scrolling row to see the options cannot
  * compare them, and this is a decision worth about four seconds.
  */
-private const val AVATAR_CHOICES = 12
+private const val AVATAR_CHOICES = OFFERED_FACE_COUNT
 
 /** Small enough that twelve sit on one line, big enough to tell apart from a sofa. */
 private val CHOICE_SIZE = 56.dp
-
-/** Used when nothing has been typed yet, so an unnamed profile is still offered real faces. */
-private const val SEED_FALLBACK = "quiblo"
 
 /**
  * One profile's name, face and the way out of existence, on a remote (`FEAT-039`).

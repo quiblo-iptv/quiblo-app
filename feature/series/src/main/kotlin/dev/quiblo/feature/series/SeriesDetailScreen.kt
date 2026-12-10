@@ -23,6 +23,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -687,13 +689,16 @@ private fun RefreshMetadata(
  *
  * Both are remembered per series, per profile, so this is the last time they touch them.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeriesArrangement(
     preference: SeriesPreference,
     onMerged: (Boolean) -> Unit,
     onDescending: (Boolean) -> Unit,
 ) {
-    Row(
+    // A flow, so at a large font size the second chip moves under the first instead of being
+    // squeezed until its label stands one letter to a line.
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {

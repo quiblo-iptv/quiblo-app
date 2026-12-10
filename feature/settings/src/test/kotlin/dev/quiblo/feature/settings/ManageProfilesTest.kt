@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import dev.quiblo.core.model.Profile
 import org.junit.Assert.assertEquals
@@ -82,7 +83,7 @@ class ManageProfilesTest {
         showManager()
 
         compose.onNodeWithText("Alex").performClick()
-        compose.onNodeWithText("Delete this profile").performClick()
+        compose.onNodeWithText("Delete this profile").performScrollTo().performClick()
         compose.onNodeWithText("Delete Alex?").assertIsDisplayed()
         compose.onNodeWithText("Delete").performClick()
 
@@ -94,7 +95,7 @@ class ManageProfilesTest {
         showManager()
 
         compose.onNodeWithText("Sam").performClick()
-        compose.onNodeWithText("Delete this profile").performClick()
+        compose.onNodeWithText("Delete this profile").performScrollTo().performClick()
         compose.onNodeWithText("Keep").performClick()
 
         assertTrue(deleted.isEmpty())

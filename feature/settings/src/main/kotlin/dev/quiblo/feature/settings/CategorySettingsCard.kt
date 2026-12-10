@@ -21,6 +21,8 @@ package dev.quiblo.feature.settings
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -72,6 +74,7 @@ import dev.quiblo.core.model.MediaKind
  * whether they are moving the categories or the outer settings screen. 420dp shows roughly
  * a dozen rows, which is enough to orient without dominating the screen.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CategorySettingsCard(
     selectedKind: MediaKind,
@@ -104,7 +107,7 @@ internal fun CategorySettingsCard(
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MediaKind.entries.forEach { kind ->
                     FilterChip(
                         selected = kind == selectedKind,

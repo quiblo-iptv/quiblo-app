@@ -161,7 +161,9 @@
     <string name="settings_profiles_done">Done</string>
     <string name="settings_profiles_edit_title">Edit profile</string>
     <string name="settings_profiles_name">Name</string>
-    <string name="settings_profiles_face">Face</string>
+    <string name="settings_profiles_face">Pick a face</string>
+    <!-- What TalkBack says for one of the faces on offer: "Face 3 of 12". -->
+    <string name="settings_profiles_face_label">Face %1$d of %2$d</string>
     <string name="settings_profiles_save">Save</string>
     <string name="settings_profiles_cancel">Cancel</string>
     <string name="settings_profiles_delete">Delete this profile</string>

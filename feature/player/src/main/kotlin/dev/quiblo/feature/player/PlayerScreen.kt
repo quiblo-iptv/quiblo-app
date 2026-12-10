@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -84,7 +85,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -92,6 +95,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -121,6 +126,27 @@ private val SUBTITLE_NOTICE_BOTTOM_PADDING = 96.dp
 
 /** Below the top bar, so the playback info overlay never sits under the back button. */
 private val INFO_TOP_PADDING = 64.dp
+
+/** Below the top bar when its buttons have a line of their own (see [TopBar]). */
+private val INFO_TOP_PADDING_TWO_LINES = 112.dp
+
+/** How far the top bar keeps from the side the floating lock is parked on. */
+private val LOCK_CLEARANCE = 56.dp
+
+/** The top bar's inset on the side without the lock. */
+private val BAR_EDGE = 8.dp
+
+/** Back and up to five buttons, at the 48dp every one of them is. */
+private val BACK_AND_ACTIONS_WIDTH = 288.dp
+
+/** The least room a title is given beside the buttons: about a dozen characters. */
+private val TITLE_MIN_WIDTH = 160.dp
+
+/**
+ * The narrowest bar that keeps the title beside its buttons: a portrait phone is narrower
+ * every time, and a landscape one never is.
+ */
+private val TITLE_BESIDE_ACTIONS_WIDTH = BACK_AND_ACTIONS_WIDTH + TITLE_MIN_WIDTH
 
 /**
  * Full-screen playback.
@@ -287,7 +313,7 @@ fun PlayerScreen(
                 diagnostics = diagnostics,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = INFO_TOP_PADDING),
+                    .padding(top = infoTopPadding()),
             )
         }
 
@@ -763,29 +789,11 @@ private fun PlayerControls(
         LockButton(isLocked = false, isTopLeft = isLockTopLeft, onClick = onLock)
 
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .padding(start = 56.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            TopBar(
+                title = state.item?.title.orEmpty(),
+                isLockTopLeft = isLockTopLeft,
+                onBack = onBack,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.player_back),
-                        tint = Color.White,
-                    )
-                }
-                Text(
-                    text = state.item?.title.orEmpty(),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
-                )
-
                 // Only for content that can actually be seeked. A live stream cannot, so
                 // the controller drops the request and the button does nothing — the same
                 // reasoning that hides the seek bar in AC-PLAY-02.
@@ -935,6 +943,88 @@ private fun PlayerControls(
             }
         }
     }
+}
+
+/**
+ * Back, the title, and the buttons that act on what is playing.
+ *
+ * **Two shapes, chosen by the width there is.** Side by side, five buttons and Back leave a
+ * portrait phone about one letter's width for the title, and a `Text` given one letter's width
+ * wraps after every letter: the title ran down the screen a character to a line, pushing the
+ * buttons into the middle of the picture. So where the title cannot have [TITLE_MIN_WIDTH]
+ * beside the buttons, the buttons move to a line of their own beneath it. A landscape phone has
+ * the room and keeps the single bar, with an over-long title ending in an ellipsis rather than
+ * growing the bar downwards over the film.
+ *
+ * The bar keeps clear of the lock on whichever side it is parked: it used to keep clear of the
+ * left only, so with the lock moved right it sat on top of the info button.
+ */
+@Composable
+internal fun TopBar(
+    title: String,
+    isLockTopLeft: Boolean,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .padding(
+                start = if (isLockTopLeft) LOCK_CLEARANCE else BAR_EDGE,
+                end = if (isLockTopLeft) BAR_EDGE else LOCK_CLEARANCE,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
+    ) {
+        val isRoomy = maxWidth >= TITLE_BESIDE_ACTIONS_WIDTH
+
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.player_back),
+                        tint = Color.White,
+                    )
+                }
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    // Bounded either way: a bar that grows with its title covers the picture.
+                    maxLines = if (isRoomy) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp),
+                )
+                if (isRoomy) actions()
+            }
+
+            if (!isRoomy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                    content = actions,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Where the playback info overlay starts: under the top bar, which is one line tall or two.
+ *
+ * The bar's own test — the width left beside the lock — so the two never disagree about which
+ * shape the bar took.
+ */
+@Composable
+private fun infoTopPadding(): Dp {
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val barWidth = windowWidth - LOCK_CLEARANCE - BAR_EDGE
+    return if (barWidth >= TITLE_BESIDE_ACTIONS_WIDTH) INFO_TOP_PADDING else INFO_TOP_PADDING_TWO_LINES
 }
 
 /**

@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The newest Android Robolectric 4.16 ships an image for. See `TvBrowseScrollStabilityTest`. */
 private const val ROBOLECTRIC_SDK = 34
@@ -53,6 +54,9 @@ private const val ROBOLECTRIC_SDK = 34
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [ROBOLECTRIC_SDK], application = Application::class)
+// Native graphics: real fonts measure real text. The legacy mode measures every string as if it
+// had no width, so a label squeezed to a letter a line would pass as one line.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerTopBarTest {
 
     @get:Rule

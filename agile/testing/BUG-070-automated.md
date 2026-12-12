@@ -14,5 +14,9 @@ then lets it finish.
 
 ## Run result
 
-Not run where it was written: Maven Central refused the module's test dependencies with
-`429 Too Many Requests`. CI is the first run.
+2026-12-12, CI run 48997287456 on `80fb5a4` (JDK 17, SDK 37): **PASSED** — `./gradlew test`
+across every module, `:feature:player` and so `PlayerLeftWhileOpeningTest` with it, plus
+`detektAll` and Android Lint.
+
+Not run where it was written, where Maven Central refused the module's test dependencies, and not
+run against the code as it was before the change.

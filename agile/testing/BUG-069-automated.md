@@ -23,15 +23,12 @@ dates, the provider's date, dropped titles, favourites and resume points.
 
 ## Run result
 
-2026-12-12, in a container with SDK 37. Maven Central answered most of the build's downloads with
-`429 Too Many Requests`, so only part of this could be run there:
+2026-12-12, CI run 48997287456 on `80fb5a4` (JDK 17, SDK 37): **PASSED** — assemble of both apps,
+`./gradlew test` across every module (so `LaunchSyncTest` and `CatalogueMergeTest` with them),
+`detektAll`, `coverageAll`, the licence check and Android Lint.
 
-- `LaunchSyncTest`: all eleven **PASSED**.
-- `:core:database` main and test sources **compiled**, Room's processor included, so the new query
-  and the merge are type- and SQL-checked.
-- `CatalogueMergeTest`: **not run** — Robolectric's runtime could not be downloaded.
-- `:app` and `:app-tv`: **not compiled** — their dependencies could not be downloaded. The edits to
-  `MainActivity`, `QuibloApp` and `TvApp` are unverified by a compiler.
-- `detektAll`, `lint`: **not run**.
+In the container this was written in, only `LaunchSyncTest` (11 of 11) and a compile of
+`:core:database` could be run: Maven Central refused the rest of the build's downloads with
+`429 Too Many Requests`.
 
-CI is the first full run.
+Not run against the code as it was before the change.

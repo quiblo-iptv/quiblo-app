@@ -180,6 +180,76 @@ class CatalogueMergeTest {
         assertEquals(3, db.channelDao().countForSource(SOURCE_ID))
     }
 
+    /**
+     * What lets the app ask on every launch rather than every four days.
+     *
+     * The merge used to rewrite every row it was handed. That is a rewrite of the whole table and
+     * of every index on it to record that nothing happened, and every write to this table re-runs
+     * every catalogue query on screen — so a launch that found nothing new would have redrawn the
+     * app it had just opened.
+     */
+    @Test
+    fun `a provider with nothing new costs no write at all`() = runTest {
+        seed()
+        val same = listOf(arriving("key-1", sortIndex = 1), arriving("key-2", sortIndex = 2))
+
+        assertEquals(0, db.channelDao().mergeForSource(SOURCE_ID, same, NOW))
+    }
+
+    @Test
+    fun `one new title costs one row`() = runTest {
+        seed()
+        val grown = listOf(
+            arriving("key-1", sortIndex = 1),
+            arriving("key-2", sortIndex = 2),
+            arriving("key-new", sortIndex = 3),
+        )
+
+        assertEquals(1, db.channelDao().mergeForSource(SOURCE_ID, grown, NOW))
+        assertEquals(3, db.channelDao().countForSource(SOURCE_ID))
+    }
+
+    /**
+     * A series that gained an episode: the same row, with a later date from the provider.
+     *
+     * This is the case the launch sync exists for, so it is asserted rather than assumed — a diff
+     * that compared identities and not contents would call this row unchanged.
+     */
+    @Test
+    fun `a title the provider has re-dated is written, and only that one`() = runTest {
+        seed()
+        val updated = listOf(
+            arriving("key-1", sortIndex = 1, addedAt = PROVIDER_DATE),
+            arriving("key-2", sortIndex = 2),
+        )
+
+        assertEquals(1, db.channelDao().mergeForSource(SOURCE_ID, updated, NOW))
+        assertEquals(PROVIDER_DATE, db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.addedAtEpochMillis)
+    }
+
+    /**
+     * Two qualities of one channel under one guide id share a stable key.
+     *
+     * They have always been folded onto the one row the key resolves to, the later listing
+     * winning. Writing the earlier one and then the later one arrived at the same row — and meant
+     * that row was written on every sync, which is a catalogue that is never "unchanged".
+     */
+    @Test
+    fun `a key the provider lists twice settles on the later listing and then stays put`() = runTest {
+        seed()
+        val twice = listOf(
+            arriving("key-1", name = "Channel HD", sortIndex = 1),
+            arriving("key-1", name = "Channel FHD", sortIndex = 2),
+            arriving("key-2", sortIndex = 2),
+        )
+
+        assertEquals(1, db.channelDao().mergeForSource(SOURCE_ID, twice, NOW))
+        assertEquals("Channel FHD", db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.name)
+        assertEquals(1L, db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.id)
+
+        assertEquals(0, db.channelDao().mergeForSource(SOURCE_ID, twice, NOW))
+    }
+
     private suspend fun seed() {
         db.sourceDao().insert(
             SourceEntity(
@@ -215,6 +285,7 @@ class CatalogueMergeTest {
         stableKey: String,
         name: String = "Dune",
         addedAt: Long? = null,
+        sortIndex: Int = 0,
     ) = ChannelEntity(
         sourceId = SOURCE_ID,
         name = name,
@@ -222,7 +293,7 @@ class CatalogueMergeTest {
         kind = "VOD",
         groupTitle = "Films",
         stableKey = stableKey,
-        sortIndex = 0,
+        sortIndex = sortIndex,
         addedAtEpochMillis = addedAt,
     )
 

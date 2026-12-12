@@ -71,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.data.CatalogueWarmup
+import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.datastore.ConsentStore
@@ -155,7 +156,29 @@ fun TvApp(
      */
     val warmup: CatalogueWarmup = koinInject()
     var warm by remember { mutableStateOf(false) }
+
+    /*
+     * And asking every provider what is new, which is the other thing those seconds are for.
+     *
+     * The catalogue used to be as old as the last scheduled sync — up to four days — so an episode
+     * published this morning was not there this evening. Now every launch that shows the splash
+     * asks; see `LaunchSync`. A launch that does not show it is an activity being recreated, which
+     * is not somebody opening the app, so it asks nothing and waits for nothing.
+     *
+     * Alongside the warm-up rather than before it: one is the network and the other is the disk.
+     * The splash holds for both and gives up at its own ceiling, and a sync that outlasts it
+     * carries on behind the app — the screens are database flows, so what it finds arrives.
+     */
+    val launchSync: LaunchSync = koinInject()
+    var asked by remember { mutableStateOf(!showSplash) }
+
     LaunchedEffect(Unit) {
+        if (!asked) {
+            launch {
+                launchSync.check()
+                asked = true
+            }
+        }
         warmup.warm()
         warm = true
     }
@@ -167,7 +190,7 @@ fun TvApp(
         splash = { reveal ->
             TvSplashScreen(
                 versionName = BuildConfig.VERSION_NAME,
-                isReady = warm,
+                isReady = warm && asked,
                 onPrepareReveal = reveal.onPrepare,
                 onRevealStart = reveal.onStart,
                 onSplashComplete = { showSplash = false },

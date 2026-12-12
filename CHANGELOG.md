@@ -15,6 +15,16 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **What your provider published today is in the app today.** The catalogue was only re-read every
+  four days, so a new episode or a new film could take that long to appear unless you found the
+  refresh button in Sources. Quiblo now asks every provider what is new each time it is opened,
+  while the splash is on screen. If the answer comes quickly the app opens already up to date; on
+  a very large account it opens after five seconds at most and the new titles arrive a moment
+  later. Nothing is lost by it: favourites, Continue Watching and the order of Recently Added are
+  kept, and when there is nothing new, nothing is touched (BUG-069).
+
 ## 0.36.1
 
 ### Changed

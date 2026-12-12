@@ -811,6 +811,10 @@ interface ChannelDao {
     @Query("DELETE FROM channels WHERE sourceId = :sourceId AND stableKey IN (:stableKeys)")
     suspend fun deleteByStableKeys(sourceId: Long, stableKeys: List<String>)
 
+    /** The stored rows behind [ids], whole, for [mergeForSource] to tell a changed row from an unchanged one. */
+    @Query("SELECT * FROM channels WHERE id IN (:ids)")
+    suspend fun rowsByIds(ids: List<Long>): List<ChannelEntity>
+
     /**
      * Folds a freshly parsed playlist into the one already stored, rather than swapping it.
      *
@@ -828,31 +832,55 @@ interface ChannelDao {
      * A title the provider has dropped is deleted, because a catalogue that only grows is not a
      * catalogue.
      *
+     * **Only what differs is written, and that is what lets this run on every launch.** It used to
+     * rewrite every row it was handed, which is a rewrite of a sixty-thousand-row table and of each
+     * of its nine indexes to record that nothing had happened — and every write to this table
+     * re-runs every catalogue query on screen. A provider that has added one film now costs one
+     * row, and one that has added nothing costs none: no write, so nothing on screen is asked to
+     * redraw itself.
+     *
+     * A stable key the provider lists twice — two qualities of one channel under one guide id is
+     * the ordinary case — has always been folded onto the one row the key resolves to, the later
+     * listing winning. That is unchanged; the earlier listings are skipped rather than written and
+     * then overwritten, because a row written twice a sync is a row that is never "unchanged".
+     *
      * @param now when this sync happened, for the titles the provider does not date.
+     * @return how many rows were removed or written. Zero is "the provider has nothing new".
      */
     @Transaction
     @Suppress("SpreadOperator")
-    suspend fun mergeForSource(sourceId: Long, channels: List<ChannelEntity>, now: Long) {
+    suspend fun mergeForSource(sourceId: Long, channels: List<ChannelEntity>, now: Long): Int {
         val held = identitiesForSource(sourceId).associateBy { it.stableKey }
-        val arriving = channels.map { it.stableKey }.toSet()
+        val lastListing = HashMap<String, Int>(channels.size)
+        channels.forEachIndexed { index, channel -> lastListing[channel.stableKey] = index }
 
-        held.keys.filterNot { it in arriving }
-            .chunked(INSERT_CHUNK_SIZE)
-            .forEach { deleteByStableKeys(sourceId, it) }
+        val dropped = held.keys.filterNot { it in lastListing }
+        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByStableKeys(sourceId, it) }
 
-        channels.map { channel ->
-            val existing = held[channel.stableKey]
-            channel.copy(
-                // Keeping the id is what lets anything already pointing at this row keep pointing
-                // at it. A new row takes whatever the database gives it.
-                id = existing?.id ?: 0L,
-                // The provider's date wins when it supplies one. Otherwise: the date we first saw
-                // it, kept if we have one and stamped now if this is the first time.
-                addedAtEpochMillis = channel.addedAtEpochMillis
-                    ?: existing?.addedAtEpochMillis
-                    ?: now,
-            )
-        }.chunked(INSERT_CHUNK_SIZE).forEach { insertAll(it) }
+        var written = 0
+        var offset = 0
+        channels.chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
+            val stored = rowsByIds(chunk.mapNotNull { held[it.stableKey]?.id }).associateBy { it.id }
+            val changed = chunk.mapIndexedNotNull { index, channel ->
+                val existing = held[channel.stableKey]
+                val merged = channel.copy(
+                    // Keeping the id is what lets anything already pointing at this row keep
+                    // pointing at it. A new row takes whatever the database gives it.
+                    id = existing?.id ?: 0L,
+                    // The provider's date wins when it supplies one. Otherwise: the date we first
+                    // saw it, kept if we have one and stamped now if this is the first time.
+                    addedAtEpochMillis = channel.addedAtEpochMillis
+                        ?: existing?.addedAtEpochMillis
+                        ?: now,
+                )
+                val superseded = existing != null && lastListing[channel.stableKey] != offset + index
+                merged.takeUnless { superseded || it == stored[it.id] }
+            }
+            if (changed.isNotEmpty()) insertAll(changed)
+            written += changed.size
+            offset += chunk.size
+        }
+        return dropped.size + written
     }
 
     companion object {

@@ -25,12 +25,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.model.Appearance
 import dev.quiblo.designsystem.QuibloSplashHost
@@ -47,6 +50,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : ComponentActivity() {
 
     private val appearanceRepository: PlayerSettingsRepository by inject()
+    private val launchSync: LaunchSync by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -56,6 +60,18 @@ class MainActivity : ComponentActivity() {
             // change, and a splash that replays every time one happens is a five-second wall in
             // front of an app the viewer is already inside.
             var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            // The splash's seconds are spent asking every provider what is new — see `LaunchSync`.
+            // Only on a launch that shows it: a rotation recreates this activity, and that is not
+            // somebody opening the app. The splash holds for the answer up to its ceiling; a sync
+            // that outlasts it carries on behind the app and what it finds arrives on screen.
+            var asked by remember { mutableStateOf(!showSplash) }
+            LaunchedEffect(Unit) {
+                if (!asked) {
+                    launchSync.check()
+                    asked = true
+                }
+            }
 
             // Collected here rather than inside the theme so the whole tree recomposes
             // against one value, and a change applies without restarting the app.
@@ -67,6 +83,9 @@ class MainActivity : ComponentActivity() {
                     splash = { reveal ->
                         QuibloSplashScreen(
                             versionName = BuildConfig.VERSION_NAME,
+                            durationMillis = SPLASH_CEILING_MILLIS,
+                            isReady = asked,
+                            minDurationMillis = SPLASH_FLOOR_MILLIS,
                             onPrepareReveal = reveal.onPrepare,
                             onRevealStart = reveal.onStart,
                             onSplashComplete = { showSplash = false },
@@ -90,3 +109,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/**
+ * The shortest the splash runs: the mark, the hit, the name and the dive. A launch whose providers
+ * have answered by then — or that has none to ask — leaves here, as every launch used to.
+ */
+private const val SPLASH_FLOOR_MILLIS = 2300L
+
+/**
+ * The longest it waits for a provider before showing the app anyway. The television's number, for
+ * the television's reason: a server that does not answer is not a phone stuck on a logo.
+ */
+private const val SPLASH_CEILING_MILLIS = 5000L

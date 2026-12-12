@@ -15,6 +15,23 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **What your provider published today is in the app today.** The catalogue was only re-read every
+  four days, so a new episode or a new film could take that long to appear unless you found the
+  refresh button in Sources. Quiblo now asks every provider what is new each time it is opened,
+  while the splash is on screen. If the answer comes quickly the app opens already up to date; on
+  a very large account it opens after five seconds at most and the new titles arrive a moment
+  later. Nothing is lost by it: favourites, Continue Watching and the order of Recently Added are
+  kept, and when there is nothing new, nothing is touched. Coming back to an app you left open
+  asks too, if it has been more than a quarter of an hour, so a television left on Quiblo
+  overnight is up to date when you pick up the remote (BUG-069).
+- **A film you backed out of no longer starts playing behind the catalogue.** Pressing back while
+  a film was still opening could leave its sound running under whatever you did next, with no
+  screen to stop it from. The same happened if you pressed Home at that moment, or picked a
+  subtitle and left before it loaded. And of two channels pressed quickly, the second now always
+  wins (BUG-070).
+
 ## 0.36.1
 
 ### Changed

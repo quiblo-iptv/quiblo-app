@@ -28,6 +28,7 @@ import dev.quiblo.core.data.ChannelLogoRepository
 import dev.quiblo.core.data.ChannelRepository
 import dev.quiblo.core.data.FeedRowCacheRepository
 import dev.quiblo.core.data.GuideRepository
+import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.LocalFileContentFetcher
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularTitlesRepository
@@ -235,4 +236,6 @@ val dataModule: Module = module {
             watchHistoryRepository = get(),
         )
     }
+    // One for the process: the splash and anything else that asks join the same run.
+    single { LaunchSync(sourceRepository = get()) }
 }

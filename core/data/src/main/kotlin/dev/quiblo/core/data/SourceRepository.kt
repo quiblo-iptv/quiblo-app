@@ -98,8 +98,9 @@ class SourceRepository(
      *
      * @param merge fold the answer into what is stored rather than swapping it. See
      *   [ChannelDao.mergeForSource]. Off for a refresh somebody asked for and is watching happen;
-     *   on for the scheduled one, which must not renumber a catalogue nobody is looking at or
-     *   declare a whole M3U playlist to be new every four days.
+     *   on for the scheduled one and the one every launch makes ([LaunchSync]), which must not
+     *   renumber a catalogue nobody asked to have rebuilt or declare a whole M3U playlist to be
+     *   new each time they run.
      */
     suspend fun refresh(sourceId: Long, merge: Boolean = false): RefreshOutcome {
         val source = sourceDao.findById(sourceId)?.toDomain()

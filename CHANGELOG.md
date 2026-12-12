@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.36.2
+
 ### Fixed
 
 - **What your provider published today is in the app today.** The catalogue was only re-read every

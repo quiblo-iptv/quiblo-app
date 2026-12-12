@@ -9,12 +9,14 @@
    scope of its own, shared between concurrent callers, and swallows a failure per source.
 3. `TvApp`: started beside the warm-up when the splash is showing; `isReady = warm && asked`.
 4. `MainActivity`: the same, with the splash given a floor of 2.3s and a ceiling of 5s.
+5. `TvAppBehindConsent` and `QuibloApp`: on `ON_START`, `checkOnReturn()` unless the player is on
+   top. It skips when the last run ended under fifteen minutes ago.
 
 ## Files Touched
 
 - `core/database/.../dao/Daos.kt`, `core/data/.../LaunchSync.kt`, `.../SourceRepository.kt`,
   `.../di/DataModule.kt`
-- `app-tv/.../ui/TvApp.kt`, `app/.../MainActivity.kt`
+- `app-tv/.../ui/TvApp.kt`, `app/.../MainActivity.kt`, `app/.../ui/QuibloApp.kt`
 - `core/database/.../CatalogueMergeTest.kt`, `core/data/.../LaunchSyncTest.kt`
 - `agile/items|plans|testing/BUG-069-*`, `CHANGELOG.md`
 

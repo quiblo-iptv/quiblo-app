@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -44,6 +46,7 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.designsystem.AmbientColours
@@ -141,6 +144,20 @@ fun QuibloApp() {
     val profiles: ProfileRepository = koinInject()
     val activeProfile by profiles.activeProfile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+
+    /*
+     * Coming back to the app asks the providers what is new, as opening it does (`BUG-069`).
+     *
+     * A phone keeps this process for days, so most opens are a return rather than a launch and
+     * show no splash. `LaunchSync.checkOnReturn` has a floor of its own, which is what makes it
+     * safe to call from every start — a rotation and a glance at a notification included.
+     *
+     * Not on the player: coming back to a film should cost that film nothing.
+     */
+    val launchSync: LaunchSync = koinInject()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (!isPlayer) scope.launch { launchSync.checkOnReturn() }
+    }
 
     val isSettings = currentDestination.matches(SettingsRoute::class)
 

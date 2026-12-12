@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -97,6 +98,34 @@ class PlayerViewModel(
 
     /** Whether [onStopped] let go of a live channel that [onStarted] should pick up again. */
     private var stoppedLive = false
+
+    /**
+     * Which sitting this is: one per [load], and one more each time the screen is left.
+     *
+     * **A film backed out of while it was still opening started playing behind the catalogue
+     * (`BUG-070`).** Opening is a coroutine — the row, the account's URL, the panel's subtitle
+     * list, which for a film is a request — and on the television this ViewModel outlives the
+     * screen, so nothing stopped that coroutine when the viewer pressed back. It finished a second
+     * later, handed its item to an engine [onLeft] had just emptied, and the film played with no
+     * screen to stop it from.
+     *
+     * Everything that prepares the engine after a suspension — opening, and the three subtitle
+     * paths that restart a film — remembers the number it started under and prepares only if it is
+     * still the number. See [prepare].
+     */
+    private var sitting = 0
+
+    /** The opening in flight, so that leaving or choosing something else stops its requests too. */
+    private var loadJob: Job? = null
+
+    /**
+     * Whether the screen is in front of somebody. Set by [onStopped] and [onStarted].
+     *
+     * The same fault from the other direction: Home pressed while a film was opening paused an
+     * engine that had nothing in it yet, and the film then started in the background. [prepare]
+     * waits here instead.
+     */
+    private val inForeground = MutableStateFlow(true)
 
     val state: StateFlow<PlaybackState> = controller.state
 
@@ -264,7 +293,11 @@ class PlayerViewModel(
         recorded = false
         _offeredSubtitles.value = emptyList()
 
-        viewModelScope.launch {
+        // The newest choice is the only one that may play. Two channels pressed in quick
+        // succession used to race, and the slower answer won whichever it belonged to.
+        val sitting = ++sitting
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val channel = channelRepository.findById(channelId) ?: return@launch
             // What is stored is a reference; the URL - with an Xtream account's credentials in it - is built
             // now and kept only in memory (`BUG-041`).
@@ -302,6 +335,7 @@ class PlayerViewModel(
                     // menu and fetched when chosen (`BUG-045`).
                     subtitles = subtitleRepository.forTitle(playbackKey),
                 ),
+                sitting,
             )
         }
     }
@@ -337,6 +371,7 @@ class PlayerViewModel(
         val itemId = prepared?.id ?: return
         setOfferStatus(id, OfferedSubtitleStatus.FETCHING)
 
+        val sitting = sitting
         viewModelScope.launch {
             val result = subtitleRepository.fetchProviderSubtitle(offer.subtitle)
             // Another title may have been opened while this one's subtitle was on its way.
@@ -350,6 +385,7 @@ class PlayerViewModel(
                                 result.subtitle.copy(selectOnStart = true),
                             startPositionMillis = state.value.positionMillis,
                         ),
+                        sitting,
                     )
                 }
 
@@ -374,6 +410,7 @@ class PlayerViewModel(
      */
     fun attachSubtitleFile(pickedUri: String) {
         val item = prepared ?: return
+        val sitting = sitting
         viewModelScope.launch {
             when (val result = subtitleRepository.attach(item.id, pickedUri)) {
                 is AttachResult.Attached -> {
@@ -383,6 +420,7 @@ class PlayerViewModel(
                                 result.subtitle,
                             startPositionMillis = state.value.positionMillis,
                         ),
+                        sitting,
                     )
                     _subtitleNotice.value = SubtitleNotice.ATTACHED
                 }
@@ -397,6 +435,7 @@ class PlayerViewModel(
     /** Forgets the picked file and restarts without it. The panel's own subtitles stay. */
     fun detachSubtitleFile() {
         val item = prepared ?: return
+        val sitting = sitting
         viewModelScope.launch {
             subtitleRepository.detach(item.id)
             prepare(
@@ -404,6 +443,7 @@ class PlayerViewModel(
                     subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED },
                     startPositionMillis = state.value.positionMillis,
                 ),
+                sitting,
             )
         }
     }
@@ -446,7 +486,21 @@ class PlayerViewModel(
     val matchFrameRate: StateFlow<Boolean> = settingsRepository.matchFrameRate
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    private fun prepare(item: PlayableItem) {
+    /**
+     * Hands [item] to the engine — if the viewer is still there to watch it (`BUG-070`).
+     *
+     * Every caller reaches this after waiting on something: a database, a keystore, a panel. The
+     * engine starts playing the moment it is prepared, so what is checked here is whether the
+     * wait changed the answer. A screen in the background is waited for, because that viewer is
+     * coming back to this title. A screen that was left, or a title that was replaced by another
+     * choice, is not: [startedIn] is no longer the [sitting], and nothing is prepared at all.
+     *
+     * Checked after the wait rather than before it, since leaving is one of the things that can
+     * happen while waiting.
+     */
+    private suspend fun prepare(item: PlayableItem, startedIn: Int) {
+        inForeground.first { it }
+        if (startedIn != sitting) return
         prepared = item
         controller.prepare(item)
     }
@@ -510,6 +564,7 @@ class PlayerViewModel(
      * keeping with it.
      */
     fun onStopped() {
+        inForeground.value = false
         if (isLive()) {
             controller.stop()
             stoppedLive = true
@@ -522,6 +577,7 @@ class PlayerViewModel(
 
     /** Back in the foreground: a live channel [onStopped] let go of is picked up again, at live. */
     fun onStarted() {
+        inForeground.value = true
         if (!stoppedLive) return
         stoppedLive = false
         controller.retry()
@@ -541,6 +597,13 @@ class PlayerViewModel(
      * never did. The place is written down first, so Resume still finds it.
      */
     fun onLeft() {
+        // First, so that nothing still on its way can start what is being stopped below: an
+        // opening that had not finished, a subtitle that had not arrived (`BUG-070`).
+        sitting++
+        loadJob?.cancel()
+        prepared = null
+        // Nobody is watching this ViewModel's lifecycle any more. The next screen says where it is.
+        inForeground.value = true
         rememberPosition()
         recordOccasion()
         if (isLive()) {

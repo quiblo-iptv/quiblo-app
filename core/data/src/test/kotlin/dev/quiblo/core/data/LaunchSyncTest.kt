@@ -163,13 +163,79 @@ class LaunchSyncTest {
         assertTrue(finished, "the sync was cancelled along with the splash that was waiting for it")
     }
 
+    /**
+     * A phone keeps the process for days; a television is left on the app overnight.
+     *
+     * Neither shows a splash when it is picked up again, so asking only at launch was asking once
+     * a week for the people who use the app most.
+     */
+    @Test
+    fun `coming back to an app left open asks again`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L)
+        coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Success(1L, REPORT)
+        val sync = launchSync()
+        sync.check()
+
+        clock += 3 * HOUR
+        sync.checkOnReturn()
+
+        coVerify(exactly = 2) { sources.refresh(1L, merge = true) }
+    }
+
+    /** A glance at a notification is not opening the app, and neither is a rotation. */
+    @Test
+    fun `coming back moments after the last answer asks nothing`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L)
+        coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Success(1L, REPORT)
+        val sync = launchSync()
+        sync.check()
+
+        clock += MINUTE
+        sync.checkOnReturn()
+
+        coVerify(exactly = 1) { sources.refresh(1L, merge = true) }
+    }
+
+    /** The floor is for returns. A launch a minute after the last one still asks. */
+    @Test
+    fun `a launch asks however recently the last one did`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L)
+        coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Success(1L, REPORT)
+        val sync = launchSync()
+        sync.checkOnReturn()
+
+        clock += MINUTE
+        sync.check()
+
+        coVerify(exactly = 2) { sources.refresh(1L, merge = true) }
+    }
+
+    /** A box whose clock was corrected backwards must not wait for the old time to come round. */
+    @Test
+    fun `a clock that went backwards counts as stale`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L)
+        coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Success(1L, REPORT)
+        val sync = launchSync()
+        sync.check()
+
+        clock -= 3 * HOUR
+        sync.checkOnReturn()
+
+        coVerify(exactly = 2) { sources.refresh(1L, merge = true) }
+    }
+
+    private var clock = 1_000_000_000_000L
+
     /** On the test's own clock, and on a scope that is not the caller's — which is the point. */
     private fun TestScope.launchSync() = LaunchSync(
         sourceRepository = sources,
+        now = { clock },
         scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
     )
 
     private companion object {
         val REPORT = SourceReport(parsedEntries = 1, skippedEntries = 0)
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
     }
 }

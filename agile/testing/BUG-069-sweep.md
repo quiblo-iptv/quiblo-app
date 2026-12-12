@@ -13,4 +13,7 @@ On the television and on the phone, with an Xtream source whose panel you can pu
 7. Turn the network off and open the app. **Expect:** the app opens within about five seconds with
    the catalogue it had, favourites and Continue Watching intact.
 8. Rotate the phone inside the app. **Expect:** no splash and no pause.
-9. **Fail if** a favourite, a resume point or the order of Recently Added is lost by opening the app.
+9. Press Home, publish something on the panel, wait twenty minutes, and return to the app.
+   **Expect:** no splash, and the new title in Recently Added within a few seconds.
+10. Start a film, press Home, wait twenty minutes, return. **Expect:** the film resumes as before.
+11. **Fail if** a favourite, a resume point or the order of Recently Added is lost by opening the app.

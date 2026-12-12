@@ -69,6 +69,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.data.CatalogueWarmup
 import dev.quiblo.core.data.LaunchSync
@@ -280,6 +282,23 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
     // Empty means the shell. The entries stay exclusive — the top one is the only thing
     // composed — so "playing and in settings" is still not expressible.
     val backStack = remember { mutableStateListOf<TvOverlay>() }
+
+    /*
+     * Coming back to the app asks the providers what is new, as opening it does (`BUG-069`).
+     *
+     * A television is left on this app and picked up the next evening: no launch, no splash, and
+     * so nothing that asked. `LaunchSync.checkOnReturn` has a floor of its own, which is what
+     * makes it safe to call from every start, including the one this effect sees when it is first
+     * composed.
+     *
+     * Not while something is playing. Coming back to a film is the engine reconnecting and a
+     * decoder starting again, on a box where either alone has been enough to drop frames, and a
+     * catalogue download beside them is a third thing nobody watching asked for.
+     */
+    val launchSync: LaunchSync = koinInject()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (backStack.lastOrNull() !is TvOverlay.Playing) scope.launch { launchSync.checkOnReturn() }
+    }
 
     /*
      * What the shell had, kept for while the shell is not there (`027` #1).

@@ -24,7 +24,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
+import dev.quiblo.feature.browse.HomeScreen
 import dev.quiblo.feature.favorites.FavoritesScreen
 import dev.quiblo.feature.live.LiveScreen
 import dev.quiblo.feature.player.PlayerScreen
@@ -48,13 +51,31 @@ fun QuibloNavHost(
 ) {
     NavHost(
         navController = navController,
-        startDestination = LiveRoute,
+        // Home, as on the television: where the app opens and where Back comes to rest.
+        startDestination = HomeRoute,
         modifier = modifier,
     ) {
-        val play: (dev.quiblo.core.model.Channel) -> Unit = { channel ->
+        val play: (Channel) -> Unit = { channel ->
             navController.navigate(PlayerRoute(channel.id))
         }
 
+        /*
+         * Any title, opened the way its own tab opens it.
+         *
+         * Home is the one screen holding films, series and — through continue-watching — both at
+         * once, so it cannot pick one destination the way Movies or Series do. Deciding by kind
+         * here rather than in the screen is what keeps a film opened from Home and the same film
+         * opened from Movies arriving on the same screen.
+         */
+        val open: (Channel) -> Unit = { channel ->
+            when (channel.kind) {
+                MediaKind.LIVE -> play(channel)
+                MediaKind.VOD -> navController.navigate(MovieDetailRoute(channel.id))
+                MediaKind.SERIES -> navController.navigate(SeriesDetailRoute(channel.id))
+            }
+        }
+
+        composable<HomeRoute> { HomeScreen(onOpen = open) }
         composable<LiveRoute> { LiveScreen(onItemClick = play) }
         // Movies open a detail screen rather than playing immediately: resuming should be
         // a choice, and there is nowhere else to offer a plot.

@@ -22,6 +22,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
@@ -37,6 +38,10 @@ import kotlinx.serialization.Serializable
  * independent of one another and of the graph's shape. A feature exposes a composable;
  * `:app` decides where it sits.
  */
+/** Featured titles and the For You shelves: where the app opens, as on the television. */
+@Serializable
+data object HomeRoute
+
 @Serializable
 data object LiveRoute
 
@@ -97,8 +102,15 @@ data class PlayerRoute(
 /**
  * The destinations reachable from the bottom navigation bar.
  *
- * Settings is deliberately excluded: it is a top-app-bar action, keeping the bar at five
- * items where Material 3 recommends three to five.
+ * Settings is deliberately excluded: it is a top-app-bar action rather than a place a viewer
+ * returns to.
+ *
+ * **Home is first, and is where the app opens**, for the television's reason: it is the one tab
+ * whose contents change between one evening and the next, so a viewer with nothing particular in
+ * mind has no reason to walk past it to reach a catalogue. That makes six tabs where Material 3
+ * recommends at most five. The answer is the one `029` #5 already gave — Live, Movies, Series and
+ * Favourites can each be switched off — rather than taking Sources out of the bar, which on the
+ * phone is still the only way into the screen that adds a playlist.
  */
 enum class TopLevelDestination(
     val route: Any,
@@ -107,13 +119,16 @@ enum class TopLevelDestination(
     /**
      * Which switchable tab this is, or null for one that cannot be switched off (`029` #5).
      *
-     * Sources is the null. It is the only way into the screen that adds a playlist, so an app
-     * whose bar could lose it is an app somebody can lock themselves out of configuring — and
-     * `AppTab` deliberately has no entry for it, which is what makes that unrepresentable rather
-     * than merely avoided.
+     * Home and Sources are the nulls. Sources is the only way into the screen that adds a
+     * playlist, so an app whose bar could lose it is an app somebody can lock themselves out of
+     * configuring. Home is where the graph opens, and a bar that could lose it would open on a
+     * tab it has been told not to draw — the television's `TvTab` makes Home unhideable for the
+     * same reason. `AppTab` deliberately has no entry for either, which is what makes hiding them
+     * unrepresentable rather than merely avoided.
      */
     val tab: AppTab? = null,
 ) {
+    HOME(HomeRoute, R.string.destination_home, Icons.Filled.Home),
     LIVE(LiveRoute, R.string.destination_live, Icons.Filled.LiveTv, AppTab.LIVE),
     VOD(VodRoute, R.string.destination_vod, Icons.Filled.Movie, AppTab.MOVIES),
     SERIES(SeriesRoute, R.string.destination_series, Icons.Filled.Tv, AppTab.SERIES),
@@ -122,7 +137,7 @@ enum class TopLevelDestination(
     ;
 
     companion object {
-        /** The bar as this viewer has arranged it, with Sources always at the end of it. */
+        /** The bar as this viewer has arranged it: Home always first, Sources always last. */
         fun visible(hidden: Set<AppTab>): List<TopLevelDestination> =
             entries.filter { it.tab == null || it.tab !in hidden }
     }

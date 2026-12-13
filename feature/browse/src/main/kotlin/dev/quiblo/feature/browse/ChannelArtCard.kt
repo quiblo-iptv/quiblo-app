@@ -210,9 +210,11 @@ internal fun ChannelArtCard(
  *
  * Reported on the press rather than on sight, so scrolling a grid past a hundred posters asks for
  * nothing. See [LocalAmbientArtwork].
+ *
+ * Shared with Home's shelves, so a poster there lights the room exactly as one in a grid does.
  */
 @Composable
-private fun LightTheRoomWhileReachedFor(isReachedFor: Boolean, artworkUrl: String?) {
+internal fun LightTheRoomWhileReachedFor(isReachedFor: Boolean, artworkUrl: String?) {
     val ambientSink = LocalAmbientArtwork.current
     LaunchedEffect(isReachedFor) {
         if (isReachedFor && artworkUrl != null) ambientSink(artworkUrl)

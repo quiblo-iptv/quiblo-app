@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
@@ -67,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -312,14 +315,29 @@ private fun Tab(item: TabBarItem, isSelected: Boolean, onClick: () -> Unit, modi
             tint = ink.copy(alpha = alpha),
             modifier = Modifier.size(22.dp),
         )
-        Text(
+        /*
+         * A whole word in a slightly smaller size, before an ellipsis.
+         *
+         * Six tabs share the width since Home joined the bar, and on a 360dp phone that is about
+         * fifty dips a label: "Favourites" at full size came out as "Favouri…", a word nobody can
+         * read as a place. Stepping down a point or two is invisible beside it; the ellipsis is
+         * still there for a translation that no size can save.
+         */
+        BasicText(
             text = item.label,
-            color = ink.copy(alpha = alpha),
-            fontFamily = QuibloDisplayFamily,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            fontSize = 11.sp,
+            style = TextStyle(
+                color = ink.copy(alpha = alpha),
+                fontFamily = QuibloDisplayFamily,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = LABEL_SIZE,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = LABEL_MIN_SIZE,
+                maxFontSize = LABEL_SIZE,
+                stepSize = LABEL_SIZE_STEP,
+            ),
             modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
     }
@@ -336,6 +354,11 @@ private val BAR_SHAPE = RoundedCornerShape(28.dp)
 private val PILL_SHAPE = RoundedCornerShape(22.dp)
 private val PILL_INSET = 6.dp
 private val TAB_HEIGHT = 54.dp
+
+/** A tab's label, and how far it may shrink to stay a whole word. See the note in `Tab`. */
+private val LABEL_SIZE = 11.sp
+private val LABEL_MIN_SIZE = 9.sp
+private val LABEL_SIZE_STEP = 0.5.sp
 
 /** The television's own numbers: pill fill, and how far back an unchosen label sits. */
 private const val PILL_ALPHA = 0.14f

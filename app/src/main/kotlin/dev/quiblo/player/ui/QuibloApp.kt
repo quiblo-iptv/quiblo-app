@@ -98,11 +98,11 @@ fun QuibloApp() {
         currentDestination.matches(SeriesDetailRoute::class)
 
     /*
-     * Off a tab that has just been switched off, and off the one the graph opens on (`029` #5).
+     * Off a tab that has just been switched off (`029` #5).
      *
-     * The graph's start destination is Live, and a viewer who hides Live would otherwise open the
-     * app onto a screen with no way back to it in the bar. Hiding the tab you are standing on has
-     * the same shape, one press later.
+     * A viewer who hides the tab they are standing on would otherwise be left on a screen with no
+     * way back to it in the bar. The graph opens on Home, which cannot be switched off, so this is
+     * only ever that — and Home, always first, is where it lands them.
      *
      * Only the top-level tabs are checked. A film opened from a hidden shelf is not a tab, and a
      * viewer reading one should not be thrown out of it because a switch changed underneath.

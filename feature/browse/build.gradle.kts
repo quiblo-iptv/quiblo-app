@@ -22,6 +22,14 @@ plugins {
 
 android {
     namespace = "dev.quiblo.feature.browse"
+
+    testOptions {
+        unitTests {
+            // Robolectric renders the real Compose UI, which needs the module's resources and a
+            // working `android.*` implementation rather than stubbed methods. See `HomeContentTest`.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -31,4 +39,11 @@ dependencies {
     implementation(libs.paging.compose)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+
+    // Home is drawn at a phone's width under Robolectric, as the profile chooser is in `:app`.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testRuntimeOnly(libs.junit.vintage.engine)
 }

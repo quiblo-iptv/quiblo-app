@@ -729,8 +729,9 @@ private fun LogoPlaceholder() {
     )
 }
 
+/** Whatever a screen has to say when it has nothing to draw. Shared with Home. */
 @Composable
-private fun CentredMessage(message: String, modifier: Modifier = Modifier) {
+internal fun CentredMessage(message: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()

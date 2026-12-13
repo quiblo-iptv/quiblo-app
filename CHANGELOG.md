@@ -15,6 +15,19 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Added
+
+- **The phone has a Home, like the television's.** It is the first tab and where the app now
+  opens. Across the top, featured titles from your own catalogue, with their picture, score and
+  plot; swipe between them, tap Play or the heart, or shuffle for five more. Under them, what you
+  were halfway through, then the television's shelves: *Popular Movies* and *Popular Series* — what
+  the world is watching, of what your provider carries, numbered — *Recently Added*, and *You May
+  Like*, which says under each title what you watched that put it there. A popular title your
+  provider does not carry keeps its place and says *Not available yet* when tapped. Shelves that
+  need The Movie Database only appear once you have added a key, and a shelf with nothing on it is
+  not drawn. Home cannot be hidden; Live, Movies, Series and Favourites still can, and the tab
+  names shrink a touch rather than get cut off on a narrow phone (FEAT-043).
+
 ## 0.36.2
 
 ### Fixed

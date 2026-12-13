@@ -55,4 +55,29 @@
     <string name="media_kind_live">Live</string>
     <string name="media_kind_movies">Movies</string>
     <string name="media_kind_series">Series</string>
+
+    <!--
+      The phone's Home: the television's For You tab, at a thumb's reach. The words are the
+      television's own, so a household with both reads the same shelf names on each.
+    -->
+    <string name="home_row_popular_movies">Popular Movies</string>
+    <string name="home_row_popular_series">Popular Series</string>
+    <string name="home_row_recently_added">Recently Added</string>
+    <!-- For a playlist that dates nothing, so its newest entries are only the end of its list. -->
+    <string name="home_row_latest_in_playlist">Latest in your playlist</string>
+    <string name="home_row_you_may_like">You May Like</string>
+    <string name="home_because_you_watched">Because you watched %1$s</string>
+    <!-- On the artwork of a ranked title this provider does not carry. -->
+    <string name="home_unavailable">Unavailable</string>
+    <!-- Under that title, once somebody has tapped it. -->
+    <string name="home_not_available_yet">Not available yet</string>
+    <!-- On a Recently Added poster, which mixes films and series. One of each, singular. -->
+    <string name="home_kind_movie">Movie</string>
+    <string name="home_kind_series">Series</string>
+    <string name="home_recently_added_none">Nothing has been added to this service in the last thirty days.</string>
+    <string name="home_no_films_or_series">This playlist has no films or series in it.</string>
+    <string name="home_hero_play">Play</string>
+    <string name="home_hero_shuffle">Show different featured titles</string>
+    <!-- What TalkBack says for the featured slider: "Featured, 2 of 5". -->
+    <string name="home_hero_position">Featured, %1$d of %2$d</string>
 </resources>

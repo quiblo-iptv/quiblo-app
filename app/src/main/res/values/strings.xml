@@ -6,6 +6,7 @@
 -->
 <resources>
     <string name="app_name">Quiblo</string>
+    <string name="destination_home">Home</string>
     <string name="destination_live">Live</string>
     <string name="destination_vod">Movies</string>
     <string name="destination_series">Series</string>

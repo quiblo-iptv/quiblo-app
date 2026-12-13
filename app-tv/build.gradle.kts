@@ -50,8 +50,8 @@ android {
         // A separate application id, not a flavour of the phone app. They are two installs
         // with two databases, and a user may well have both — a phone and a television.
         applicationId = "dev.quiblo.tv"
-        versionCode = 65
-        versionName = "0.36.2"
+        versionCode = 66
+        versionName = "0.37.0"
     }
 
     buildFeatures {

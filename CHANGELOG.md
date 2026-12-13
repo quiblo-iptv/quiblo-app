@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.37.0
+
 ### Added
 
 - **The phone has a Home, like the television's.** It is the first tab and where the app now

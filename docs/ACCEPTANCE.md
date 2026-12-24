@@ -130,6 +130,35 @@ except where a criterion names an input method the television does not have.
 | AC-SETUP-04 | The page asks for nothing from any other host. |
 | AC-SETUP-05 | With no home network, or with the permission refused, the screen says so and the remote can still type everything. |
 
+## AC-WEB — The desktop, LG webOS and Samsung Tizen
+
+`FREEZE.md` Amendment 15. The criteria of AC-SRC, AC-BRW, AC-FAV, AC-EPG, AC-PROF, AC-TABS, AC-HIDE and AC-TV
+apply to these apps wherever `PLAN-WEB.md` §6 does not take the thing they describe away.
+
+| ID | Criterion |
+|---|---|
+| AC-WEB-01 | Every screen can be reached and left with four arrows, OK and Back alone, and the focus is visible at every moment. |
+| AC-WEB-02 | The build has no syntax and no style that Chromium 68 cannot read. |
+| AC-WEB-03 | A catalogue of 100 000 titles browses without the whole of any list being drawn. |
+| AC-WEB-04 | No password is in the app's storage in the clear, in a log, or in an address other than the provider's. |
+| AC-WEB-05 | The desktop program's relay listens on loopback only and refuses a request without its key. |
+| AC-WEB-06 | Nothing is contacted but the provider, The Movie Database when there is a key, the sources AC-NFR-05 names, and the releases page. |
+| AC-WEB-07 | The `.ipk` is accepted by LG's packager, and the `.wgt` holds a valid `config.xml` and no signature. |
+| AC-WEB-08 | An app that has not been driven on a real set says so where it is downloaded. |
+
+## AC-REMOTE — A phone as the remote
+
+`FREEZE.md` Amendment 16.
+
+| ID | Criterion |
+|---|---|
+| AC-REMOTE-01 | Scanning the desktop program's code gives arrows, OK, Back, play and pause, and a way to type, with nothing installed on the phone. |
+| AC-REMOTE-02 | A key press not sealed with the code's key, or sealed once and sent again, does nothing. |
+| AC-REMOTE-03 | Ending the remote in the program closes the port at once. |
+| AC-REMOTE-04 | The phone app offers itself to a television as a Bluetooth keyboard, reconnects to one it knows, and types a whole address into the field that has the focus. |
+| AC-REMOTE-05 | Bluetooth permissions are asked for when the remote is opened and at no other time. Refusing them costs the remote and nothing else. |
+| AC-REMOTE-06 | Leaving the remote's screen lets go of the television. |
+
 ## AC-META — Film and series information
 
 Added 2026-08-09 with the catalogue scan (`FREEZE.md` Amendment 5). Every one of these is

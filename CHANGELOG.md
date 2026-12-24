@@ -134,6 +134,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   address did that. And `#extgrp:` in small letters names a category as `#EXTGRP:` does.
 - **The profile page of a new television opens with a tile selected (`BUG-121`).** The remote was on
   nothing until an arrow was pressed.
+- **On the television, the first heading of Home is no longer behind the bar when there is no slider
+  (`BUG-122`).** That is every television without a TMDB key.
 
 ### Added
 

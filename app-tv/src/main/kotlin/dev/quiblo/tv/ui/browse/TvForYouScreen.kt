@@ -19,7 +19,9 @@
 package dev.quiblo.tv.ui.browse
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,12 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.FeedRow
 import dev.quiblo.feature.browse.FeedRowItem
+import dev.quiblo.feature.browse.HeroItem
 import dev.quiblo.feature.browse.di.forYouParams
 import dev.quiblo.tv.R
 import kotlinx.coroutines.launch
@@ -180,7 +184,7 @@ fun TvForYouScreen(
             // The two popular rows are headed by their kind and say it once instead.
             showKindBadge = true,
             header = {
-                TvHeroSlider(
+                TvHomeHeader(
                     items = state.heroItems,
                     onPlay = { channel -> onPlay(listOf(channel), 0) },
                     onToggleFavorite = viewModel::toggleFavorite,
@@ -329,6 +333,29 @@ internal data class ForYouHeadings(
 
 /** Stands in for the caused title inside the formatted string, so the row can fill it per tile. */
 private const val CAUSE_PLACEHOLDER = "\u0000cause\u0000"
+
+/**
+ * The slider, or the room under the bar where there is none.
+ *
+ * The bar floats over this page so that the slider can reach the top of the panel. Without a slider, which is
+ * what every viewer without a TMDB key has, the heading of the first row was under the bar (`BUG-122`).
+ */
+@Composable
+internal fun TvHomeHeader(
+    items: List<HeroItem>,
+    onPlay: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    if (items.isEmpty()) {
+        Spacer(modifier = Modifier.height(FLOATING_BAR_HEIGHT))
+    } else {
+        TvHeroSlider(items = items, onPlay = onPlay, onToggleFavorite = onToggleFavorite, onRefresh = onRefresh)
+    }
+}
+
+/** What the bar covers, its fade included, as every other page leaves free by standing below it. */
+private val FLOATING_BAR_HEIGHT = 92.dp
 
 /** Whatever this screen has to say when it has no row to draw. */
 @Composable

@@ -23,8 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
@@ -946,8 +945,10 @@ internal fun TvTopBar(
     activeProfileName: String?,
     activeProfileAvatar: String?,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    // The state itself and not `collectIsFocusedAsState`, which is told of it by an event. Android gives a new bar the
+    // focus while it takes the old one away, before anything here is listening, and Home's bar then had the remote
+    // and did not show it (`BUG-125`).
+    var isFocused by remember { mutableStateOf(false) }
     val direction = LocalLayoutDirection.current
     val lastIndex = tabs.lastIndex
 
@@ -1016,7 +1017,8 @@ internal fun TvTopBar(
                         TvBarAction.Unhandled -> false
                     }
                 }
-                .focusable(interactionSource = interactionSource),
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {

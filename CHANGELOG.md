@@ -140,6 +140,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   categories on the left it was an ellipsis.
 - **A channel's listing keeps the remote and says what is on now (`BUG-124`).** Up used to walk the
   list behind it, and closing it left the channel.
+- **The bar shows that it has the remote when Home opens (`BUG-125`).** Back from any tab landed on
+  Home with nothing marked.
 
 ### Added
 

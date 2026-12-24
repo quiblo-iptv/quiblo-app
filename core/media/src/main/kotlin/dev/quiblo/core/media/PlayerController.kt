@@ -257,8 +257,8 @@ data class PlaybackState(
     val failure: FailureDetails? = null,
     val retryAttempt: Int = 0,
     /**
-     * Whether subtitles were switched off for this item because the engine failed while one was
-     * showing (`BUG-045`). The film is prepared again without them rather than failed: a subtitle
+     * Whether subtitles were switched off for this item because the one showing failed
+     * (`BUG-045`, `BUG-079`). The film is prepared again without them rather than failed: a subtitle
      * that will not load used to cost the whole film. Once per item.
      */
     val subtitleDropped: Boolean = false,

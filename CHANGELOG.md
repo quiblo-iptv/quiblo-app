@@ -44,6 +44,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A provider that refuses you no longer blocks the others (`BUG-078`).** When a provider temporarily
   refuses requests, the app waits fifteen minutes before asking again. It was making every other
   provider wait too, including one you had just added.
+- **Subtitles stay on after a hiccup in the connection (`BUG-079`).** Any playback error switched them off
+  for the rest of the film and said the subtitle could not be loaded.
 
 ## 0.37.0
 

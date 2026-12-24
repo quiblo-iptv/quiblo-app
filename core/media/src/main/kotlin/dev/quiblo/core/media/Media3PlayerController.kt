@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -163,6 +164,15 @@ class Media3PlayerController(
     /** The engine's report behind [lastFailure], for [FailureDetails]. */
     private var lastEngineFailure: EngineFailure? = null
     private var lastEngineCode: String? = null
+
+    /**
+     * The error the last failed subtitle load ended with (`BUG-079`).
+     *
+     * A failure the player reports does not say which file it was about, and it carries this very
+     * object when it was about a subtitle. Written on the engine's playback thread.
+     */
+    @Volatile
+    private var subtitleLoadError: IOException? = null
 
     /**
      * Rejoins of the live edge since this item last played (`BUG-036`).
@@ -330,9 +340,25 @@ class Media3PlayerController(
      * have absorbed by retrying the same byte range. Because `STATE_READY` resets the
      * attempt counter, that loop never escalated to an error and never stopped: it just
      * stalled for a second or two, every few seconds, forever. That is the stutter.
+     *
+     * It is also the one place told *which* file a load was for, so a subtitle's is noted on the
+     * way past. See [subtitleLoadError].
      */
-    private fun loadErrorPolicy(isLive: Boolean): LoadErrorHandlingPolicy =
-        if (isLive) DefaultLoadErrorHandlingPolicy(LIVE_ENGINE_LOAD_RETRIES) else DefaultLoadErrorHandlingPolicy()
+    private fun loadErrorPolicy(isLive: Boolean): LoadErrorHandlingPolicy {
+        val policy =
+            if (isLive) DefaultLoadErrorHandlingPolicy(LIVE_ENGINE_LOAD_RETRIES) else DefaultLoadErrorHandlingPolicy()
+        return object : LoadErrorHandlingPolicy by policy {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                if (loadErrorInfo.isForSubtitle()) subtitleLoadError = loadErrorInfo.exception
+                return policy.getRetryDelayMsFor(loadErrorInfo)
+            }
+        }
+    }
+
+    /** Whether the load was for a subtitle: a track of its own in the stream, or a file beside it. */
+    private fun LoadErrorHandlingPolicy.LoadErrorInfo.isForSubtitle(): Boolean =
+        mediaLoadData.trackType == C.TRACK_TYPE_TEXT ||
+            _state.value.item?.subtitles.orEmpty().any { it.uri == loadEventInfo.dataSpec.uri.toString() }
 
     /**
      * Swaps in an engine built for [wanted].
@@ -889,11 +915,13 @@ class Media3PlayerController(
      * fatal error for the whole item — so a subtitle that would not load stopped the film, and a
      * retry, with the same track still selected, stopped it again. Provider subtitles are fetched
      * before they reach the engine now; this is the net under whatever still gets through. Once
-     * per item: a stream that fails again without subtitles is failing for its own reasons.
+     * per item: a stream that fails again without subtitles is failing for its own reasons. What
+     * counts as a subtitle's failure is [dropsSubtitles]' to say.
      */
-    private fun dropSubtitles(): Boolean {
+    private fun dropSubtitles(failure: EngineFailure): Boolean {
         val current = _state.value
-        if (current.subtitleDropped || current.textTracks.none { it.isSelected }) return false
+        val showing = current.textTracks.any { it.isSelected }
+        if (!dropsSubtitles(failure, showing, alreadyDropped = current.subtitleDropped)) return false
 
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -1035,7 +1063,10 @@ class Media3PlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val failure = error.toEngineFailure().copy(receivedData = bytesReceived.get() > 0L)
+            val failure = error.toEngineFailure().copy(
+                receivedData = bytesReceived.get() > 0L,
+                fromSubtitle = error.isCausedBy(subtitleLoadError),
+            )
             if (recoversInPlace(failure)) return
             lastEngineFailure = failure
             lastEngineCode = error.errorCodeName
@@ -1056,7 +1087,7 @@ class Media3PlayerController(
             player.prepare()
             return true
         }
-        return recoverDecoder(failure) || dropSubtitles() || tryAsHls(failure)
+        return recoverDecoder(failure) || dropSubtitles(failure) || tryAsHls(failure)
     }
 
     /**
@@ -1180,6 +1211,3 @@ internal fun PlaybackException.toEngineFailure(): EngineFailure {
         },
     )
 }
-
-/** Far enough to reach any real cause, and a stop for a chain that loops back on itself. */
-private const val MAX_CAUSE_DEPTH = 16

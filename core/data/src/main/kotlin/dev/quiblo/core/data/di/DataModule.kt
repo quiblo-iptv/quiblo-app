@@ -28,6 +28,7 @@ import dev.quiblo.core.data.ChannelLogoRepository
 import dev.quiblo.core.data.ChannelRepository
 import dev.quiblo.core.data.FeedRowCacheRepository
 import dev.quiblo.core.data.GuideRepository
+import dev.quiblo.core.data.HomeNetwork
 import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.LocalFileContentFetcher
 import dev.quiblo.core.data.PlayerSettingsRepository
@@ -49,6 +50,7 @@ import dev.quiblo.core.data.WatchHistoryRepository
 import dev.quiblo.core.data.backup.BackupRepository
 import dev.quiblo.core.data.diagnostics.PlaybackDiagnoser
 import dev.quiblo.core.data.diagnostics.PlaybackLog
+import dev.quiblo.core.data.mayReachTheHome
 import dev.quiblo.core.datastore.ChannelLogoStore
 import dev.quiblo.core.datastore.PlayerSettingsStore
 import dev.quiblo.core.model.SourceKind
@@ -99,10 +101,11 @@ val dataModule: Module = module {
             sourceDao = get(),
             channelDao = get(),
             feedRowDao = get(),
-            mediaSources = get(),
+            mediaSources = get<Map<SourceKind, MediaSource>>().mapValues { get<HomeNetwork>().around(it.value) },
             credentialStore = get(),
         )
     }
+    single { HomeNetwork(isAllowed = get<Context>()::mayReachTheHome) }
     // One log for the process, read by Settings and written by every player screen (`FEAT-035`).
     single { PlaybackLog() }
     single {

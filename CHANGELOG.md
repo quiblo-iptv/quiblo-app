@@ -120,6 +120,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Popular Series no longer stays missing for two days after one failed request (`BUG-114`).**
 - **The remote's place is visible as soon as a page opens (`BUG-116`).** On the television the first button
   could be selected without showing it.
+- **A playlist in your own home works on Android 17 (`BUG-115`).** Android 17 blocks an app from the
+  home network until you allow it, and Quiblo never asked: a playlist on your computer or NAS simply
+  could not be reached. It now asks before it loads one, on the phone and on the television. If your
+  playlists are on the internet you will not see the question.
 
 ### Added
 

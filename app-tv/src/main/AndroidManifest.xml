@@ -11,9 +11,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
-      Setting up from a phone (FEAT-044): Android 17 blocks every connection to or from the home
-      network until the viewer has allowed it, and the phone's is one. It is asked for when the
-      QR code is, and refused costs only the QR code. See FREEZE.md Amendment 14.
+      Android 17 blocks every connection to or from the home network until the viewer has allowed
+      it. Asked for when a source is at an address in the home (BUG-115) and when the QR code that
+      sets the television up is (FEAT-044), since the phone's connection is one too. See FREEZE.md
+      Amendments 14 and 17.
     -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 

@@ -19,9 +19,6 @@
 package dev.quiblo.tv.ui.sources
 
 import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -64,6 +61,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.ByteMatrix
 import com.google.zxing.qrcode.encoder.Encoder
+import dev.quiblo.core.data.mayReachTheHome
 import dev.quiblo.tv.R
 import dev.quiblo.tv.setup.SetupForm
 import dev.quiblo.tv.setup.SetupKey
@@ -148,7 +146,7 @@ private fun rememberPhoneLink(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val deliver by rememberUpdatedState(onForm)
     var link by remember { mutableStateOf<PhoneLink>(PhoneLink.Preparing) }
-    var isAllowed by remember { mutableStateOf(context.mayBeReached()) }
+    var isAllowed by remember { mutableStateOf(context.mayReachTheHome()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         isAllowed = granted
         if (!granted) link = PhoneLink.NotAllowed
@@ -156,7 +154,7 @@ private fun rememberPhoneLink(
 
     LaunchedEffect(attempt, isAllowed) {
         if (!isAllowed) {
-            ask.launch(LOCAL_NETWORK)
+            ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
             return@LaunchedEffect
         }
         // One key for as long as the code is up, so an app switch does not lock out a page already open.
@@ -179,12 +177,6 @@ private fun rememberPhoneLink(
     }
     return link
 }
-
-/** Only Android 17 and later ask, and they refuse an app that never asked (`BUG-115`). */
-private fun Context.mayBeReached(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-    checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
-
-private const val LOCAL_NETWORK = Manifest.permission.ACCESS_LOCAL_NETWORK
 
 @Composable
 private fun QrPanel(link: PhoneLink) {

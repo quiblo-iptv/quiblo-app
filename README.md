@@ -181,10 +181,10 @@ is in [`docs/FREEZE.md`](docs/FREEZE.md) Amendment 13.
 Both of those are verifiable by packet capture on a clean install, and are release criteria
 (AC-NFR-03, AC-UPD-02, AC-UPD-05).
 
-Permissions requested: `INTERNET` and `ACCESS_NETWORK_STATE` on both apps, plus
-two on the television only. `REQUEST_INSTALL_PACKAGES`, because it has no store to update itself
-from, and `ACCESS_LOCAL_NETWORK`, which Android 17 wants before your phone may reach it to set it
-up. The phone deliberately has neither. Nothing else: file access goes through the system
+Permissions requested: `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on both apps. The
+last is Android 17's, and you are only asked for it if a playlist is in your own home or you set the
+television up from your phone. The television alone has `REQUEST_INSTALL_PACKAGES`, because it has no
+store to update itself from. Nothing else: file access goes through the system
 document picker, so no storage permission is needed.
 
 Xtream credentials are stored encrypted on-device and are never written to logs, export

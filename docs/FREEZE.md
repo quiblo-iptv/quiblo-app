@@ -749,3 +749,17 @@ a remote is worst at, and it goes on working outside Quiblo.
 but the set.
 
 AC-REMOTE-01…06 are added to `ACCEPTANCE.md`.
+
+### Amendment 17 — the phone may ask for the home network too (2026-12-24)
+
+**Ships in.** The next release.
+**Release class.** Patch (it fixes `BUG-115`).
+
+**Decision.** `ACCESS_LOCAL_NETWORK` is on both applications. Amendment 14 put it on the television only.
+
+**Rationale.** Amendment 14 took the permission for the QR code's sake and missed that a playlist in the viewer's
+own home needs it as well. Android 17 refuses both apps that connection and does not say so. A phone without the
+permission cannot open a playlist on the computer beside it, which v1.0 could always do.
+
+**What this amends.** **AC-NFR-04**. It is asked for when a source at such an address is about to load, or when the
+television shows its QR code, and never otherwise. A viewer whose playlists are on the internet does not see it.

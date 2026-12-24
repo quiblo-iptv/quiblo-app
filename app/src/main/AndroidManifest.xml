@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+      Android 17 blocks every connection to the home network until the viewer has allowed it. Asked for
+      only when a source is at an address in the home (BUG-115, FREEZE.md Amendment 17).
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <application
         android:name=".QuibloApplication"
         android:allowBackup="false"

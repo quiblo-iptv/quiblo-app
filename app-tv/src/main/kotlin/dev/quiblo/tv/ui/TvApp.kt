@@ -88,6 +88,7 @@ import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.ambientBackdrop
 import dev.quiblo.designsystem.driftingGlow
 import dev.quiblo.designsystem.rememberAmbient
+import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.browse.TvForYouScreen
@@ -174,6 +175,8 @@ fun TvApp(
      * carries on behind the app — the screens are database flows, so what it finds arrives.
      */
     val launchSync: LaunchSync = koinInject()
+    // Before anything loads: a playlist in the viewer's own home has a question to be asked first.
+    AskForHomeNetwork()
     var asked by remember { mutableStateOf(!showSplash) }
 
     LaunchedEffect(Unit) {

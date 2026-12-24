@@ -38,6 +38,7 @@ import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.model.Appearance
 import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.QuibloSplashScreen
+import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.player.ui.ConsentGate
 import dev.quiblo.player.ui.ProfileGate
 import dev.quiblo.player.ui.QuibloApp
@@ -60,6 +61,9 @@ class MainActivity : ComponentActivity() {
             // change, and a splash that replays every time one happens is a five-second wall in
             // front of an app the viewer is already inside.
             var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            // Before anything loads: a playlist in the viewer's own home has a question to be asked first.
+            AskForHomeNetwork()
 
             // The splash's seconds are spent asking every provider what is new — see `LaunchSync`.
             // Only on a launch that shows it: a rotation recreates this activity, and that is not

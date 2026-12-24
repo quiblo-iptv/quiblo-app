@@ -109,6 +109,7 @@ import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvTextField
+import dev.quiblo.tv.ui.common.downLandsOn
 import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.profiles.TvEditProfile
 import org.koin.androidx.compose.koinViewModel
@@ -744,6 +745,7 @@ internal fun TmdbKeyRow(
     onClear: () -> Unit,
 ) {
     var draft by remember(currentKey) { mutableStateOf(currentKey.orEmpty()) }
+    val save = remember { FocusRequester() }
     val context = LocalContext.current
 
     /*
@@ -786,11 +788,14 @@ internal fun TmdbKeyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             // The same indent the field now has, so the buttons sit under it rather than under
             // the gap beside it.
-            modifier = Modifier.padding(start = LABEL_WIDTH + COLUMN_GAP, top = 8.dp),
+            modifier = Modifier
+                .padding(start = LABEL_WIDTH + COLUMN_GAP, top = 8.dp)
+                .downLandsOn(save),
         ) {
             TvChip(
                 label = stringResource(R.string.tv_settings_save),
                 isSelected = false,
+                modifier = Modifier.focusRequester(save),
                 onClick = { onSave(draft) },
             )
             TvChip(

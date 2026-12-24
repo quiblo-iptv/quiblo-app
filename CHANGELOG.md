@@ -124,6 +124,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   home network until you allow it, and Quiblo never asked: a playlist on your computer or NAS simply
   could not be reached. It now asks before it loads one, on the phone and on the television. If your
   playlists are on the internet you will not see the question.
+- **On the television, Down and OK after the last field saves the form (`BUG-117`).** It used to
+  press *Not now*, and everything typed was lost.
 
 ### Added
 

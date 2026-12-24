@@ -82,6 +82,7 @@ import dev.quiblo.feature.settings.ProfilesViewModel
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvTextField
+import dev.quiblo.tv.ui.common.downLandsOn
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -294,6 +295,7 @@ private fun AddProfile(onAdd: (String, String?) -> Unit, onCancel: () -> Unit) {
     // one they had chosen stays the one that is chosen.
     var chosen by remember { mutableStateOf(0) }
     val field = remember { FocusRequester() }
+    val save = remember { FocusRequester() }
 
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
 
@@ -323,11 +325,14 @@ private fun AddProfile(onAdd: (String, String?) -> Unit, onCancel: () -> Unit) {
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .downLandsOn(save),
         ) {
             TvChip(
                 label = stringResource(R.string.tv_profile_save),
                 isSelected = false,
+                modifier = Modifier.focusRequester(save),
                 onClick = { if (name.isNotBlank()) onAdd(name, generatedAvatarKey(avatarSeed(name, chosen))) },
             )
             TvChip(
@@ -572,6 +577,7 @@ internal fun TvEditProfile(
     var chosen by remember(profile.id) { mutableStateOf(NO_NEW_FACE) }
     var confirmingDelete by remember(profile.id) { mutableStateOf(false) }
     val field = remember { FocusRequester() }
+    val save = remember { FocusRequester() }
     val keep = remember { FocusRequester() }
 
     BackHandler(enabled = confirmingDelete) { confirmingDelete = false }
@@ -639,11 +645,14 @@ internal fun TvEditProfile(
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .downLandsOn(save),
         ) {
             TvChip(
                 label = stringResource(R.string.tv_profile_save),
                 isSelected = false,
+                modifier = Modifier.focusRequester(save),
                 onClick = {
                     if (name.isNotBlank()) {
                         val avatar = if (chosen == NO_NEW_FACE) {

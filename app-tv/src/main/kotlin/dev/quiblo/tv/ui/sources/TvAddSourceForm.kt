@@ -43,6 +43,7 @@ import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvFocusRow
 import dev.quiblo.tv.ui.common.TvTextField
+import dev.quiblo.tv.ui.common.downLandsOn
 
 /**
  * The add-source form.
@@ -84,6 +85,7 @@ internal fun TvAddSourceForm(
     // Set when a save was refused, so the refusal says something. A form that simply does
     // nothing when Save is pressed is indistinguishable from a broken button.
     var wasRejected by remember { mutableStateOf(false) }
+    val save = remember { FocusRequester() }
 
     val canSubmit = url.isNotBlank()
 
@@ -135,7 +137,10 @@ internal fun TvAddSourceForm(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.downLandsOn(save),
+        ) {
             TvFocusRow(
                 label = stringResource(R.string.tv_sources_save),
                 onClick = {
@@ -148,7 +153,9 @@ internal fun TvAddSourceForm(
                     }
                     wasRejected = !accepted
                 },
-                modifier = Modifier.width(BUTTON_WIDTH),
+                modifier = Modifier
+                    .width(BUTTON_WIDTH)
+                    .focusRequester(save),
                 // The one thing on this screen a viewer is here to press.
                 hasGlow = true,
             )
@@ -199,6 +206,7 @@ internal fun TvEditSourceForm(
     var liveFormat by remember(initialLiveFormat) { mutableStateOf(initialLiveFormat) }
     var password by remember { mutableStateOf("") }
     var wasRejected by remember { mutableStateOf(false) }
+    val save = remember { FocusRequester() }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -261,11 +269,16 @@ internal fun TvEditSourceForm(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.downLandsOn(save),
+        ) {
             TvFocusRow(
                 label = stringResource(R.string.tv_sources_edit_save),
                 onClick = { wasRejected = !onSave(name, url, username, password, liveFormat) },
-                modifier = Modifier.width(BUTTON_WIDTH),
+                modifier = Modifier
+                    .width(BUTTON_WIDTH)
+                    .focusRequester(save),
                 hasGlow = true,
             )
             TvFocusRow(

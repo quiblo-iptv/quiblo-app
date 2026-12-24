@@ -36,7 +36,10 @@ import dev.quiblo.source.api.SourceResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
@@ -60,7 +63,11 @@ class SourceEditTest {
 
     private val sourceDao: SourceDao = mockk<SourceDao>(relaxed = true).apply {
         coEvery { findById(7L) } answers { row }
-        coEvery { update(any()) } answers { row = firstArg() }
+        coEvery { update(any()) } coAnswers {
+            // As Room's does, and a cancelled caller gets no further than this.
+            yield()
+            row = firstArg()
+        }
     }
 
     private class Store(var value: Credentials?) : CredentialStore {
@@ -131,6 +138,35 @@ class SourceEditTest {
         val outcome = repository(panel).editSource(7L, "Renamed", "http://typo.example.invalid", "someone", "wrong")
 
         assertEquals(RefreshOutcome.Failure(SourceError.Unauthorized), outcome)
+        assertEquals(before, row)
+        assertEquals(Credentials("someone", "old-pass"), store.value)
+    }
+
+    /**
+     * `BUG-089`: leaving the screen while the change was being checked kept it, right or wrong.
+     *
+     * Nobody was told whether the panel took it, and a typo was found at the next refresh.
+     */
+    @Test
+    fun `leaving before the panel has answered puts everything back as it was`() = runTest {
+        val before = row
+        val asked = mutableListOf<String>()
+        val panel = object : MediaSource {
+            override val kind = SourceKind.XTREAM
+            override suspend fun load(request: SourceRequest): SourceResult {
+                asked += request.location
+                awaitCancellation()
+            }
+        }
+
+        val leaving = launch {
+            repository(panel).editSource(7L, "Renamed", "http://typo.example.invalid", "someone", "wrong")
+        }
+        testScheduler.runCurrent()
+        assertEquals(listOf("http://typo.example.invalid"), asked)
+        leaving.cancel()
+        leaving.join()
+
         assertEquals(before, row)
         assertEquals(Credentials("someone", "old-pass"), store.value)
     }

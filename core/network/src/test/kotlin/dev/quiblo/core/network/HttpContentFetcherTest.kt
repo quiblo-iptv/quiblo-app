@@ -29,6 +29,8 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -72,6 +74,23 @@ class HttpContentFetcherTest {
     ): HttpContentFetcher {
         val engine = MockEngine { throw error }
         return HttpContentFetcher(HttpClient(engine), connectivity)
+    }
+
+    /** `BUG-089`: a load somebody walked away from was reported as a server that failed. */
+    @Test
+    fun `a cancelled load answers nothing`() = runTest {
+        val fetcher = HttpContentFetcher(HttpClient(MockEngine { awaitCancellation() }), online)
+        var answered = false
+
+        val leaving = launch {
+            fetcher.fetch(playlistUrl) { }
+            answered = true
+        }
+        testScheduler.runCurrent()
+        leaving.cancel()
+        leaving.join()
+
+        assertFalse(answered)
     }
 
     @Test

@@ -32,6 +32,7 @@ import io.ktor.http.charset
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -110,6 +111,9 @@ class HttpContentFetcher(
             FetchResult.Failure(SourceError.UnreachableHost)
         } catch (_: IOException) {
             FetchResult.Failure(SourceError.UnreachableHost)
+        } catch (cancellation: CancellationException) {
+            // Not a failure of the request: this coroutine was told to stop, and has to (`BUG-089`).
+            throw cancellation
         } catch (error: Exception) {
             // Deliberately opaque: the detail is for logs, never for the screen, and must
             // never carry a host or credential.

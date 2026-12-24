@@ -69,6 +69,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   from a backup and some system updates it closed on every start, until its data was cleared.
 - **A channel logo list that cannot be downloaded is asked for once, not once for every channel on screen
   (`BUG-088`).**
+- **Leaving the screen while an edited account is being checked puts it back as it was (`BUG-089`).** A
+  mistyped address used to be kept, with nothing said, and the source stopped refreshing.
 
 ## 0.37.0
 

@@ -21,15 +21,16 @@ package dev.quiblo.tv.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -56,8 +57,9 @@ internal fun TvChip(
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 8.dp,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    // Asked for as a state and not listened for as an event (`BUG-116`). A screen that gives its first
+    // control focus in the frame it appears does so before anything here is listening, and the event was gone.
+    var isFocused by remember { mutableStateOf(false) }
 
     Text(
         text = label,
@@ -74,7 +76,8 @@ internal fun TvChip(
                 color = if (isFocused) Color.White else Color.Transparent,
                 shape = RoundedCornerShape(8.dp),
             )
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
     )
 }

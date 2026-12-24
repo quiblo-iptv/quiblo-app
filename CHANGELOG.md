@@ -118,6 +118,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Recently Added stays full when you hide a language (`BUG-113`).** Hidden titles took places in the row and
   were then left out of it.
 - **Popular Series no longer stays missing for two days after one failed request (`BUG-114`).**
+- **The remote's place is visible as soon as a page opens (`BUG-116`).** On the television the first button
+  could be selected without showing it.
 
 ## 0.37.0
 

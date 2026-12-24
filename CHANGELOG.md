@@ -111,6 +111,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   suggestions and slider stayed from one person to the next. A category you hide or merge while it is chosen
   also stops filtering the list.
 - **An empty Favourites on the phone says how to fill it (`BUG-110`).** It was a blank screen.
+- **Swiping for volume or brightness starts from where it is (`BUG-109`).** The volume jumped back to the last
+  swipe after using the phone's keys, and the first touch on brightness set the screen to half.
 
 ## 0.37.0
 

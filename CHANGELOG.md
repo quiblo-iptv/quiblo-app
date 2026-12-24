@@ -85,6 +85,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   "include hidden" switch stayed until the app was closed.
 - **Leaving the television app always closes it (`BUG-096`).** It could stop at the profile chooser
   instead, with the app still open.
+- **Coming back from a channel lands on it (`BUG-097`).** The television's channel list started again from
+  the top, a merged catalogue lost the remote's place, and the next tab could pull the remote off the bar.
 
 ## 0.37.0
 

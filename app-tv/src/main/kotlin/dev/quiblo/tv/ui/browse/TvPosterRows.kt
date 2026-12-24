@@ -111,6 +111,7 @@ import dev.quiblo.tv.ui.common.TvFocusSlideHost
 import dev.quiblo.tv.ui.common.focusFrame
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.rememberArtworkChain
+import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -173,20 +174,21 @@ fun TvPosterRows(
  * above them, and a heading over a grid of everything would say "everything".
  */
 @Composable
-private fun TvMergedGrid(
+internal fun TvMergedGrid(
     kind: MediaKind,
     onPlay: (List<Channel>, Int) -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val viewModel: BrowseViewModel = koinViewModel(
+    viewModel: BrowseViewModel = koinViewModel(
         // Its own key, because it is its own feed: the shelves' ViewModel is built with a scope
         // that caps per category, and sharing the key would hand this screen that answer.
         // not display text: a Koin scope key, never rendered.
         key = "tv-merged-${kind.name}",
         parameters = { browseParams(kind) },
-    )
+    ),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val items = viewModel.pagedItems.collectAsLazyPagingItems()
+    val cursor = rememberReturnCursor(hasRows = items.itemCount > 0)
 
     /*
      * The grid's own loading state, read from Paging rather than from the screen state (`030` #1).
@@ -255,7 +257,11 @@ private fun TvMergedGrid(
                             tile = TvTile(channel),
                             rating = state.ratings[channel.stableKey],
                             fallbackArtworkUrl = state.posters[channel.stableKey],
-                            onClick = { onPlay(items.itemSnapshotList.items, index) },
+                            onClick = {
+                                cursor.open(channel.id)
+                                onPlay(items.itemSnapshotList.items, index)
+                            },
+                            focusRequester = cursor.requesterFor(channel.id),
                             // Matches the cell the grid measured. A tile wider than its column is a tile
                             // clipped down one side, and a focused one is clipped further.
                             posterWidth = GRID_POSTER_WIDTH,

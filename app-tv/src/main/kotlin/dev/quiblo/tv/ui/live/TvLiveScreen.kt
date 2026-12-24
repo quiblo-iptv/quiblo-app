@@ -50,10 +50,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -75,6 +78,7 @@ import dev.quiblo.feature.browse.di.browseParams
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
+import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
 
@@ -115,6 +119,7 @@ fun TvLiveScreen(
      * object per row and hand the lot to a `LazyColumn`, on every emission.
      */
     val channels = viewModel.pagedItems.collectAsLazyPagingItems()
+    val cursor = rememberReturnCursor(hasRows = channels.itemCount > 0)
 
     /**
      * The top of a fresh list, asked about without anything being focused.
@@ -183,7 +188,12 @@ fun TvLiveScreen(
                 // changes. Carrying a scroll position into a different set of channels leaves the
                 // viewer somewhere arbitrary in a list they have not seen — and the position is
                 // meaningless anyway, since row 400 of one category is not row 400 of another.
-                val listState = remember(state.selectedCategory) { LazyListState() }
+                //
+                // Saved, though, because the shell is taken away while a channel plays. It was only
+                // remembered, so watching channel 400 and coming back began again at 1 (`BUG-097`).
+                val listState = rememberSaveable(state.selectedCategory, saver = LazyListState.Saver) {
+                    LazyListState()
+                }
 
                 when {
                     // "No playlist" and "a playlist with no live channels" are two different things
@@ -198,6 +208,9 @@ fun TvLiveScreen(
                     // channels while it is still being asked is worse than a moment of nothing.
                     channels.loadState.refresh !is LoadState.Loading && channels.itemCount == 0 ->
                         Message(stringResource(R.string.tv_no_channels))
+
+                    // Not an empty list: one drawn with nothing in it forgets where it was scrolled to.
+                    channels.itemCount == 0 -> Unit
 
                     else -> LazyColumn(
                         state = listState,
@@ -221,8 +234,12 @@ fun TvLiveScreen(
                                 // The pages loaded so far, which is what zapping can honestly walk.
                                 // It used to be the whole catalogue, and it was only whole because
                                 // the screen was paying to read all of it.
-                                onClick = { onPlay(channels.itemSnapshotList.items, index) },
+                                onClick = {
+                                    cursor.open(channel.id)
+                                    onPlay(channels.itemSnapshotList.items, index)
+                                },
                                 onLongClick = { guideFor = channel },
+                                focusRequester = cursor.requesterFor(channel.id),
                             )
                         }
                     }
@@ -304,6 +321,8 @@ private fun ChannelRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    /** Set on the one row a returning viewer should land on. See [rememberReturnCursor]. */
+    focusRequester: FocusRequester?,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -319,6 +338,7 @@ private fun ChannelRow(
 
     Row(
         modifier = Modifier
+            .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(if (isFocused) Color.White.copy(alpha = 0.14f) else Color.Transparent)

@@ -368,7 +368,11 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
                 returning = returning,
                 shellState = shellState,
                 selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it },
+                onSelectTab = {
+                    // Walking to another tab is arriving there, whatever this one left unspent.
+                    returning.disarm()
+                    selectedTab = it
+                },
                 pop = pop,
                 onExit = {
                     scope.launch {

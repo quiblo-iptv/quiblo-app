@@ -248,6 +248,13 @@ data class FailureDetails(
 data class PlaybackState(
     val status: PlaybackStatus = PlaybackStatus.IDLE,
     val item: PlayableItem? = null,
+    /**
+     * Whether the viewer has it playing, whatever the stream is doing about it (`BUG-108`).
+     *
+     * True through a stall and a reconnection. [status] says what is on the screen; this says what
+     * was asked for.
+     */
+    val wantsToPlay: Boolean = false,
     val positionMillis: Long = 0L,
     val durationMillis: Long = 0L,
     val bufferedPositionMillis: Long = 0L,
@@ -312,6 +319,25 @@ data class PlaybackState(
     val hasRenderedFirstFrame: Boolean = false,
 ) {
     val isPlaying: Boolean get() = status == PlaybackStatus.PLAYING
+
+    /**
+     * Playing, or going to as soon as there is something to play: what the button is drawn from, and
+     * what pressing it changes (`BUG-108`).
+     *
+     * A stream that stalls for a moment is still being watched. Drawn from [isPlaying], the button
+     * turned into a large *play* on every stall, over a picture that was moving again by the time
+     * anybody read it, and pressing it did nothing.
+     */
+    val isPlayingOrStarting: Boolean
+        get() = isPlaying || (status == PlaybackStatus.BUFFERING && wantsToPlay)
+
+    /**
+     * [isPlayingOrStarting], once it has played: what the controls time themselves out by.
+     *
+     * Not from the moment it is opened. A viewer waiting for a picture has nothing to be shown in
+     * place of the controls.
+     */
+    val isUnderWay: Boolean get() = isPlaying || (isPlayingOrStarting && loadTimeMillis > 0L)
 
     /**
      * Whether there is something to keep the screen on for.

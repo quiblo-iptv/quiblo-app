@@ -421,7 +421,7 @@ class Media3PlayerController(
         rebuildIfNeeded(EngineProfile(settings.bufferMode, item.isLive))
         engineItems++
         val previous = _state.value.item
-        _state.value = PlaybackState(status = PlaybackStatus.BUFFERING, item = item)
+        _state.value = PlaybackState(status = PlaybackStatus.BUFFERING, item = item, wantsToPlay = true)
         startWatchdog()
 
         // Close the old live connection before opening the new one (`BUG-037`). Replacing the item
@@ -458,6 +458,11 @@ class Media3PlayerController(
         watchdogJob?.cancel()
         frameWatchJob?.cancel()
         player.stop()
+        // Said here, because the engine's own word for it is not listened to while something is being
+        // waited for. See [PlayerListener.onPlaybackStateChanged].
+        if (_state.value.status != PlaybackStatus.ERROR) {
+            _state.value = _state.value.copy(status = PlaybackStatus.IDLE)
+        }
     }
 
     override fun seekTo(positionMillis: Long) {
@@ -1065,13 +1070,19 @@ class Media3PlayerController(
 
                 // ExoPlayer drops to STATE_IDLE immediately after reporting an error.
                 // Letting that through would overwrite the error we just recorded and
-                // leave the user staring at a blank frame with no message at all.
-                else -> if (current.status == PlaybackStatus.ERROR) {
+                // leave the user staring at a blank frame with no message at all. The same goes
+                // for a retry that is waiting its turn: this arrives after it was announced, and
+                // took *Reconnecting* off the screen for as long as the wait lasted (`BUG-108`).
+                else -> if (current.status in KEPT_WHEN_THE_ENGINE_STOPS) {
                     current
                 } else {
                     current.copy(status = PlaybackStatus.IDLE)
                 }
             }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _state.value = _state.value.copy(wantsToPlay = playWhenReady)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1219,6 +1230,9 @@ class Media3PlayerController(
         const val HANDLE_AUDIO_FOCUS = true
 
         const val PROGRESS_INTERVAL_MILLIS = 500L
+
+        /** What the screen goes on saying when the engine stops underneath it. */
+        val KEPT_WHEN_THE_ENGINE_STOPS = setOf(PlaybackStatus.ERROR, PlaybackStatus.BUFFERING)
 
         /** A channel that played this long was working, whatever ended it. */
         const val STEADY_PLAY_MILLIS = 30_000L

@@ -294,9 +294,12 @@ fun TvPlayerScreen(
      * "since it opened". Now that the controls hold focus, most presses are consumed by a
      * button before this screen's key handler ever sees them, so the tick is counted in a
      * preview handler instead — see the modifier below.
+     *
+     * Not started again by a stall (`BUG-108`): on a stream that stalled every few seconds the
+     * controls never left.
      */
-    LaunchedEffect(controlsVisible, trackMenuAt, interactionTick, state.status) {
-        if (controlsVisible && trackMenuAt == null && state.status == PlaybackStatus.PLAYING) {
+    LaunchedEffect(controlsVisible, trackMenuAt, interactionTick, state.isUnderWay) {
+        if (controlsVisible && trackMenuAt == null && state.isUnderWay) {
             delay(CONTROLS_TIMEOUT_MILLIS)
             hideControls()
         }
@@ -641,7 +644,7 @@ private fun controlsState(
     val episode = request as? TvPlaybackRequest.Episode
     return TvControlsState(
         title = state.item?.title.orEmpty(),
-        isPlaying = state.isPlaying,
+        isPlaying = state.isPlayingOrStarting,
         isSeekable = state.isSeekable,
         // From the request, not from whether a duration has arrived yet. A film reports no
         // duration for its first moments, and the old readout announced it as live for

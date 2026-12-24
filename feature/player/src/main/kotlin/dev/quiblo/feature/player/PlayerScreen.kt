@@ -256,7 +256,7 @@ fun PlayerScreen(
         hasOpened = true
     }
 
-    HidesControls(controlsVisible, state.status, isDragging, onHide = { controlsVisible = false })
+    HidesControls(controlsVisible, state.isUnderWay, isDragging, onHide = { controlsVisible = false })
     StopsWithTheScreen(viewModel)
 
     // Back closes the track sheet if open; otherwise system back leaves playback.
@@ -421,12 +421,13 @@ private fun KeepScreenOn(enabled: Boolean) {
  *
  * Restarted on every reveal, and suppressed while paused so the user is never left with a paused frame
  * and no way back. Nor while a finger is on the timeline, which would take the bar away before it had
- * said where to go (`BUG-102`).
+ * said where to go (`BUG-102`). A stall does not start it again: on a stream that stalled every few
+ * seconds the controls never left (`BUG-108`).
  */
 @Composable
-private fun HidesControls(isVisible: Boolean, status: PlaybackStatus, isDragging: Boolean, onHide: () -> Unit) {
-    LaunchedEffect(isVisible, status, isDragging) {
-        if (isVisible && !isDragging && status == PlaybackStatus.PLAYING) {
+private fun HidesControls(isVisible: Boolean, isUnderWay: Boolean, isDragging: Boolean, onHide: () -> Unit) {
+    LaunchedEffect(isVisible, isUnderWay, isDragging) {
+        if (isVisible && !isDragging && isUnderWay) {
             delay(CONTROLS_TIMEOUT_MILLIS)
             onHide()
         }
@@ -917,11 +918,12 @@ private fun PlayerControls(
                             }
                         }
 
+                        val willPause = state.isPlayingOrStarting
                         IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
                             Icon(
-                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                imageVector = if (willPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(
-                                    if (state.isPlaying) R.string.player_pause else R.string.player_play,
+                                    if (willPause) R.string.player_pause else R.string.player_play,
                                 ),
                                 tint = Color.White,
                                 modifier = Modifier.size(56.dp),

@@ -547,7 +547,7 @@ class PlayerViewModel(
     }
 
     fun togglePlayPause() {
-        if (state.value.isPlaying) controller.pause() else controller.play()
+        if (state.value.isPlayingOrStarting) controller.pause() else controller.play()
     }
 
     fun seekTo(positionMillis: Long) = controller.seekTo(positionMillis)

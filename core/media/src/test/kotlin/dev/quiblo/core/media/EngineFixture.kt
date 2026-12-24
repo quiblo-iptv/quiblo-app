@@ -47,7 +47,13 @@ internal class EngineFixture(scope: CoroutineScope) {
 
     /** What the engine has been told: play, or do not. */
     var playWhenReady = false
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            listeners.forEach {
+                it.onPlayWhenReadyChanged(value, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            }
+        }
 
     val engine: ExoPlayer = mockk(relaxed = true) {
         every { addListener(capture(listeners)) } returns Unit

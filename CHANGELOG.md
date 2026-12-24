@@ -104,6 +104,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A channel the server closes comes back by itself (`BUG-104`).** It stopped on its last picture with no
   message. Play also works again on a film that has finished, and the screen may go off after one.
 - **Choosing a subtitle while a film is loading no longer sends it to the beginning (`BUG-106`).**
+- **The player shows Pause while a stream is playing, even when it stalls
+  ([issue 126](https://github.com/quiblo-iptv/quiblo-app/issues/126), `BUG-108`).** The controls also leave after
+  three seconds on such a stream, and *Reconnecting* stays until it has reconnected.
 
 ## 0.37.0
 

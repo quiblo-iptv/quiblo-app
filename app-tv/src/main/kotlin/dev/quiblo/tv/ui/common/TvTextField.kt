@@ -18,6 +18,7 @@
 
 package dev.quiblo.tv.ui.common
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -247,6 +248,10 @@ private fun EditingField(
     // asking for the keyboard the viewer just asked for.
     LaunchedEffect(Unit) { editor.tryRequestFocus() }
 
+    // Back closes the IME first — Android gives it that key before anything here sees it — so this is
+    // the second press, and it puts the field down. Both ways in, because either may be the only one.
+    BackHandler { stopEditing(FieldExit()) }
+
     // After the last letter, which is where somebody correcting an address or adding to it wants to
     // be. Handed a plain string the field starts before the first one, and there is no finger here to
     // move it: every letter of the address had to be walked past first (`BUG-098`).
@@ -285,6 +290,7 @@ private fun EditingField(
         },
         modifier = modifier
             .focusRequester(editor)
+            .onBackKey { stopEditing(FieldExit()) }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key.alongTheRow(direction)) {
@@ -298,13 +304,6 @@ private fun EditingField(
 
                     Key.DirectionUp -> {
                         stopEditing(FieldExit(direction = FocusDirection.Up))
-                        true
-                    }
-
-                    // Back closes the IME first — Android gives it that key before anything
-                    // here sees it — so this is the second press, and it puts the field down.
-                    Key.Back -> {
-                        stopEditing(FieldExit())
                         true
                     }
 

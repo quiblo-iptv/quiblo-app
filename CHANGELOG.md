@@ -150,6 +150,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The television's settings say *Movies* and not *Vod* (`BUG-129`).**
 - **The television's settings no longer say that Quiblo never checks for updates (`BUG-130`),** next
   to the switch that makes it check.
+- **Back takes one step at a time again on televisions with Android 16 (`BUG-131`).** With the
+  controls up it left the film instead of hiding them, and in a form it threw away what had been
+  typed.
 
 ### Added
 

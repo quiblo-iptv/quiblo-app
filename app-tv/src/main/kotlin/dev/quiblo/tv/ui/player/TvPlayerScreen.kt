@@ -111,6 +111,7 @@ import dev.quiblo.feature.player.trackMenu
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.PLAYER_CROSSFADE_MILLIS
 import dev.quiblo.tv.ui.common.insistOnFocus
+import dev.quiblo.tv.ui.common.onBackKey
 import dev.quiblo.tv.ui.detail.DetailButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -346,8 +347,8 @@ fun TvPlayerScreen(
      * First Back hides what is on top; second Back leaves playback (AC-TV-06). The rule lives
      * in [tvPlayerBackAction] so a test can hold it. Delivery is deliberately dual: some remotes
      * only send `Key.Back` to the focused control and never reach `BackHandler`, which is why
-     * hide used to look like a focus race that did nothing. Exit stays on the dispatcher so one
-     * press cannot hide and leave when both paths see the same event.
+     * hide used to look like a focus race that did nothing. See [onBackKey] for how one press
+     * stays one step when both paths see it (`BUG-131`).
      */
     BackHandler {
         applyPlayerBack(tvPlayerBackAction(playerBackState()))
@@ -399,22 +400,15 @@ fun TvPlayerScreen(
              *
              * Back is applied here when it closes something on screen (`BUG-032`): on some
              * remotes the key never becomes an `OnBackPressed` callback while a button holds
-             * focus. Exit is not applied here — returning false lets [BackHandler] leave once.
-             * Other keys only restart the controls' timeout while they are up.
+             * focus. Exit is left to [BackHandler]. Other keys only restart the controls' timeout
+             * while they are up.
              */
+            .onBackKey(
+                closes = { tvPlayerBackConsumesKey(tvPlayerBackAction(playerBackState())) },
+                close = { applyPlayerBack(tvPlayerBackAction(playerBackState())) },
+            )
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-                if (event.key == Key.Back) {
-                    val action = tvPlayerBackAction(playerBackState())
-                    if (tvPlayerBackConsumesKey(action)) {
-                        applyPlayerBack(action)
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-
-                if (controlsVisible) interactionTick++
+                if (event.type == KeyEventType.KeyDown && controlsVisible) interactionTick++
                 false
             }
             .onKeyEvent { event ->

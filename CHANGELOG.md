@@ -65,6 +65,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **An account that has expired, or that its provider is blocking, is no longer asked again and again
   while the app is closed (`BUG-086`).** That could keep the block in place, and it downloaded every other
   source again each time.
+- **The app opens again on a device that has lost its encryption keys (`BUG-087`).** After some restores
+  from a backup and some system updates it closed on every start, until its data was cleared.
 
 ## 0.37.0
 

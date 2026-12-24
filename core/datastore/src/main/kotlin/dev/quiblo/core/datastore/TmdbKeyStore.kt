@@ -16,16 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// The suppression is file-level because the deprecation is reported on the imports as
-// well as the uses. See the note above the class for why this library is still here.
-@file:Suppress("DEPRECATION")
-
 package dev.quiblo.core.datastore
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,36 +45,26 @@ class TmdbKeyStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    private val appContext = context.applicationContext
-
-    private val preferences: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-
-        EncryptedSharedPreferences.create(
-            appContext,
-            FILE_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
+    private val file = EncryptedPreferencesFile(context, FILE_NAME)
 
     private val _apiKey = MutableStateFlow<String?>(null)
 
     /** Null when unset, which is also what "the feature is off" means. */
     val apiKey: StateFlow<String?> = _apiKey.asStateFlow()
 
+    /**
+     * Reads the stored key. One that can no longer be decrypted is no key (`BUG-087`): the feature is
+     * off, and Settings asks for it, where before the app closed on every start.
+     */
     suspend fun load() = withContext(ioDispatcher) {
-        _apiKey.value = preferences.getString(KEY_API, null)?.takeIf { it.isNotBlank() }
+        _apiKey.value = file.read(KEY_API)?.takeIf { it.isNotBlank() }
     }
 
     suspend fun set(apiKey: String?) = withContext(ioDispatcher) {
         val cleaned = apiKey?.trim()?.takeIf { it.isNotBlank() }
-        preferences.edit().apply {
+        file.open()?.edit()?.apply {
             if (cleaned == null) remove(KEY_API) else putString(KEY_API, cleaned)
-        }.apply()
+        }?.apply()
         _apiKey.value = cleaned
     }
 

@@ -551,6 +551,11 @@ class BrowseViewModel(
      * before it. Reading the favourited keys for the source and re-stamping the five is one small
      * query and the answer arrives as the write lands, which is the feedback that was missing.
      *
+     * Titles of another playlist are left out, for the same reason (`BUG-103`): the choice outlives
+     * the playlist it was made from. Removing one left its films on the slider, where the heart wrote
+     * a favourite for a playlist that no longer existed and took the app down with it. Left out, the
+     * slider is empty, and an empty one is chosen again from what is there now.
+     *
      * Only the Home feed has a slider. Everything else hands its own list straight through rather
      * than paying for a subscription nothing draws.
      */
@@ -559,7 +564,7 @@ class BrowseViewModel(
             heroItems
         } else {
             combine(heroItems, channelRepository.observeFavoriteKeys(sourceId)) { hero, favourites ->
-                hero.map { item ->
+                hero.filter { it.channel.sourceId == sourceId }.map { item ->
                     val isFavourite = item.channel.stableKey in favourites
                     if (isFavourite == item.channel.isFavorite) {
                         item

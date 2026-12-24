@@ -97,6 +97,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   began to play, even with the app in the background.
 - **Quick skips add up, and dragging the phone's timeline moves the film once (`BUG-102`).** Presses close
   together counted as one, and a drag asked the provider for every place it passed.
+- **Home's slider no longer shows titles of a playlist that was removed (`BUG-103`).** Pressing the heart on
+  one closed the app.
 
 ## 0.37.0
 

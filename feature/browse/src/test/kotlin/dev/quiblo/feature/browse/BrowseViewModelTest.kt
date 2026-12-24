@@ -427,6 +427,39 @@ class BrowseViewModelTest {
     }
 
     /**
+     * The choice is held by value and outlives the playlist it was made from (`BUG-103`). The heart on
+     * a film of a removed playlist wrote a row for a parent that was gone, which ends the app.
+     */
+    @Test
+    @DisplayName("removing a playlist takes its titles off the hero slider")
+    fun `the hero slider is chosen again when the playlist changes`() = runTest {
+        val sources = MutableStateFlow(listOf(SOURCE))
+        val other = SOURCE.copy(id = SOURCE.id + 1)
+        val otherFilm = POPULAR_CHANNEL.copy(id = 92L, sourceId = other.id, name = "Another Film")
+        every { sourceRepository.observeSources() } returns sources
+        every { channelRepository.observeFavoriteKeys(any()) } returns flowOf(emptySet())
+        every { channelRepository.observeRecentlyAdded(SOURCE.id, any(), any()) } returns
+            flowOf(RecentlyAddedFeed(items = listOf(POPULAR_CHANNEL)))
+        every { channelRepository.observeRecentlyAdded(other.id, any(), any()) } returns
+            flowOf(RecentlyAddedFeed(items = listOf(otherFilm)))
+        coEvery { metadataRepository.cachedPreviewFor(any(), any()) } returns TitleMetadata(rating = 7.0)
+
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU))
+
+        viewModel.uiState.test {
+            awaitItem()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(POPULAR_CHANNEL.id), viewModel.uiState.value.heroItems.map { it.channel.id })
+
+            sources.value = listOf(other)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(otherFilm.id), viewModel.uiState.value.heroItems.map { it.channel.id })
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /**
      * Subscribes and lets the feed actually resolve.
      *
      * `stateIn(… WhileSubscribed)` emits its initial value the instant it is collected, so

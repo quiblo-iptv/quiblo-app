@@ -270,14 +270,13 @@ class CatalogueMergeTest {
     }
 
     /**
-     * Two qualities of one channel under one guide id share a stable key.
+     * Two qualities of one channel under one guide id share a stable key (`BUG-075`).
      *
-     * They have always been folded onto the one row the key resolves to, the later listing
-     * winning. Writing the earlier one and then the later one arrived at the same row — and meant
-     * that row was written on every sync, which is a catalogue that is never "unchanged".
+     * This used to assert that they fold onto one row, the later listing winning. A refresh
+     * somebody presses stores both, so what a viewer saw depended on which of the two ran last.
      */
     @Test
-    fun `a key the provider lists twice settles on the later listing and then stays put`() = runTest {
+    fun `a key the provider lists twice is two rows, and then stays put`() = runTest {
         seed()
         val twice = listOf(
             arriving("key-1", name = "Channel HD", sortIndex = 1),
@@ -285,11 +284,45 @@ class CatalogueMergeTest {
             arriving("key-2", sortIndex = 2),
         )
 
-        assertEquals(1, db.channelDao().mergeForSource(SOURCE_ID, twice, NOW))
-        assertEquals("Channel FHD", db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.name)
-        assertEquals(1L, db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.id)
+        assertEquals(2, db.channelDao().mergeForSource(SOURCE_ID, twice, NOW))
+        assertEquals(listOf("Channel HD", "Channel FHD"), listings("key-1").map { it.name })
+        assertEquals("the stored row was replaced", 1L, listings("key-1").first().id)
 
         assertEquals(0, db.channelDao().mergeForSource(SOURCE_ID, twice, NOW))
+    }
+
+    /** The fault as a viewer met it: the addresses in a playlist expire, and only one was renewed. */
+    @Test
+    fun `every quality of a channel gets its new address`() = runTest {
+        seed()
+        fun playlist(token: String) = listOf("HD", "FHD", "4K").mapIndexed { index, quality ->
+            arriving("key-1", name = quality, sortIndex = index)
+                .copy(streamUrl = "http://host.invalid/$quality?token=$token")
+        }
+        db.channelDao().replaceForSource(SOURCE_ID, playlist("old"))
+        val ids = listings("key-1").map { it.id }
+
+        db.channelDao().mergeForSource(SOURCE_ID, playlist("new"), NOW)
+
+        assertEquals(playlist("new").map { it.streamUrl }, listings("key-1").map { it.streamUrl })
+        assertEquals(ids, listings("key-1").map { it.id })
+    }
+
+    @Test
+    fun `a quality the provider stops listing goes, and the others stay`() = runTest {
+        seed()
+        val both = listOf(arriving("key-1", name = "HD", sortIndex = 0), arriving("key-1", name = "FHD", sortIndex = 1))
+        db.channelDao().replaceForSource(SOURCE_ID, both)
+
+        db.channelDao().mergeForSource(SOURCE_ID, both.take(1), NOW)
+
+        assertEquals(listOf("HD"), listings("key-1").map { it.name })
+    }
+
+    /** Every stored row of [stableKey], in the provider's order. */
+    private suspend fun listings(stableKey: String): List<ChannelEntity> {
+        val ids = db.channelDao().identitiesForSource(SOURCE_ID).filter { it.stableKey == stableKey }.map { it.id }
+        return db.channelDao().rowsByIds(ids).sortedBy { it.sortIndex }
     }
 
     private suspend fun seed() {

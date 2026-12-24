@@ -814,11 +814,14 @@ interface ChannelDao {
     }
 
     /** Every stable key this source currently holds, with the row id and arrival date behind it. */
-    @Query("SELECT id, stableKey, kind, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId")
+    @Query(
+        "SELECT id, stableKey, kind, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId " +
+            "ORDER BY sortIndex, id",
+    )
     suspend fun identitiesForSource(sourceId: Long): List<ChannelIdentity>
 
-    @Query("DELETE FROM channels WHERE sourceId = :sourceId AND stableKey IN (:stableKeys)")
-    suspend fun deleteByStableKeys(sourceId: Long, stableKeys: List<String>)
+    @Query("DELETE FROM channels WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     /** The stored rows behind [ids], whole, for [mergeForSource] to tell a changed row from an unchanged one. */
     @Query("SELECT * FROM channels WHERE id IN (:ids)")
@@ -848,10 +851,11 @@ interface ChannelDao {
      * row, and one that has added nothing costs none: no write, so nothing on screen is asked to
      * redraw itself.
      *
-     * A stable key the provider lists twice — two qualities of one channel under one guide id is
-     * the ordinary case — has always been folded onto the one row the key resolves to, the later
-     * listing winning. That is unchanged; the earlier listings are skipped rather than written and
-     * then overwritten, because a row written twice a sync is a row that is never "unchanged".
+     * **A stable key the provider lists twice is two rows** (`BUG-075`) — two qualities of one channel
+     * under one guide id is the ordinary case. The first listing of a key takes the first stored row
+     * of it, the second the second. They used to be folded onto one row, the later listing winning,
+     * while the other rows the first load had stored under that key were neither updated nor removed:
+     * on a playlist whose addresses expire, one quality played and the rest were dead.
      *
      * @param now when this sync happened, for the titles the provider does not date.
      * @param unreadKinds kinds the provider failed to answer about (`BUG-071`). A title missing from
@@ -866,20 +870,20 @@ interface ChannelDao {
         now: Long,
         unreadKinds: Set<String> = emptySet(),
     ): Int {
-        val held = identitiesForSource(sourceId).associateBy { it.stableKey }
-        val lastListing = HashMap<String, Int>(channels.size)
-        channels.forEachIndexed { index, channel -> lastListing[channel.stableKey] = index }
+        val identities = identitiesForSource(sourceId)
+        val held = identities.map { it.stableKey }.numberedByListing().zip(identities).toMap()
+        val listed = channels.map { it.stableKey }.numberedByListing()
 
-        val dropped = held.values.filterNot { it.stableKey in lastListing || it.kind in unreadKinds }
-            .map { it.stableKey }
-        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByStableKeys(sourceId, it) }
+        val carried = listed.toHashSet()
+        val dropped = held.filterNot { (listing, row) -> listing in carried || row.kind in unreadKinds }
+            .map { (_, row) -> row.id }
+        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByIds(it) }
 
         var written = 0
-        var offset = 0
-        channels.chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
-            val stored = rowsByIds(chunk.mapNotNull { held[it.stableKey]?.id }).associateBy { it.id }
-            val changed = chunk.mapIndexedNotNull { index, channel ->
-                val existing = held[channel.stableKey]
+        channels.zip(listed).chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
+            val stored = rowsByIds(chunk.mapNotNull { (_, listing) -> held[listing]?.id }).associateBy { it.id }
+            val changed = chunk.mapNotNull { (channel, listing) ->
+                val existing = held[listing]
                 val merged = channel.copy(
                     // Keeping the id is what lets anything already pointing at this row keep
                     // pointing at it. A new row takes whatever the database gives it.
@@ -890,18 +894,31 @@ interface ChannelDao {
                         ?: existing?.addedAtEpochMillis
                         ?: now,
                 )
-                val superseded = existing != null && lastListing[channel.stableKey] != offset + index
-                merged.takeUnless { superseded || it == stored[it.id] }
+                merged.takeUnless { it == stored[it.id] }
             }
             if (changed.isNotEmpty()) insertAll(changed)
             written += changed.size
-            offset += chunk.size
         }
         return dropped.size + written
     }
 
     companion object {
         private const val INSERT_CHUNK_SIZE = 500
+    }
+}
+
+/**
+ * Tells the second listing of a key from the first, by numbering every one after it.
+ *
+ * Almost every key is listed once and comes back as itself, so a catalogue of sixty thousand titles
+ * costs no new strings. The separator is a character no provider can have put in a key.
+ */
+private fun List<String>.numberedByListing(): List<String> {
+    val seen = HashMap<String, Int>(size)
+    return map { key ->
+        val earlier = seen.getOrDefault(key, 0)
+        seen[key] = earlier + 1
+        if (earlier == 0) key else "$key\u0000$earlier"
     }
 }
 

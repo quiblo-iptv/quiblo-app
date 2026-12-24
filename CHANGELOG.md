@@ -55,6 +55,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   are no longer merged at all: only films and series have a screen that offers the other copies.
 - **Films with a year or an accent in their name are shown and found (`BUG-082`).** *1917* had no title on
   its tile, *Blade Runner 2049* lost its number and its poster, and *Amélie* was looked up as *Am lie*.
+- **Accounts with a symbol in the password play (`BUG-083`).** With a `#`, `/`, `?`, `%` or space in it,
+  everything was listed and nothing played.
 
 ## 0.37.0
 

@@ -29,6 +29,8 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -90,6 +92,53 @@ class WatchHistoryRepositoryTest {
         assertEquals(listOf("film-1", "film-2"), history.map { it.stableKey })
     }
 
+    /**
+     * BUG-105: a film watched to its credits led the row of things to carry on with, and *Resume* played
+     * the credits. It stays in the history, which is what suggestions are drawn from.
+     */
+    @Test
+    fun `a film watched to its credits is not one to carry on with`() = runTest {
+        val rows = listOf(
+            filmRow("finished", watchedAt = 400L).copy(positionMillis = 118 * MINUTE, durationMillis = 120 * MINUTE),
+            filmRow("half", watchedAt = 300L).copy(positionMillis = 60 * MINUTE, durationMillis = 120 * MINUTE),
+            filmRow("no length", watchedAt = 200L).copy(positionMillis = 60 * MINUTE, durationMillis = 0L),
+            episodeRow("s1e3", watchedAt = 100L).copy(positionMillis = 45 * MINUTE, durationMillis = 45 * MINUTE),
+        )
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns flowOf(rows)
+
+        val row = repository.observeContinueWatching(SOURCE_ID, listOf(MediaKind.VOD, MediaKind.SERIES)).first()
+        val history = repository.observeHistory(SOURCE_ID, listOf(MediaKind.VOD, MediaKind.SERIES)).first()
+
+        assertEquals(listOf("half", "no length", "s1e3"), row.map { it.stableKey })
+        assertEquals(rows.map { it.stableKey }, history.map { it.stableKey })
+    }
+
+    /** They are taken out before the row is cut to length, so a week of films does not empty it. */
+    @Test
+    fun `finished films do not take the places of what is unfinished`() = runTest {
+        val finished = (1..30).map {
+            filmRow("finished-$it", watchedAt = 1_000L - it).copy(positionMillis = MINUTE, durationMillis = MINUTE)
+        }
+        val half = filmRow("half", watchedAt = 1L).copy(positionMillis = MINUTE, durationMillis = 2 * MINUTE)
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns flowOf(finished + half)
+
+        val row = repository.observeContinueWatching(SOURCE_ID, listOf(MediaKind.VOD)).first()
+
+        assertEquals(listOf("half"), row.map { it.stableKey })
+    }
+
+    @Test
+    fun `playing a finished film again starts it over`() = runTest {
+        fun leftAt(position: Long) = filmRow("film-1", watchedAt = 1L)
+            .copy(positionMillis = position, durationMillis = 120 * MINUTE)
+        coEvery { dao.find(any(), any(), "film-1") } returns leftAt(118 * MINUTE)
+        every { dao.observe(any(), any(), "film-1") } returns flowOf(leftAt(118 * MINUTE), leftAt(60 * MINUTE))
+
+        val positions = repository.observeResumePosition(SOURCE_ID, "film-1").take(2)
+        assertEquals(0L, repository.resumePosition(SOURCE_ID, "film-1"))
+        assertEquals(listOf(0L, 60 * MINUTE), positions.toList())
+    }
+
     @Test
     fun `stamps the write time itself rather than trusting the caller`() = runTest {
         val written = slot<ResumePositionEntity>()
@@ -114,6 +163,7 @@ class WatchHistoryRepositoryTest {
     @Test
     fun `an item never played has no resume point`() = runTest {
         every { dao.observeHistory(any(), any(), any(), any()) } returns flowOf(emptyList())
+        coEvery { dao.find(any(), any(), any()) } returns null
 
         // Zero, not null: callers seek to this, and "start at the beginning" is the right
         // answer for something nobody has watched.
@@ -178,6 +228,7 @@ class WatchHistoryRepositoryTest {
     )
 
     private companion object {
+        const val MINUTE = 60_000L
         const val SOURCE_ID = 1L
         const val SQLITE_VARIABLES_ON_ANDROID_11 = 999
         const val PROFILE_ID = 1L

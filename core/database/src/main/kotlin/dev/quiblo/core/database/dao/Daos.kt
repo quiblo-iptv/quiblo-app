@@ -979,10 +979,10 @@ private fun List<String>.numberedByListing(): List<String> {
 interface ResumePositionDao {
 
     @Query(
-        "SELECT positionMillis FROM resume_positions " +
+        "SELECT * FROM resume_positions " +
             "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
     )
-    suspend fun positionFor(profileId: Long, sourceId: Long, stableKey: String): Long?
+    suspend fun find(profileId: Long, sourceId: Long, stableKey: String): ResumePositionEntity?
 
     /**
      * The same, as a flow.
@@ -998,10 +998,10 @@ interface ResumePositionDao {
      * still a write, and the button changes when it does.
      */
     @Query(
-        "SELECT positionMillis FROM resume_positions " +
+        "SELECT * FROM resume_positions " +
             "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
     )
-    fun observePositionFor(profileId: Long, sourceId: Long, stableKey: String): Flow<Long?>
+    fun observe(profileId: Long, sourceId: Long, stableKey: String): Flow<ResumePositionEntity?>
 
     /**
      * The most recently watched of [stableKeys], for resuming a series where it was left.
@@ -1016,7 +1016,7 @@ interface ResumePositionDao {
     )
     suspend fun mostRecentOf(profileId: Long, sourceId: Long, stableKeys: List<String>): ResumePositionEntity?
 
-    /** The same, as a flow, for the same reason [observePositionFor] is one. */
+    /** The same, as a flow, for the same reason [observe] is one. */
     @Query(
         "SELECT * FROM resume_positions " +
             "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey IN (:stableKeys) " +

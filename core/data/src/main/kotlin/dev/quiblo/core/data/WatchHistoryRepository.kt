@@ -102,13 +102,29 @@ class WatchHistoryRepository(
             }
 
     /**
+     * What there is to carry on with: [observeHistory] without the films that were watched to the end
+     * (`BUG-105`).
+     *
+     * Asked separately because the two are different questions. What somebody finished is exactly what a
+     * suggestion should be drawn from, and exactly what "continue watching" should not offer.
+     *
+     * A series stays, at the episode it was left on. Finishing one is how a viewer comes to want the next.
+     */
+    fun observeContinueWatching(sourceId: Long, kinds: List<MediaKind>): Flow<List<HistoryEntry>> =
+        observeHistory(sourceId, kinds, limit = HISTORY_SCAN_LIMIT)
+            .map { entries -> entries.filterNot { it.isFinished && !it.isEpisode }.take(DEFAULT_HISTORY_LIMIT) }
+
+    /**
      * Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03).
+     *
+     * Also 0 for one that was watched to the end: playing it again means from the beginning, and what
+     * was written down is a few seconds of credits (`BUG-105`).
      *
      * Asked of one source, as everything here is: the key is the provider's own number for a title,
      * and the next provider uses the same numbers for other titles (`BUG-073`).
      */
     suspend fun resumePosition(sourceId: Long, stableKey: String): Long =
-        resumePositionDao.positionFor(profiles.activeProfileId, sourceId, stableKey) ?: 0L
+        resumePositionDao.find(profiles.activeProfileId, sourceId, stableKey).resumePoint()
 
     /**
      * The same, as a flow, and this is what a detail screen watches.
@@ -124,8 +140,11 @@ class WatchHistoryRepository(
      */
     fun observeResumePosition(sourceId: Long, stableKey: String): Flow<Long> =
         profiles.activeProfile.flatMapLatest { profile ->
-            resumePositionDao.observePositionFor(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
-        }.map { it ?: 0L }
+            resumePositionDao.observe(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
+        }.map { it.resumePoint() }
+
+    private fun ResumePositionEntity?.resumePoint(): Long =
+        this?.toDomain()?.takeUnless { it.isFinished }?.positionMillis ?: 0L
 
     /**
      * The most recently watched of [stableKeys], with where it stopped.

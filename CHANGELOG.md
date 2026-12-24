@@ -99,6 +99,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   together counted as one, and a drag asked the provider for every place it passed.
 - **Home's slider no longer shows titles of a playlist that was removed (`BUG-103`).** Pressing the heart on
   one closed the app.
+- **A film you finished leaves *Continue watching* (`BUG-105`).** It stayed first in the row, and *Resume*
+  played the last of its credits. A series stays, for the next episode.
 
 ## 0.37.0
 

@@ -200,9 +200,9 @@ class CatalogueMergeTest {
         db.channelDao().mergeForSource(SOURCE_ID, listOf(arriving("key-1")), NOW)
 
         assertEquals(true, db.favoriteDao().isFavorite(PROFILE_ID, SOURCE_ID, "key-1"))
-        assertEquals(90_000L, db.resumePositionDao().positionFor(PROFILE_ID, SOURCE_ID, "key-1"))
+        assertEquals(90_000L, db.resumePositionDao().find(PROFILE_ID, SOURCE_ID, "key-1")?.positionMillis)
         // And it is this account's: the next one has a key-1 of its own (`BUG-073`).
-        assertNull(db.resumePositionDao().positionFor(PROFILE_ID, SOURCE_ID + 1, "key-1"))
+        assertNull(db.resumePositionDao().find(PROFILE_ID, SOURCE_ID + 1, "key-1"))
     }
 
     @Test

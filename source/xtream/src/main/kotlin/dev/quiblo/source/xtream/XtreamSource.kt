@@ -430,6 +430,8 @@ class XtreamSource internal constructor(
                     logoUrl = dto.streamIcon,
                     groupTitle = categories.titleFor(dto.categoryId),
                     categoryIndex = categories.indexFor(dto.categoryId),
+                    // What the film's details and subtitles are asked for by (`BUG-072`).
+                    providerStreamId = id,
                     addedAtEpochMillis = dto.addedEpochSeconds?.toEpochMillis(),
                 )
             }

@@ -38,6 +38,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,6 +114,41 @@ class PlayerOffersPanelSubtitlesTest {
 
         assertTrue(preparedItems().single().subtitles.isEmpty())
         assertEquals(listOf(PANEL_SUBTITLE), viewModel.offeredSubtitles.value.map { it.subtitle })
+    }
+
+    /** A panel slow to describe a film is not a reason for the film to be slow to start (`BUG-072`). */
+    @Test
+    fun `the film does not wait to hear which subtitles there are`() = runTest {
+        val answer = CompletableDeferred<VodDetailsResult>()
+        coEvery { channelRepository.getVodDetails(FILM.id) } coAnswers { answer.await() }
+        val viewModel = viewModel()
+
+        viewModel.load(channelId = FILM.id)
+        advanceUntilIdle()
+        assertEquals(1, preparedItems().size, "the film waited for the subtitle list")
+
+        answer.complete(
+            VodDetailsResult.Success(VodDetails(vodId = "2", title = FILM.name, subtitles = listOf(PANEL_SUBTITLE))),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(PANEL_SUBTITLE), viewModel.offeredSubtitles.value.map { it.subtitle })
+    }
+
+    @Test
+    fun `a list that arrives after the film was left is offered to nobody`() = runTest {
+        val answer = CompletableDeferred<VodDetailsResult>()
+        coEvery { channelRepository.getVodDetails(FILM.id) } coAnswers { answer.await() }
+        val viewModel = viewModel()
+        viewModel.load(channelId = FILM.id)
+        advanceUntilIdle()
+
+        viewModel.onLeft()
+        answer.complete(
+            VodDetailsResult.Success(VodDetails(vodId = "2", title = FILM.name, subtitles = listOf(PANEL_SUBTITLE))),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.offeredSubtitles.value.isEmpty())
     }
 
     @Test

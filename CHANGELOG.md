@@ -22,6 +22,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   removed the ones you had until the next good answer. It now keeps them, and still brings the rest
   up to date. A playlist whose download was cut off half way is treated the same: you keep the whole
   one you had instead of half of the new one.
+- **A film now shows what your provider says about it (`BUG-072`).** The plot, genre, cast and running
+  time your provider sends with a film never reached its screen, and neither did the subtitles it
+  lists. They were never asked for. You no longer need a Movie Database key to read what a film is
+  about. Films you already have pick this up the next time the app opens.
 
 ## 0.37.0
 

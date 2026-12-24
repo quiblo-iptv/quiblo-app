@@ -316,7 +316,9 @@ class PlayerViewModel(
                 episodeNumber = episodeNumber.takeIf { isEpisode },
             )
             val playbackKey = customUrl ?: channel.stableKey
-            _offeredSubtitles.value = offeredSubtitlesFor(channel.kind, channelId)
+            // Beside the opening rather than before it (`BUG-072`): this is a request to the panel, and
+            // a film must not wait for a menu nobody has opened. Cancelled with the opening.
+            launch { _offeredSubtitles.value = offeredSubtitlesFor(channel.kind, channelId) }
             prepare(
                 PlayableItem(
                     id = playbackKey,

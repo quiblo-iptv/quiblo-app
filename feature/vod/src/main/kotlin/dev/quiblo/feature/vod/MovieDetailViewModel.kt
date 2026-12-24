@@ -221,17 +221,21 @@ class MovieDetailViewModel(
             observeOpinion(channel)
             observeVersions(channel)
 
-            val details = (channelRepository.getVodDetails(channelId) as? VodDetailsResult.Success)?.details
-            (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(details = details) }
+            // Two services, and neither waits for the other (`BUG-072`): a panel that is slow to
+            // describe a film would otherwise hold back what the film database already knows.
+            val provider = launch {
+                val details = (channelRepository.getVodDetails(channelId) as? VodDetailsResult.Success)?.details
+                (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(details = details) }
+            }
 
-            // Fetched after the provider's own details rather than alongside: the screen is
-            // already complete without it, and enrichment must never be what a viewer waits
-            // for. Returns null when the feature is off, which is the default.
+            // The screen is already complete without either, and enrichment must never be what a
+            // viewer waits for. Returns null when the feature is off, which is the default.
             metadataRepository.load()
             val metadata = metadataRepository.forTitle(channel.name, MediaKind.VOD)
+            (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(metadata = metadata) }
+            provider.join()
             (_uiState.value as? MovieDetailUiState.Ready)?.let {
                 _uiState.value = it.copy(
-                    metadata = metadata,
                     isEnriching = false,
                     // Read after load(), which is what fills the key from storage. Reading it
                     // before would report "no key" on every cold open of this screen.

@@ -325,7 +325,7 @@ jobs:
         run: |
           set -euo pipefail
           ALLOWED='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|WAKE_LOCK|FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED)|dev\.quiblo\.(player|tv)(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
-          TV_ONLY='^android\.permission\.REQUEST_INSTALL_PACKAGES$'
+          TV_ONLY='^android\.permission\.(REQUEST_INSTALL_PACKAGES|ACCESS_LOCAL_NETWORK)$'
           # Test variants are excluded deliberately, not for convenience: the unit-test
           # manifest merges REORDER_TASKS from the test runner, and nothing in it is packaged
           # into an APK a user installs. The criterion is about what ships.
@@ -339,7 +339,7 @@ jobs:
           for m in $MANIFESTS; do
             while IFS= read -r p; do
               [ -z "$p" ] && continue
-              # The television's own list is the shared one plus the installer permission. The
+              # The television's own list is the shared one plus its own two. The
               # phone's is the shared one alone, which is what makes "television only" a fact
               # rather than a sentence in a document.
               case "$m" in

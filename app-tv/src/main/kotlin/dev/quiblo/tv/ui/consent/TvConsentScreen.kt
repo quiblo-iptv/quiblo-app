@@ -18,6 +18,7 @@
 
 package dev.quiblo.tv.ui.consent
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,9 @@ import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.settings.TmdbKeyRow
 import dev.quiblo.tv.ui.sources.FORM_WIDTH
 import dev.quiblo.tv.ui.sources.TvAddSourceForm
+import dev.quiblo.tv.ui.sources.TvPhoneSetup
+import dev.quiblo.tv.ui.sources.addSourceOf
+import dev.quiblo.tv.ui.sources.saveKeyOf
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -120,7 +124,11 @@ fun TvConsentScreen(
 
             ConsentPage.PLAYLIST -> PlaylistPage(
                 viewModel = viewModel,
-                onDone = { page = ConsentPage.METADATA },
+                settingsViewModel = settingsViewModel,
+                // Somebody who gave the key on their phone has already answered the last page.
+                onDone = {
+                    if (settingsViewModel.tmdbApiKey.value.isNullOrBlank()) page = ConsentPage.METADATA else onAccept()
+                },
             )
 
             ConsentPage.METADATA -> MetadataPage(onDone = onAccept, viewModel = settingsViewModel)
@@ -186,14 +194,17 @@ private fun ReadingPage(
  * happened, and only then goes in.
  */
 @Composable
-private fun PlaylistPage(viewModel: SourcesViewModel, onDone: () -> Unit) {
+private fun PlaylistPage(viewModel: SourcesViewModel, settingsViewModel: SettingsViewModel, onDone: () -> Unit) {
     val addState by viewModel.addState.collectAsStateWithLifecycle()
-    var showForm by remember { mutableStateOf(false) }
+    var entry by remember { mutableStateOf(Entry.NONE) }
+
+    // Back is a step back to the choice, and never out of the app with a half-filled form (AC-TV-03).
+    BackHandler(enabled = entry != Entry.NONE && addState is AddSourceState.Idle) { entry = Entry.NONE }
 
     // The remote lands on the first control of whichever branch is composed. Keyed on both,
     // because the branch changes without the page changing.
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(showForm, addState) { focusRequester.tryRequestFocus() }
+    LaunchedEffect(entry, addState) { focusRequester.tryRequestFocus() }
 
     Heading(stringResource(R.string.tv_consent_playlist_title))
 
@@ -223,38 +234,61 @@ private fun PlaylistPage(viewModel: SourcesViewModel, onDone: () -> Unit) {
             message = stringResource(R.string.tv_sources_failed),
             action = stringResource(R.string.tv_consent_playlist_retry),
             onAction = {
+                // Back to where it was filled in: the phone for a phone, the form for the form.
                 viewModel.dismissResult()
-                showForm = true
             },
             focusRequester = focusRequester,
             secondAction = stringResource(R.string.tv_consent_playlist_skip),
             onSecondAction = onDone,
         )
 
-        else -> if (showForm) {
-            TvAddSourceForm(
+        else -> when (entry) {
+            Entry.PHONE -> TvPhoneSetup(
+                focusRequester = focusRequester,
+                onForm = { form ->
+                    settingsViewModel.saveKeyOf(form)
+                    if (form.hasSource) viewModel.addSourceOf(form) else onDone()
+                },
+                onTypeInstead = { entry = Entry.TYPED },
+            )
+
+            Entry.TYPED -> TvAddSourceForm(
                 focusRequester = focusRequester,
                 onAddM3u = viewModel::addM3uSource,
                 onAddXtream = viewModel::addXtreamSource,
-                onCancel = { showForm = false },
+                onCancel = { entry = Entry.NONE },
                 modifier = Modifier.width(FORM_WIDTH),
                 cancelLabel = stringResource(R.string.tv_consent_playlist_not_now),
             )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvChip(
-                    label = stringResource(R.string.tv_consent_playlist_add),
-                    isSelected = true,
-                    onClick = { showForm = true },
-                    modifier = Modifier.focusRequester(focusRequester),
-                )
-                TvChip(
-                    label = stringResource(R.string.tv_consent_playlist_skip),
-                    isSelected = false,
-                    onClick = onDone,
-                )
-            }
+
+            Entry.NONE -> HowToAdd(focusRequester = focusRequester, onChoose = { entry = it }, onSkip = onDone)
         }
+    }
+}
+
+/** How the playlist is given: on a phone, with the remote, or not now. */
+private enum class Entry { NONE, PHONE, TYPED }
+
+/** The phone first, because an address, a name and a password with a remote is the worst minute this app has. */
+@Composable
+private fun HowToAdd(focusRequester: FocusRequester, onChoose: (Entry) -> Unit, onSkip: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TvChip(
+            label = stringResource(R.string.tv_consent_playlist_phone),
+            isSelected = true,
+            onClick = { onChoose(Entry.PHONE) },
+            modifier = Modifier.focusRequester(focusRequester),
+        )
+        TvChip(
+            label = stringResource(R.string.tv_consent_playlist_add),
+            isSelected = false,
+            onClick = { onChoose(Entry.TYPED) },
+        )
+        TvChip(
+            label = stringResource(R.string.tv_consent_playlist_skip),
+            isSelected = false,
+            onClick = onSkip,
+        )
     }
 }
 

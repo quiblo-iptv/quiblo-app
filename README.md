@@ -109,6 +109,7 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Profiles** | Choose who is watching at launch. Favourites, continue watching, settings, hidden categories and which tabs you see are all kept per person. Playlists, credentials and the Movie Database key are shared by the device. Guest keeps nothing |
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
+| **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |
 | **Updates** | No store, so the app asks its own releases page once per launch and offers the newer version if there is one. Silent otherwise, and switchable off. On the television it downloads and verifies the published checksum before installing |
 | **Storage & Privacy** | Entirely on-device with zero telemetry |
 
@@ -181,8 +182,9 @@ Both of those are verifiable by packet capture on a clean install, and are relea
 (AC-NFR-03, AC-UPD-02, AC-UPD-05).
 
 Permissions requested: `INTERNET` and `ACCESS_NETWORK_STATE` on both apps, plus
-`REQUEST_INSTALL_PACKAGES` on the television only — it has no store to update itself from, and
-the phone deliberately does not have it. Nothing else: file access goes through the system
+two on the television only. `REQUEST_INSTALL_PACKAGES`, because it has no store to update itself
+from, and `ACCESS_LOCAL_NETWORK`, which Android 17 wants before your phone may reach it to set it
+up. The phone deliberately has neither. Nothing else: file access goes through the system
 document picker, so no storage permission is needed.
 
 Xtream credentials are stored encrypted on-device and are never written to logs, export

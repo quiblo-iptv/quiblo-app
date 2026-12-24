@@ -66,6 +66,13 @@ val THIRD_PARTY_LICENSES: List<ThirdPartyLicense> = listOf(
         notes = "Parses Xtream API responses and reads and writes export files.",
     ),
     ThirdPartyLicense(
+        name = "ZXing",
+        coordinates = "com.google.zxing:core",
+        license = "Apache License 2.0",
+        url = "https://github.com/zxing/zxing",
+        notes = "Draws the QR code that sets a television up from a phone.",
+    ),
+    ThirdPartyLicense(
         name = "kaml",
         coordinates = "com.charleskorn.kaml",
         license = "Apache License 2.0",

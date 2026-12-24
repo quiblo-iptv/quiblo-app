@@ -41,7 +41,7 @@ These are non-goals. Rejecting them is a decision, not an oversight.
 | Content types | **Live TV, VOD, Series** |
 | Storage | **Local only** (Room), with manual export/import to a file |
 | Distribution | **GitHub Releases (APK)** |
-| Network | Direct client-to-provider. No proxy, no relay, no intermediary. |
+| Network | Direct client-to-provider. No proxy, no relay, no intermediary. *(The television answers a phone in the same home while a setup code is on its screen: Amendment 14.)* |
 
 ### Rationale for the non-obvious ones
 
@@ -640,3 +640,49 @@ in the copy is not kept.
 
 **What does not change.** Every non-goal in §2 stands. No telemetry, no account, no server of ours,
 no background schedule, and nothing about the device or the viewer is ever sent.
+
+### Amendment 14 — a television is set up from a phone (2026-12-24)
+
+**Ships in.** The next release.
+**Release class.** Minor — nothing stored changes and no capability is withdrawn.
+
+**Decision.** The television can take a playlist, an account and a metadata key from a phone. It shows
+a QR code. The phone opens it in its own browser, fills in a page, and presses Save. The page is
+served by the television itself, by a server a few kilobytes long, which exists while the code is on
+the screen and at no other time.
+
+**Rationale.** An Xtream account on a television is a server address, a username and a password, typed
+one letter at a time with four arrows, and a metadata key is thirty-two characters more. It is the
+first thing this app asks of anybody and the worst minute it has. Every other player solves it with a
+website: the television shows a number, and the viewer types their password into somebody's server.
+Quiblo has no server and §2 says it never will, so the only machine left to ask is the one in the room.
+
+**What this amends.**
+
+- **§3, Network.** "Direct client-to-provider. No proxy, no relay, no intermediary." That was written
+  about streams and stays true of them. What is new is that the television *answers* a connection,
+  which nothing in this app had done. It does so for one page and one form.
+- **AC-NFR-04** gains `ACCESS_LOCAL_NETWORK`, on the television only. Android 17 blocks every connection
+  to or from the home network for an app built for it until the viewer allows it. It is asked for when
+  somebody asks for the code, and refusing costs only the code.
+
+**What does not change.** §4.6: credentials go from the viewer's phone to the viewer's television, are
+stored encrypted where they always were, and are on no other machine at any time. §4.5: nothing is sent
+anywhere, and there is no server of ours.
+
+**Six constraints, all of them decisions:**
+
+1. **It lives as long as the code is on the screen.** Leaving the page, pressing Home, or receiving one
+   complete form closes it. Nothing schedules it, and only somebody asking for the code starts it again.
+2. **It listens on the home network's own address**, never on every address the device has, and a
+   television without such an address shows no code.
+3. **The form is sealed on the phone**, with ChaCha20-Poly1305 and a key made for that code alone. The
+   key is in the part of the link a browser never sends, so it passes from glass to camera and not over
+   the network. A neighbour on the same Wi-Fi can neither read the password nor add a playlist.
+4. **What that does not stop is said here rather than left to be found.** The page itself arrives over
+   plain HTTP, because no browser accepts a certificate for a television's address. Somebody who
+   controls the router and is changing pages as they pass could change this one.
+5. **The page loads nothing from anywhere**, and says so to the browser as a policy.
+6. **Typing with the remote stays**, on the same screen, for a home whose phone cannot reach the set.
+
+AC-SETUP-01…05 are added to `ACCEPTANCE.md`.

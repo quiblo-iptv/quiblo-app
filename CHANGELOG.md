@@ -121,6 +121,13 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The remote's place is visible as soon as a page opens (`BUG-116`).** On the television the first button
   could be selected without showing it.
 
+### Added
+
+- **Set your television up from your phone (`FEAT-044`).** Point your phone's camera at the QR code on the
+  television and type your playlist, account and Movie Database key there instead of with the remote. The page
+  comes from the television itself over your home network. Nothing goes through a server, the page stops
+  working as soon as you have saved, and what you type is sealed with a key that is only in the code.
+
 ## 0.37.0
 
 ### Added

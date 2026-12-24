@@ -29,7 +29,8 @@
          they add a source, and the alternative was leaving them to find it in Settings. -->
     <string name="tv_consent_playlist_title">Your playlist</string>
     <string name="tv_consent_playlist_body">Add the M3U playlist or Xtream account you already have, and Quiblo will load it now.\n\nYou can do this later instead — it is under Settings, in Playlists and accounts.</string>
-    <string name="tv_consent_playlist_add">Add a playlist</string>
+    <string name="tv_consent_playlist_phone">Use your phone</string>
+    <string name="tv_consent_playlist_add">Type it here</string>
     <string name="tv_consent_playlist_skip">Skip for later</string>
     <string name="tv_consent_playlist_not_now">Not now</string>
     <string name="tv_consent_playlist_retry">Try again</string>
@@ -87,7 +88,32 @@ Make one on the page below — it is quicker on a phone than on a remote — the
 
     <string name="tv_sources_title">Playlists and accounts</string>
     <string name="tv_sources_add">Add a playlist or account</string>
+    <string name="tv_sources_add_phone">Add one from your phone</string>
     <string name="tv_sources_empty">No sources yet.</string>
+
+    <!-- Setting up from a phone (FEAT-044): the television's side, then the page the phone is given. -->
+    <string name="tv_setup_step_network">1. Put your phone on the same Wi-Fi or home network as this television.</string>
+    <string name="tv_setup_step_scan">2. Point its camera at the code and open the link.</string>
+    <string name="tv_setup_step_save">3. Fill the page in and press Save. This screen carries on by itself.</string>
+    <string name="tv_setup_private">What you type goes straight from your phone to this television and nowhere else. The code stops working as soon as you leave this screen.</string>
+    <string name="tv_setup_no_network">This television is not on a home network your phone can reach. Connect it to your Wi-Fi or router, or type the details here.</string>
+    <string name="tv_setup_not_allowed">Without permission to use the local network, your phone cannot reach this television. You can type the details here.</string>
+    <string name="tv_setup_type_instead">Type it here instead</string>
+    <string name="tv_setup_code_description">QR code to open on your phone</string>
+    <string name="tv_setup_page_title">Set up your television</string>
+    <string name="tv_setup_page_intro">What you save here goes to the television in front of you, and nowhere else.</string>
+    <string name="tv_setup_page_source_title">Your playlist or account</string>
+    <string name="tv_setup_page_show_password">Show the password</string>
+    <string name="tv_setup_page_key_title">Posters and plots (optional)</string>
+    <string name="tv_setup_page_key_hint">A free key from The Movie Database adds posters, plots and scores.</string>
+    <string name="tv_setup_page_key_link">Get a key</string>
+    <string name="tv_setup_page_key">The Movie Database key</string>
+    <string name="tv_setup_page_save">Save</string>
+    <string name="tv_setup_page_sending">Sending…</string>
+    <string name="tv_setup_page_saved">Saved. Look at your television: it is loading now. You can close this page.</string>
+    <string name="tv_setup_page_incomplete">Fill in the address, and either both the username and password or neither.</string>
+    <string name="tv_setup_page_expired">The television is showing a newer code. Scan it again.</string>
+    <string name="tv_setup_page_unreachable">The television did not answer. Check that it still shows the code and that this phone is on the same network.</string>
     <string name="tv_sources_working">Loading…</string>
     <string name="tv_sources_added">Loaded %1$d channels.</string>
     <string name="tv_sources_failed">That source could not be loaded.</string>

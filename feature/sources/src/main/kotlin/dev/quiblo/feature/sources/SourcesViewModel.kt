@@ -128,6 +128,18 @@ class SourcesViewModel(
     }
 
     /**
+     * Adds what a form holds, whichever of the two it turns out to be.
+     *
+     * Neither credential given means a playlist; either one given means an account, and an account needs both.
+     */
+    fun addSource(name: String, url: String, username: String, password: String): Boolean =
+        if (username.isBlank() && password.isBlank()) {
+            addM3uSource(name, url)
+        } else {
+            addXtreamSource(name, url, username, password)
+        }
+
+    /**
      * Changes a source's name, address or account and reloads it, keeping its favourites and
      * history (`BUG-042`).
      *

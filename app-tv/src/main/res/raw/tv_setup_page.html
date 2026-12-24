@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<!--
+  Quiblo — a free, open source IPTV player.
+  Copyright (C) 2026 The Quiblo Authors
+  Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+
+  The page a phone is given by the television (FEAT-044). Every word on it is a string resource: the braces
+  below are filled in by SetupPage.kt. It asks for nothing from anywhere else.
+-->
+<html lang="{{language}}" dir="{{direction}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 20px 48px; background: #0b0c10; color: #f3f1ec;
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  main { max-width: 460px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  p { margin: 0 0 20px; color: #bcbab6; }
+  fieldset { border: 0; margin: 0 0 24px; padding: 0; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .hint { font-size: 14px; margin-bottom: 12px; }
+  label { display: block; margin: 0 0 14px; font-size: 14px; color: #bcbab6; }
+  input {
+    display: block; width: 100%; margin-top: 6px; padding: 13px 14px; font: inherit; color: #f3f1ec;
+    background: #14161d; border: 1px solid #3a3d47; border-radius: 10px;
+  }
+  input:focus { outline: 2px solid #ffb648; outline-offset: 1px; }
+  .check { display: flex; align-items: center; }
+  .check input { width: 20px; height: 20px; margin: 0; margin-inline-end: 10px; }
+  button {
+    width: 100%; padding: 15px; font: inherit; font-weight: 600; color: #432c00; background: #ffb648;
+    border: 0; border-radius: 12px;
+  }
+  button:disabled { opacity: .5; }
+  button:focus-visible { outline: 2px solid #f3f1ec; outline-offset: 2px; }
+  a { color: #ffb648; }
+  #status { min-height: 24px; margin: 16px 0 0; color: #f3f1ec; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{title}}</h1>
+  <p>{{intro}}</p>
+  <form id="form" autocomplete="off" novalidate>
+    <fieldset>
+      <legend>{{source_title}}</legend>
+      <p class="hint">{{source_hint}}</p>
+      <label>{{url}}<input name="url" type="url" inputmode="url" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>{{username}}<input name="username" type="text" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>{{password}}<input name="password" type="password" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label class="check"><input id="show" type="checkbox">{{show_password}}</label>
+      <label>{{name}}<input name="name" type="text"></label>
+    </fieldset>
+    <fieldset>
+      <legend>{{key_title}}</legend>
+      <p class="hint">{{key_hint}} <a href="{{key_url}}" target="_blank" rel="noreferrer noopener">{{key_link}}</a></p>
+      <label>{{key}}<input name="tmdbKey" type="text" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    </fieldset>
+    <button id="save">{{save}}</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </form>
+</main>
+<script id="words" type="application/json">{{words}}</script>
+<script>
+// Sealing (see SetupKey.kt). Written out because a browser gives its own ciphers only to pages with a
+// certificate, and a television has none. ChaCha20-Poly1305 as in RFC 8439, checked against another
+// implementation in SetupKeyTest.
+function chachaBlock(key, counter, nonce) {
+  const start = new Uint32Array(16)
+  start.set([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574])
+  const words = new DataView(key.buffer, key.byteOffset, 32)
+  for (let i = 0; i < 8; i++) start[4 + i] = words.getUint32(i * 4, true)
+  start[12] = counter
+  const last = new DataView(nonce.buffer, nonce.byteOffset, 12)
+  for (let i = 0; i < 3; i++) start[13 + i] = last.getUint32(i * 4, true)
+  const s = start.slice()
+  const turn = (x, y, by) => { const v = s[x] ^ s[y]; s[x] = (v << by) | (v >>> (32 - by)) }
+  const quarter = (a, b, c, d) => {
+    s[a] += s[b]; turn(d, a, 16); s[c] += s[d]; turn(b, c, 12)
+    s[a] += s[b]; turn(d, a, 8); s[c] += s[d]; turn(b, c, 7)
+  }
+  for (let i = 0; i < 10; i++) {
+    quarter(0, 4, 8, 12); quarter(1, 5, 9, 13); quarter(2, 6, 10, 14); quarter(3, 7, 11, 15)
+    quarter(0, 5, 10, 15); quarter(1, 6, 11, 12); quarter(2, 7, 8, 13); quarter(3, 4, 9, 14)
+  }
+  const out = new DataView(new ArrayBuffer(64))
+  for (let i = 0; i < 16; i++) out.setUint32(i * 4, s[i] + start[i], true)
+  return new Uint8Array(out.buffer)
+}
+
+function littleEndian(bytes) {
+  let n = 0n
+  for (let i = bytes.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(bytes[i])
+  return n
+}
+
+function poly1305(oneTimeKey, message) {
+  const prime = (1n << 130n) - 5n
+  const r = littleEndian(oneTimeKey.subarray(0, 16)) & 0x0ffffffc0ffffffc0ffffffc0fffffffn
+  let sum = 0n
+  for (let i = 0; i < message.length; i += 16) {
+    const piece = message.subarray(i, i + 16)
+    sum = ((sum + littleEndian(piece) + (1n << BigInt(8 * piece.length))) * r) % prime
+  }
+  sum += littleEndian(oneTimeKey.subarray(16, 32))
+  return Uint8Array.from({ length: 16 }, (_, i) => Number((sum >> BigInt(8 * i)) & 255n))
+}
+
+function seal(key, nonce, text) {
+  const body = new TextEncoder().encode(text)
+  for (let i = 0; i < body.length; i += 64) {
+    const stream = chachaBlock(key, 1 + i / 64, nonce)
+    for (let j = i; j < Math.min(i + 64, body.length); j++) body[j] ^= stream[j - i]
+  }
+  // What is authenticated: the text, padded to sixteen bytes, and the two lengths. Nothing travels beside it.
+  const padded = Math.ceil(body.length / 16) * 16
+  const signed = new Uint8Array(padded + 16)
+  signed.set(body)
+  new DataView(signed.buffer).setUint32(padded + 8, body.length, true)
+  const sealed = new Uint8Array(12 + body.length + 16)
+  sealed.set(nonce)
+  sealed.set(body, 12)
+  sealed.set(poly1305(chachaBlock(key, 0, nonce), signed), 12 + body.length)
+  return toBase64Url(sealed)
+}
+
+function toBase64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function fromBase64Url(text) {
+  return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+}
+</script>
+<script>
+const words = JSON.parse(document.getElementById('words').textContent)
+const form = document.getElementById('form')
+const save = document.getElementById('save')
+const status = document.getElementById('status')
+
+document.getElementById('show').addEventListener('change', event => {
+  form.elements.password.type = event.target.checked ? 'text' : 'password'
+})
+
+form.addEventListener('submit', async event => {
+  event.preventDefault()
+  save.disabled = true
+  status.textContent = words.sending
+  const filled = {}
+  for (const name of ['name', 'url', 'username', 'password', 'tmdbKey']) {
+    // A password is sent as it was typed. A space round anything else came from pasting it.
+    const value = form.elements[name].value
+    filled[name] = name === 'password' ? value : value.trim()
+  }
+  try {
+    const key = fromBase64Url(location.hash.slice(1))
+    const nonce = crypto.getRandomValues(new Uint8Array(12))
+    const answer = await fetch('/', { method: 'POST', body: seal(key, nonce, JSON.stringify(filled)) })
+    if (answer.ok) {
+      form.reset()
+      form.textContent = words.saved
+      return
+    }
+    status.textContent = answer.status === 422 ? words.incomplete : words.expired
+  } catch (_) {
+    status.textContent = words.unreachable
+  }
+  save.disabled = false
+})
+</script>
+</body>
+</html>

@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
+      Setting up from a phone (FEAT-044): Android 17 blocks every connection to or from the home
+      network until the viewer has allowed it, and the phone's is one. It is asked for when the
+      QR code is, and refused costs only the QR code. See FREEZE.md Amendment 14.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <!--
       Settings → Check for updates fetches the release APK from this project's own GitHub
       releases and hands it to the system installer. Without this the intent is refused before
       the viewer ever sees the installer's own "allow from this source?" prompt, which is the

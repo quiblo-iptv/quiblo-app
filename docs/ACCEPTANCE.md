@@ -83,7 +83,7 @@ IDs are stable — reference them in commits and issues (`fix: AC-PL-04 crash on
 | AC-NFR-01 | Cold start to interactive: under 2s on a mid-range Android 11 device. |
 | AC-NFR-02 | Release APK under 25 MB. |
 | AC-NFR-03 | Zero network requests to any host the user did not configure, with one named exception. Verifiable by packet capture on a clean install. A metadata service the user has enabled by entering their own key counts as configured; with no key entered, a packet capture must show no contact with it at all. **The exception is the launch update check** (`FREEZE.md` Amendment 13): one `GET` for this project's public release manifest per launch, carrying nothing about the device or the viewer, and making no request at all when the setting is off — see AC-UPD-02 and AC-UPD-05. Any other unconfigured host fails this criterion. |
-| AC-NFR-04 | This project declares `INTERNET` and `ACCESS_NETWORK_STATE` on both applications, and `REQUEST_INSTALL_PACKAGES` on the television only. Each merged manifest additionally contains `WAKE_LOCK` (Media3), `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core), and `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED` (WorkManager) — those four and no others. No storage permission (SAF instead), no location, no contacts, no camera, no microphone. `REQUEST_INSTALL_PACKAGES` in the phone's merged manifest fails this criterion. A permission from any source that is not on this list fails it until it is examined and named in `FREEZE.md` — see Amendment 11 for the current list and why each is there. |
+| AC-NFR-04 | This project declares `INTERNET` and `ACCESS_NETWORK_STATE` on both applications, and `REQUEST_INSTALL_PACKAGES` and `ACCESS_LOCAL_NETWORK` on the television only. Each merged manifest additionally contains `WAKE_LOCK` (Media3), `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core), and `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED` (WorkManager) — those four and no others. No storage permission (SAF instead), no location, no contacts, no camera, no microphone. `REQUEST_INSTALL_PACKAGES` in the phone's merged manifest fails this criterion. A permission from any source that is not on this list fails it until it is examined and named in `FREEZE.md` — see Amendments 11 and 14 for the current list and why each is there. |
 | AC-NFR-05 | Passes `./gradlew lint detekt test` with zero errors in CI. |
 | AC-NFR-06 | `:core:*` modules have no dependency on Compose or any `:feature:*` module — enforced by a build-level dependency check, not convention. |
 | AC-NFR-07 | Parser modules (M3U, Xtream) have unit test coverage above 80%, including the malformed-input cases in AC-PL-04. |
@@ -117,6 +117,18 @@ except where a criterion names an input method the television does not have.
 | AC-TV-17 | From inside the player, a series moves to the next and previous episode in the order the episodes were made, stopping at the first and the last. When an episode ends the next is offered; the offer is not made for a film, at the end of a series, or after a failure, and it starts nothing once the viewer has declined it or left. *(Added by `FREEZE.md` Amendment 10.)* |
 | AC-TV-18 | Every text field on the television opens its keyboard when it is pressed and never when focus merely arrives on it, and leaving a field by any route puts the keyboard down and leaves focus on something. The category editor is passed in one press when shut, entered with one press, and left by Back or by walking off either end. *(`019` Part A.)* |
 | AC-TV-19 | The For You tab holds Recently Added, Now popular and You may like; a row with nothing to show is absent rather than empty; walking along any of them moves the screen not at all; and Now popular costs no more than two requests to the metadata service in any seven days and none without a key. *(`020`.)* |
+
+## AC-SETUP — Setting a television up from a phone
+
+`FREEZE.md` Amendment 14.
+
+| ID | Criterion |
+|---|---|
+| AC-SETUP-01 | The first launch and Settings both offer to add a playlist from a phone, by a QR code, beside typing it with the remote. Neither way hides the other. |
+| AC-SETUP-02 | The television listens on the home network only while the code is on its screen. A connection before, after, or once a form has been received is refused. Verifiable with a port scan. |
+| AC-SETUP-03 | What is typed on the phone is unreadable in a packet capture of the home network, and a form not sealed with the key in the code is refused. |
+| AC-SETUP-04 | The page asks for nothing from any other host. |
+| AC-SETUP-05 | With no home network, or with the permission refused, the screen says so and the remote can still type everything. |
 
 ## AC-META — Film and series information
 

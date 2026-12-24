@@ -134,6 +134,9 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
+    implementation(libs.zxing.core)
+    implementation(libs.kotlinx.serialization.json)
+
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 

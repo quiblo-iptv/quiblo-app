@@ -182,6 +182,13 @@ class Media3PlayerController(
      */
     private var liveEdgeRejoins = 0
 
+    /**
+     * When this channel last began to play, in uptime, and how many times running it has ended soon after
+     * (`BUG-104`). See [reconnectEndedChannel].
+     */
+    private var playingSinceMillis = 0L
+    private var quickEnds = 0
+
     /** Whether this item has already been tried again as HLS (`BUG-044`). Once is enough. */
     private var triedAsHls = false
 
@@ -397,6 +404,8 @@ class Media3PlayerController(
     override fun prepare(item: PlayableItem) {
         retryJob?.cancel()
         hasEverBeenReady = false
+        quickEnds = 0
+        playingSinceMillis = 0L
         lastFailure = null
         triedAsHls = false
         stallReloads = 0
@@ -434,6 +443,9 @@ class Media3PlayerController(
     }
 
     override fun play() {
+        // An engine that has reached the end has nothing to play and does nothing when asked, so the
+        // button was dead on a film that had finished (`BUG-104`).
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
         player.play()
     }
 
@@ -465,6 +477,7 @@ class Media3PlayerController(
     override fun retry() {
         retryJob?.cancel()
         hasEverBeenReady = false
+        quickEnds = 0
         lastFailure = null
         triedAsHls = false
         stallReloads = 0
@@ -505,6 +518,7 @@ class Media3PlayerController(
      * *to* but now.
      */
     private fun restart() {
+        playingSinceMillis = 0L
         if (_state.value.item?.isLive == true) {
             player.seekToDefaultPosition()
         } else {
@@ -901,6 +915,28 @@ class Media3PlayerController(
     }
 
     /**
+     * A channel does not end (`BUG-104`).
+     *
+     * What ends is the connection: a server that restarts, or that closes a stream after so many minutes,
+     * closes it politely, and the engine reports the end of the media and no error. Nothing here
+     * listened for that, so the picture stood still, with no word and no reconnection, until the
+     * viewer changed the channel. It is the same loss as a dropped one and is mended the same way.
+     *
+     * **Bounded by how long it played.** Playing at all resets the count of retries, so a server that
+     * sends two seconds and closes would be asked for a new stream every few seconds for as long as
+     * the television is on. Ends that come one soon after another are counted as attempts instead,
+     * and the last one is reported.
+     */
+    private fun reconnectEndedChannel() {
+        val playedMillis = SystemClock.uptimeMillis() - playingSinceMillis
+        if (playedMillis >= STEADY_PLAY_MILLIS) quickEnds = 0
+        player.stop()
+        _state.value = _state.value.copy(retryAttempt = quickEnds)
+        quickEnds++
+        scheduleRetry(PlaybackError.NETWORK)
+    }
+
+    /**
      * Prepares the current item again as HLS, when the failure suggests it was one (`BUG-044`).
      *
      * Inside the same watchdog budget as everything else on the initial load: the watchdog is not
@@ -991,6 +1027,10 @@ class Media3PlayerController(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val current = _state.value
+            if (playbackState == Player.STATE_ENDED && current.item?.isLive == true) {
+                reconnectEndedChannel()
+                return
+            }
             _state.value = when (playbackState) {
                 // Buffering after the first frame is a stall the user sees. Counted so the
                 // acceptance sweep can measure smoothness instead of arguing about it.
@@ -1002,6 +1042,7 @@ class Media3PlayerController(
                 Player.STATE_READY -> {
                     val firstReady = !hasEverBeenReady
                     hasEverBeenReady = true
+                    if (playingSinceMillis == 0L) playingSinceMillis = SystemClock.uptimeMillis()
                     liveEdgeRejoins = 0
                     watchdogJob?.cancel()
                     current.copy(
@@ -1178,6 +1219,9 @@ class Media3PlayerController(
         const val HANDLE_AUDIO_FOCUS = true
 
         const val PROGRESS_INTERVAL_MILLIS = 500L
+
+        /** A channel that played this long was working, whatever ended it. */
+        const val STEADY_PLAY_MILLIS = 30_000L
 
         /** Once a second: often enough to watch a stutter happen, rarely enough to cost nothing. */
         const val DIAGNOSTICS_INTERVAL_MILLIS = 1_000L

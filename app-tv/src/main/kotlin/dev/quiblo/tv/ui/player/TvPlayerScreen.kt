@@ -335,7 +335,7 @@ fun TvPlayerScreen(
         }
     }
 
-    KeepScreenAwake(enabled = !hasFailed)
+    KeepScreenAwake(enabled = state.holdsScreenOn)
 
     /*
      * Back button handling (Hierarchical) — `BUG-032`.
@@ -1017,8 +1017,8 @@ private fun VideoSurface(
  * Nobody touches a television for two hours, so without the flag the display timeout
  * treats a viewer as an idle user and dims mid-film. It used to be held for the whole life
  * of the player screen, which meant a dead stream held the panel on at full brightness, on
- * a black frame, until somebody walked over to the remote. An error is not playback; the
- * television is allowed to sleep through one.
+ * a black frame, until somebody walked over to the remote. An error is not playback, and neither is
+ * a film that has finished; the television is allowed to sleep through both.
  */
 @Composable
 private fun KeepScreenAwake(enabled: Boolean) {

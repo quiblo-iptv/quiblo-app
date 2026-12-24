@@ -312,6 +312,14 @@ data class PlaybackState(
     val hasRenderedFirstFrame: Boolean = false,
 ) {
     val isPlaying: Boolean get() = status == PlaybackStatus.PLAYING
+
+    /**
+     * Whether there is something to keep the screen on for.
+     *
+     * Not a failure, and not a film that has finished (`BUG-104`): both leave a still picture, or none,
+     * and both used to hold the screen at full brightness until somebody came back to it.
+     */
+    val holdsScreenOn: Boolean get() = status != PlaybackStatus.ERROR && status != PlaybackStatus.ENDED
     val hasTrackChoice: Boolean get() = audioTracks.size > 1 || textTracks.isNotEmpty()
 
     /** Width over height, or null until the first frame has been decoded. */

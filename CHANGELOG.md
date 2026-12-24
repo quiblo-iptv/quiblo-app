@@ -72,6 +72,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Leaving the screen while an edited account is being checked puts it back as it was (`BUG-089`).** A
   mistyped address used to be kept, with nothing said, and the source stopped refreshing.
 - **Home no longer closes the television app when two popular titles have the same name (`BUG-090`).**
+- **The slider on the television's Home no longer takes the remote away (`BUG-091`).** It waits while the
+  remote is on its buttons, and filling a heart no longer jumps back to the first title.
 
 ## 0.37.0
 

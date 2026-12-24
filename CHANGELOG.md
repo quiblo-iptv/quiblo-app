@@ -126,6 +126,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   playlists are on the internet you will not see the question.
 - **On the television, Down and OK after the last field saves the form (`BUG-117`).** It used to
   press *Not now*, and everything typed was lost.
+- **A playlist without dates is no longer all new from its second day (`BUG-118`).** *Recently
+  added* shows what arrived since, and one tile for a film listed in four qualities.
 
 ### Added
 

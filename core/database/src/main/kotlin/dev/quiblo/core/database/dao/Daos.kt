@@ -679,6 +679,9 @@ interface ChannelDao {
      * is the provider's own rather than one this app made up, and the row is titled differently
      * where it is used.
      *
+     * Copies of one title are one place in the row, as they are in the query above (`BUG-118`), and the first
+     * listing is the one that is kept: a fourth quality appended to an old film does not make it new.
+     *
      * One kind per call so the caller can take the tail of each and interleave them. A single
      * query across both would return forty films and no series on any catalogue that lists its
      * films last.
@@ -695,6 +698,15 @@ interface ChannelDao {
           AND c.groupTitle NOT IN (
                 SELECT o.originalTitle FROM category_overrides o
                 WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (:mergeDuplicates = 0 OR c.searchTitle = '' OR c.id = (
+                SELECT v.id FROM channels v
+                WHERE v.sourceId = c.sourceId AND v.kind = c.kind
+                  AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
+                  AND v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+                ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex DESC
         LIMIT :limit
         """,
@@ -705,6 +717,7 @@ interface ChannelDao {
         sourceId: Long,
         kind: String,
         limit: Int,
+        mergeDuplicates: Int,
         hiddenMask: Int,
         unknownMask: Int,
     ): Flow<List<ChannelWithFavorite>>
@@ -919,6 +932,11 @@ interface ChannelDao {
      * while the other rows the first load had stored under that key were neither updated nor removed:
      * on a playlist whose addresses expire, one quality played and the rest were dead.
      *
+     * **What was here before the first sync has no arrival date, and gets none** (`BUG-118`). Nothing can say when
+     * a title arrived that was there on the first day. It used to be dated on the second, so a playlist without
+     * dates was all of it new the next time the app was opened. A kind that was not here at all, because its list
+     * failed to load, is a first day too.
+     *
      * @param now when this sync happened, for the titles the provider does not date.
      * @param unreadKinds kinds the provider failed to answer about (`BUG-071`). A title missing from
      *   a list that never arrived has not been dropped, so nothing of these kinds is deleted.
@@ -936,6 +954,8 @@ interface ChannelDao {
         val held = identities.map { it.stableKey }.numberedByListing().zip(identities).toMap()
         val listed = channels.map { it.stableKey }.numberedByListing()
 
+        val knownKinds = identities.mapTo(HashSet()) { it.kind }
+
         val carried = listed.toHashSet()
         val dropped = held.filterNot { (listing, row) -> listing in carried || row.kind in unreadKinds }
             .map { (_, row) -> row.id }
@@ -951,10 +971,9 @@ interface ChannelDao {
                     // pointing at it. A new row takes whatever the database gives it.
                     id = existing?.id ?: 0L,
                     // The provider's date wins when it supplies one. Otherwise: the date we first
-                    // saw it, kept if we have one and stamped now if this is the first time.
+                    // saw it, and none if it was there before we were looking.
                     addedAtEpochMillis = channel.addedAtEpochMillis
-                        ?: existing?.addedAtEpochMillis
-                        ?: now,
+                        ?: if (existing == null && channel.kind in knownKinds) now else existing?.addedAtEpochMillis,
                 )
                 merged.takeUnless { it == stored[it.id] }
             }

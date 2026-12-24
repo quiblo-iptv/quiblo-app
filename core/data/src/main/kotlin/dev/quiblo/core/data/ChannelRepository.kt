@@ -398,6 +398,7 @@ class ChannelRepository(
             sourceId = sourceId,
             kind = kind.name,
             limit = limit,
+            mergeDuplicates = if (ask.merge) 1 else 0,
             hiddenMask = ask.hidden.toMask(),
             unknownMask = SCRIPT_MASK_UNKNOWN,
         ).map { rows -> rows.readableBy(ask) }

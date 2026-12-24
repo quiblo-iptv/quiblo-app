@@ -107,6 +107,29 @@ class CatalogueMergeTest {
         assertEquals(NOW, db.channelDao().findByStableKey(SOURCE_ID, "key-new")?.addedAtEpochMillis)
     }
 
+    /** BUG-118: the second launch dated everything, and *Recently added* was the whole playlist. */
+    @Test
+    fun `what was there on the first day is not new on the second`() = runTest {
+        seed()
+        val playlist = listOf(arriving("key-1", addedAt = null), arriving("key-2", addedAt = null))
+        db.channelDao().replaceForSource(SOURCE_ID, playlist)
+
+        db.channelDao().mergeForSource(SOURCE_ID, playlist + arriving("key-new", addedAt = null), NOW)
+
+        assertNull(db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.addedAtEpochMillis)
+        assertEquals(NOW, db.channelDao().findByStableKey(SOURCE_ID, "key-new")?.addedAtEpochMillis)
+    }
+
+    @Test
+    fun `nor are the films whose list could not be read on the first day`() = runTest {
+        seed()
+        db.channelDao().replaceForSource(SOURCE_ID, listOf(arriving("channel", addedAt = null).copy(kind = "LIVE")))
+
+        db.channelDao().mergeForSource(SOURCE_ID, listOf(arriving("key-1", addedAt = null)), NOW)
+
+        assertNull(db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.addedAtEpochMillis)
+    }
+
     @Test
     fun `the provider's own date wins over both`() = runTest {
         seed()

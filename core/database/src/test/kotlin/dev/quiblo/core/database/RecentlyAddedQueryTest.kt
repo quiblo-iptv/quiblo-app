@@ -161,10 +161,10 @@ class RecentlyAddedQueryTest {
         )
 
         val films = db.channelDao()
-            .observeLastInListOrder(1L, SOURCE_ID, "VOD", limit = 2, 0, SCRIPT_MASK_UNKNOWN)
+            .observeLastInListOrder(1L, SOURCE_ID, "VOD", limit = 2, 0, 0, SCRIPT_MASK_UNKNOWN)
             .first()
         val series = db.channelDao()
-            .observeLastInListOrder(1L, SOURCE_ID, "SERIES", limit = 2, 0, SCRIPT_MASK_UNKNOWN)
+            .observeLastInListOrder(1L, SOURCE_ID, "SERIES", limit = 2, 0, 0, SCRIPT_MASK_UNKNOWN)
             .first()
 
         // The end of the list first, and per kind — a single query across both would return
@@ -194,8 +194,26 @@ class RecentlyAddedQueryTest {
         )
 
         assertEquals(listOf("Not looked at yet", "A film"), recents(limit = 2, hidden = arabic).map { it.channel.name })
-        val tail = db.channelDao().observeLastInListOrder(1L, SOURCE_ID, "VOD", 5, arabic, SCRIPT_MASK_UNKNOWN).first()
+        val tail = db.channelDao()
+            .observeLastInListOrder(1L, SOURCE_ID, "VOD", limit = 5, 0, arabic, SCRIPT_MASK_UNKNOWN)
+            .first()
         assertEquals(setOf("Not looked at yet", "A film"), tail.map { it.channel.name }.toSet())
+    }
+
+    /** BUG-118: four qualities of the last film were the first four tiles. */
+    @Test
+    fun `copies of one title are one place at the end of the list`() = runTest {
+        seedSource()
+        fun copy(id: Long, title: String) =
+            channel(id, "$title $id", "VOD", addedAt = null).copy(searchTitle = title, identityYear = 2021)
+        db.channelDao().insertAll(listOf(copy(1, "dune"), copy(2, "heat"), copy(3, "alien"), copy(4, "alien")))
+
+        suspend fun tail(merge: Int) = db.channelDao()
+            .observeLastInListOrder(1L, SOURCE_ID, "VOD", limit = 3, merge, 0, SCRIPT_MASK_UNKNOWN)
+            .first().map { it.channel.name }
+
+        assertEquals(listOf("alien 3", "heat 2", "dune 1"), tail(merge = 1))
+        assertEquals(listOf("alien 4", "alien 3", "heat 2"), tail(merge = 0))
     }
 
     private suspend fun recents(limit: Int, since: Long = 0L, hidden: Int = 0) = db.channelDao()

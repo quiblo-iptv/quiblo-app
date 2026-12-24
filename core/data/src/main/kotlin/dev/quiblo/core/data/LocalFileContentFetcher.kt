@@ -18,7 +18,9 @@
 
 package dev.quiblo.core.data
 
+import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import dev.quiblo.source.api.ContentFetcher
 import dev.quiblo.source.api.FetchResult
@@ -60,6 +62,7 @@ class LocalFileContentFetcher(
         try {
             val uri = Uri.parse(location.trim())
             context.contentResolver.openInputStream(uri)?.use { stream ->
+                keepReadable(uri)
                 FetchResult.Success(
                     read(FetchedBody(contentType = context.contentResolver.getType(uri), stream = stream)),
                 )
@@ -69,6 +72,24 @@ class LocalFileContentFetcher(
             FetchResult.Failure(SourceError.FileUnreadable)
         } catch (_: Exception) {
             FetchResult.Failure(SourceError.FileUnreadable)
+        }
+    }
+
+    /**
+     * Asks for this document to stay readable after the app is closed (`BUG-085`).
+     *
+     * What the picker grants ends with the process, so a playlist read well on the day it was added
+     * and could not be refreshed from the next one on. Asked here and not where the file is picked,
+     * because the first read follows the pick at once, and it is the one place every picked playlist
+     * goes through. Asking again on each refresh changes nothing.
+     */
+    @Suppress("SwallowedException")
+    private fun keepReadable(uri: Uri) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Not every app that offers files offers them for good. This one is read while it can be.
         }
     }
 }

@@ -59,6 +59,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   everything was listed and nothing played.
 - **Programme titles are no longer garbled (`BUG-084`).** With some providers a one-word title such as
   *News* was shown as symbols.
+- **A playlist picked from the device keeps refreshing (`BUG-085`).** After the app was closed, every
+  refresh said the file could not be read. A playlist added this way before this update has to be picked
+  once more.
 
 ## 0.37.0
 

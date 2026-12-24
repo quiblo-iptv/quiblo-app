@@ -31,6 +31,7 @@ import dev.quiblo.feature.browse.HomeScreen
 import dev.quiblo.feature.favorites.FavoritesScreen
 import dev.quiblo.feature.live.LiveScreen
 import dev.quiblo.feature.player.PlayerScreen
+import dev.quiblo.feature.remote.RemoteScreen
 import dev.quiblo.feature.series.SeriesDetailScreen
 import dev.quiblo.feature.series.SeriesScreen
 import dev.quiblo.feature.settings.SettingsScreen
@@ -140,7 +141,8 @@ fun QuibloNavHost(
             FavoritesScreen(onItemClick = { channel -> navController.navigate(favouriteDestination(channel)) })
         }
         composable<SourcesRoute> { SourcesScreen() }
-        composable<SettingsRoute> { SettingsScreen() }
+        composable<SettingsRoute> { SettingsScreen(onOpenRemote = { navController.navigate(RemoteRoute) }) }
+        composable<RemoteRoute> { RemoteScreen() }
         composable<PlayerRoute> { entry ->
             val route = entry.toRoute<PlayerRoute>()
             PlayerScreen(

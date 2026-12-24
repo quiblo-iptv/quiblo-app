@@ -131,6 +131,11 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   television and type your playlist, account and Movie Database key there instead of with the remote. The page
   comes from the television itself over your home network. Nothing goes through a server, the page stops
   working as soon as you have saved, and what you type is sealed with a key that is only in the code.
+- **Your phone can be the remote (`FEAT-046`).** Settings, *Phone as a remote*, turns your Android
+  phone into a Bluetooth remote and keyboard for an LG, a Samsung, an Android TV or anything else
+  that takes a Bluetooth keyboard. Type a long address on the phone and it lands in the field on the
+  television. Nothing is installed on the television. New in this release and not yet tried on many
+  sets, so tell us about yours.
 
 ## 0.37.0
 

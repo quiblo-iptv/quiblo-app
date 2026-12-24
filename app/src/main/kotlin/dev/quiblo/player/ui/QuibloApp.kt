@@ -58,6 +58,7 @@ import dev.quiblo.player.R
 import dev.quiblo.player.navigation.MovieDetailRoute
 import dev.quiblo.player.navigation.PlayerRoute
 import dev.quiblo.player.navigation.QuibloNavHost
+import dev.quiblo.player.navigation.RemoteRoute
 import dev.quiblo.player.navigation.SeriesDetailRoute
 import dev.quiblo.player.navigation.SettingsRoute
 import dev.quiblo.player.navigation.TopLevelDestination
@@ -159,7 +160,7 @@ fun QuibloApp() {
         if (!isPlayer) scope.launch { launchSync.checkOnReturn() }
     }
 
-    val isSettings = currentDestination.matches(SettingsRoute::class)
+    val isSettings = currentDestination.isInSettings()
 
     Box(
         modifier = Modifier
@@ -261,15 +262,18 @@ private fun NavDestination?.matches(route: KClass<*>): Boolean {
     return hierarchy.any { it.hasRoute(route) }
 }
 
+/** The remote is a page of Settings, and has the same way back. */
+private fun NavDestination?.isInSettings(): Boolean = matches(SettingsRoute::class) || matches(RemoteRoute::class)
+
 /** The top-app-bar title for the destination currently on screen. */
 private fun NavDestination?.titleRes(): Int {
     TopLevelDestination.entries.forEach { destination ->
         if (matches(destination.route::class)) return destination.labelRes
     }
-    return if (matches(SettingsRoute::class)) {
-        R.string.destination_settings
-    } else {
-        R.string.app_name
+    return when {
+        matches(SettingsRoute::class) -> R.string.destination_settings
+        matches(RemoteRoute::class) -> R.string.destination_remote
+        else -> R.string.app_name
     }
 }
 

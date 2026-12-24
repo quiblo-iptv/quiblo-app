@@ -70,6 +70,10 @@ data object SourcesRoute
 @Serializable
 data object SettingsRoute
 
+/** This phone as a television's remote, opened from Settings (`FEAT-046`). */
+@Serializable
+data object RemoteRoute
+
 /** One film: artwork, overview, and how to start it. */
 @Serializable
 data class MovieDetailRoute(val channelId: Long)

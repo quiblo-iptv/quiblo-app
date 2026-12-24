@@ -21,6 +21,23 @@
     -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!--
+      This phone as a television's Bluetooth remote (FREEZE.md Amendment 16, FEAT-046). Asked for on that
+      screen and nowhere else. Android 11 has the older pair, which it gives without asking. There is no
+      BLUETOOTH_SCAN and no location: the phone waits to be found, and looks for nothing.
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
+
     <application
         android:name=".QuibloApplication"
         android:allowBackup="false"

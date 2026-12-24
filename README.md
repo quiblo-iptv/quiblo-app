@@ -110,6 +110,7 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
 | **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |
+| **The phone as a remote** | Your Android phone as a Bluetooth remote and keyboard for any television that takes one, with nothing to install on it. LG and Samsung included |
 | **Updates** | No store, so the app asks its own releases page once per launch and offers the newer version if there is one. Silent otherwise, and switchable off. On the television it downloads and verifies the published checksum before installing |
 | **Storage & Privacy** | Entirely on-device with zero telemetry |
 
@@ -184,7 +185,8 @@ Both of those are verifiable by packet capture on a clean install, and are relea
 Permissions requested: `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on both apps. The
 last is Android 17's, and you are only asked for it if a playlist is in your own home or you set the
 television up from your phone. The television alone has `REQUEST_INSTALL_PACKAGES`, because it has no
-store to update itself from. Nothing else: file access goes through the system
+store to update itself from. The phone alone has Bluetooth, for the remote, asked for on that screen.
+Nothing else: file access goes through the system
 document picker, so no storage permission is needed.
 
 Xtream credentials are stored encrypted on-device and are never written to logs, export
@@ -224,7 +226,7 @@ Multi-module Kotlin, Jetpack Compose (Material 3), Media3/ExoPlayer, Room, Ktor,
 :app-tv              television assembly and its D-pad UI
 :core:*              model, common, database, datastore, network, media, data
 :source:*            api, m3u, xtream, tmdb — the MediaSource abstraction and its implementations
-:feature:*           browse, sources, live, vod, series, player, favorites, settings
+:feature:*           browse, sources, live, vod, series, player, favorites, settings, remote
 ```
 
 `:core:*` and `:source:*` contain no UI code and never import Compose — enforced by the

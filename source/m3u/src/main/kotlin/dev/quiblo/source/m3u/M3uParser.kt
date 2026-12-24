@@ -110,7 +110,7 @@ object M3uParser {
                 }
 
                 line.startsWith(EXTGRP, ignoreCase = true) -> {
-                    pendingGroup = line.removePrefix(EXTGRP).trim().takeIf { it.isNotEmpty() }
+                    pendingGroup = line.drop(EXTGRP.length).trim().takeIf { it.isNotEmpty() }
                 }
 
                 // Any other directive (#EXTVLCOPT, #PLAYLIST, comments) is not ours.

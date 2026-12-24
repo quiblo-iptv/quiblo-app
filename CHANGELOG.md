@@ -130,6 +130,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   added* shows what arrived since, and one tile for a film listed in four qualities.
 - **Suggestions offer a film once and follow what you watch (`BUG-119`).** Every quality of it used
   to be a tile of its own, and watching a title again did not change what it suggested.
+- **A playlist is never named after a part of its password (`BUG-120`).** A `/` after the `?` of its
+  address did that. And `#extgrp:` in small letters names a category as `#EXTGRP:` does.
 
 ### Added
 

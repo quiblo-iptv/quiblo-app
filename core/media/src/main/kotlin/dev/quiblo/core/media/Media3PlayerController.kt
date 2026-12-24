@@ -481,11 +481,18 @@ class Media3PlayerController(
             retryAttempt = 0,
             failure = null,
         )
+        // Asked for by a viewer, or by a screen coming back into view: either way, play.
+        player.playWhenReady = true
         restart()
     }
 
     /**
      * Prepares the current item again, at the live edge when it is live (`BUG-036`).
+     *
+     * **It does not start it (`BUG-101`).** Whether the item plays is the viewer's, and the engine keeps
+     * it through a stop and a prepare. This used to say *play* as well, so a film paused by hand, or
+     * by leaving the app, began again by itself when its connection dropped and was mended, with
+     * nobody in front of it to stop it.
      *
      * A live stream restarted where it stopped asks the server for a moment its playlist no longer
      * holds: the engine fails with `BEHIND_LIVE_WINDOW`, and every retry repeated the same request
@@ -501,7 +508,6 @@ class Media3PlayerController(
             snapStartToKeyframe = player.currentPosition > 0L
         }
         player.prepare()
-        player.playWhenReady = true
     }
 
     override fun selectAudioTrack(trackId: String?) = selectTrack(C.TRACK_TYPE_AUDIO, trackId)

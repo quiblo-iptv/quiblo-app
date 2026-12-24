@@ -93,6 +93,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   player, which had nothing to play and showed an error.
 - **A film no longer goes back when Android closes the app in the background (`BUG-100`).** It started
   again from where it had been opened, and that replaced the place the viewer had reached.
+- **A paused film no longer starts by itself (`BUG-101`).** When its connection dropped and was mended it
+  began to play, even with the app in the background.
 
 ## 0.37.0
 

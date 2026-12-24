@@ -217,7 +217,7 @@ fun TvForYouScreen(
  * branching in it, and a screen function that also builds its own data is a screen function
  * nobody can read at a glance.
  */
-private fun forYouRows(
+internal fun forYouRows(
     recent: List<Channel>,
     extras: List<FeedRow>,
     headings: ForYouHeadings,
@@ -231,7 +231,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.popularMovies,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.RANKED,
                 ),
             )
@@ -240,7 +240,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.popularSeries,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.RANKED,
                 ),
             )
@@ -249,7 +249,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.recent,
-                    items = recent.map { channel -> TvRowItem(channel, flat.size).also { flat += channel } },
+                    items = recent.map { channel -> TvRowItem(channel, flat.size).also { flat += channel } }.eachOnce(),
                 ),
             )
         }
@@ -257,7 +257,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.suggestions,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.POSTER,
                 ),
             )
@@ -265,6 +265,14 @@ private fun forYouRows(
     }
     return rows to flat.toList()
 }
+
+/**
+ * This row with no tile in it twice (`BUG-090`).
+ *
+ * A lazy row with two equal keys does not draw wrongly, it throws, and two places in a ranking that
+ * match one catalogue title are two equal keys. The first keeps its place, as on the phone's Home.
+ */
+private fun List<TvRowItem>.eachOnce(): List<TvRowItem> = distinctBy { it.tile.key }
 
 /**
  * One row item as a tile, adding its channel to the flat list only when it has one.
@@ -302,7 +310,7 @@ private fun FeedRowItem.toTile(
  * builder below cannot do for itself: `stringResource` is a composable and that function is
  * deliberately not one.
  */
-private data class ForYouHeadings(
+internal data class ForYouHeadings(
     val recent: String,
     val popularMovies: String,
     val popularSeries: String,

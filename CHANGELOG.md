@@ -71,6 +71,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   (`BUG-088`).**
 - **Leaving the screen while an edited account is being checked puts it back as it was (`BUG-089`).** A
   mistyped address used to be kept, with nothing said, and the source stopped refreshing.
+- **Home no longer closes the television app when two popular titles have the same name (`BUG-090`).**
 
 ## 0.37.0
 

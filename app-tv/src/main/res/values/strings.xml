@@ -319,7 +319,7 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_settings_update_check">Check now</string>
     <string name="tv_settings_update_download">Download</string>
     <string name="tv_settings_update_install">Install</string>
-    <string name="tv_settings_update_idle">Quiblo does not check on its own. Press to look at the releases page once.</string>
+    <string name="tv_settings_update_idle">Press to look at the releases page once.</string>
     <string name="tv_settings_update_checking">Asking the releases page…</string>
     <string name="tv_settings_update_current">You are on the newest release.</string>
     <string name="tv_settings_update_available">%1$s is available.</string>

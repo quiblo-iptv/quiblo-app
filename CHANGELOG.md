@@ -148,6 +148,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   The Matrix`.
 - **Right on the last search result stays there (`BUG-128`).** It used to jump up to *Advanced*.
 - **The television's settings say *Movies* and not *Vod* (`BUG-129`).**
+- **The television's settings no longer say that Quiblo never checks for updates (`BUG-130`),** next
+  to the switch that makes it check.
 
 ### Added
 

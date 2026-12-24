@@ -20,11 +20,13 @@ package dev.quiblo.feature.browse
 
 import dev.quiblo.core.data.FilterIndex
 import dev.quiblo.core.data.PlayerSettingsRepository
+import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.SearchOptions
 import dev.quiblo.core.data.SearchRepository
 import dev.quiblo.core.data.SearchResults
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.TitleMetadataRepository
+import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.Source
 import dev.quiblo.core.model.SourceKind
 import io.mockk.coEvery
@@ -33,6 +35,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -64,6 +67,8 @@ class SearchViewModelTest {
     private val searchRepository: SearchRepository = mockk()
     private val metadataRepository: TitleMetadataRepository = mockk(relaxed = true)
     private val playerSettings: PlayerSettingsRepository = mockk()
+    private val profileRepository: ProfileRepository = mockk()
+    private val activeProfile = MutableStateFlow<Profile?>(Profile(id = 1L, name = "A parent"))
 
     @BeforeEach
     fun setUp() {
@@ -72,6 +77,7 @@ class SearchViewModelTest {
         // Off, which is the shipped default: an advanced search leaves live channels out unless
         // somebody has said otherwise.
         every { playerSettings.showLiveInSearch } returns flowOf(false)
+        every { profileRepository.activeProfile } returns activeProfile
         coEvery { searchRepository.filterIndex(any()) } returns FilterIndex(genres = GENRES, years = YEARS)
         coEvery { searchRepository.search(any(), any(), any()) } returns SearchResults()
     }
@@ -252,6 +258,41 @@ class SearchViewModelTest {
      * and after touching a switch — is the case worth writing, and a single slot holds one
      * invocation whatever it was asked for.
      */
+    /** The view model outlives the profile, so nothing else would have forgotten it (`BUG-095`). */
+    @Test
+    fun `the next profile does not open on the last one's search`() = runTest {
+        val viewModel = searchViewModel()
+        advanceUntilIdle()
+        viewModel.setAdvanced(true)
+        viewModel.search("a private title")
+        viewModel.selectGenre("Drama")
+        viewModel.setIncludeHidden(true)
+        advanceUntilIdle()
+
+        activeProfile.value = null
+        activeProfile.value = Profile(id = 2L, name = "A child")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isActive, "The last viewer's question was still being asked.")
+        assertFalse(state.includeHidden, "Hidden categories were still being searched.")
+        assertFalse(state.isAdvanced)
+    }
+
+    /** A new face or a new name is the same person, in the middle of a search. */
+    @Test
+    fun `editing the profile leaves the search alone`() = runTest {
+        val viewModel = searchViewModel()
+        advanceUntilIdle()
+        viewModel.search("a title")
+        advanceUntilIdle()
+
+        activeProfile.value = Profile(id = 1L, name = "A parent, renamed")
+        advanceUntilIdle()
+
+        assertEquals("a title", viewModel.uiState.value.query)
+    }
+
     private fun optionsOfLastSearch(): SearchOptions {
         val options = mutableListOf<SearchOptions>()
         coVerify { searchRepository.search(any(), any(), capture(options)) }
@@ -272,6 +313,7 @@ class SearchViewModelTest {
             searchRepository = searchRepository,
             metadataRepository = metadataRepository,
             playerSettingsRepository = playerSettings,
+            profileRepository = profileRepository,
         )
         backgroundScope.launch(testDispatcher) { viewModel.uiState.collect { } }
         return viewModel

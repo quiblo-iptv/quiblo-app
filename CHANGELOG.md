@@ -81,6 +81,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   The players' timelines run from the left in every language now.
 - **Merging a series' seasons no longer empties its episode list on the television (`BUG-094`).** It
   happened after coming back from an episode of any season but the first.
+- **A search is no longer left on screen for the next profile (`BUG-095`).** Its words, filters and the
+  "include hidden" switch stayed until the app was closed.
 
 ## 0.37.0
 

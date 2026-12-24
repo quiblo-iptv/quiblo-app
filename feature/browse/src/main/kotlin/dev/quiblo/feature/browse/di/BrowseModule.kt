@@ -58,6 +58,7 @@ val browseModule: Module = module {
             searchRepository = get(),
             metadataRepository = get(),
             playerSettingsRepository = get(),
+            profileRepository = get(),
         )
     }
 }

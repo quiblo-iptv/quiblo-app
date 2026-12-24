@@ -115,6 +115,28 @@ internal object FlexibleBooleanSerializer : KSerializer<Boolean?> {
 }
 
 /**
+ * An object, or null when the panel sent something else in its place (`BUG-077`).
+ *
+ * The something else is nearly always `[]`. Panels are written in PHP, which has one type for a list
+ * and a map and encodes an empty one as a list — so a title with nothing to say about itself sends
+ * `"info": []`, and a generated serializer rejects everything around it for that.
+ */
+internal open class FlexibleObjectSerializer<T : Any>(private val delegate: KSerializer<T>) : KSerializer<T?> {
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun deserialize(decoder: Decoder): T? {
+        val jsonDecoder = decoder as? JsonDecoder ?: return null
+        val element = jsonDecoder.decodeJsonElement() as? JsonObject ?: return null
+        return jsonDecoder.json.decodeFromJsonElement(delegate, element)
+    }
+
+    override fun serialize(encoder: Encoder, value: T?) {
+        // Responses only; the app never sends one of these.
+        throw UnsupportedOperationException("${descriptor.serialName} is read-only")
+    }
+}
+
+/**
  * The subtitle list a panel may attach to a film, in whatever shape it sends it.
  *
  * There is no agreement between panels about this field. Some omit it, some send an empty array,

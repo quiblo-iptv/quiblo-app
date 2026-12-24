@@ -21,6 +21,7 @@ package dev.quiblo.source.xtream
 import dev.quiblo.source.api.CredentialStore
 import dev.quiblo.source.api.Credentials
 import dev.quiblo.source.api.PanelBlockStore
+import dev.quiblo.source.api.SeriesDetailsResult
 import dev.quiblo.source.api.SourceRequest
 import dev.quiblo.source.api.SourceResult
 import dev.quiblo.source.api.VodDetailsResult
@@ -97,5 +98,65 @@ class XtreamTitleDetailsTest {
 
         val details = source.vodDetails(request, vodId = film.providerStreamId.orEmpty())
         assertEquals("A plot.", assertInstanceOf(VodDetailsResult.Success::class.java, details).details.overview)
+    }
+
+    /** A season to its episodes' names, which is what a series' screen draws. */
+    private suspend fun seasonsOf(seriesInfo: String): Map<Int, List<String>> {
+        val result = sourceServing(mapOf(null to authOk, "get_series_info" to seriesInfo)).seriesDetails(request, "9")
+        val seasons = assertInstanceOf(SeriesDetailsResult.Success::class.java, result).details.seasons
+        assertEquals(seasons.size, seasons.distinctBy { it.seasonNumber }.size, "a season is listed twice")
+        return seasons.associate { season -> season.seasonNumber to season.episodes.map { it.title } }
+    }
+
+    @Test
+    @DisplayName("BUG-077 — a season the panel's list leaves out is still a season")
+    fun `a season with episodes is shown whether or not it is listed`() = runTest {
+        val seasons = seasonsOf(
+            """{"seasons":[{"season_number":1,"name":"Season 1"}],
+                "episodes":{"1":[{"id":"1","episode_num":1,"title":"a"}],
+                "2":[{"id":"2","episode_num":1,"title":"b"}]}}""",
+        )
+
+        assertEquals(mapOf(1 to listOf("a"), 2 to listOf("b")), seasons)
+    }
+
+    @Test
+    fun `a listed season with no number is not a second season 1`() = runTest {
+        val seasons = seasonsOf(
+            """{"seasons":[{"season_number":1,"name":"Season 1"},{"name":"Extras"}],
+                "episodes":{"1":[{"id":"1","episode_num":1,"title":"a"}]}}""",
+        )
+
+        assertEquals(mapOf(1 to listOf("a")), seasons)
+    }
+
+    @Test
+    fun `an episode with an empty info block is an episode`() = runTest {
+        val seasons = seasonsOf(
+            """{"episodes":{"1":[{"id":"1","episode_num":1,"title":"a","info":[]},
+                {"id":"2","episode_num":2,"title":"b","info":{"duration_secs":60}}]}}""",
+        )
+
+        assertEquals(mapOf(1 to listOf("a", "b")), seasons)
+    }
+
+    @Test
+    fun `episodes sent as one list to a season are read`() = runTest {
+        val seasons = seasonsOf(
+            """{"episodes":[[{"id":"1","episode_num":1,"title":"a","season":1}],
+                [{"id":"2","episode_num":1,"title":"b"},{"id":"3","episode_num":2,"title":"c"}]]}""",
+        )
+
+        assertEquals(mapOf(1 to listOf("a"), 2 to listOf("b", "c")), seasons)
+    }
+
+    @Test
+    fun `a film whose info block is an empty list keeps its name`() = runTest {
+        val source = sourceServing(
+            mapOf(null to authOk, "get_vod_info" to """{"info":[],"movie_data":{"stream_id":7,"name":"A Film"}}"""),
+        )
+
+        val details = assertInstanceOf(VodDetailsResult.Success::class.java, source.vodDetails(request, "7")).details
+        assertEquals("A Film", details.title)
     }
 }

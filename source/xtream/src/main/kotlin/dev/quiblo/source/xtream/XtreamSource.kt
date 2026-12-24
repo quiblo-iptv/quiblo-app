@@ -607,16 +607,19 @@ class XtreamSource internal constructor(
             }
         }
 
-        val seasonsList = seasons.map { seasonDto ->
-            val num = seasonDto.seasonNumber ?: 1
-            val name = seasonDto.name?.takeIf { it.isNotBlank() } ?: "Season $num"
-            val eps = seasonsMap[num]?.sortedBy { it.episodeNumber }.orEmpty()
-            Season(seasonNumber = num, name = name, episodes = eps)
-        }.ifEmpty {
-            seasonsMap.keys.sorted().map { num ->
-                val eps = seasonsMap[num]?.sortedBy { it.episodeNumber }.orEmpty()
-                Season(seasonNumber = num, name = "Season $num", episodes = eps)
-            }
+        // The panel's own list, in its own order, and then every season that has episodes and is not
+        // in it (`BUG-077`). Panels fill the two from different places, and the list is the one that
+        // falls behind: a series in its fourth season whose list stops at three had no fourth.
+        val names = seasons
+            .mapNotNull { season -> season.seasonNumber?.let { it to season.name.orEmpty() } }
+            .distinctBy { (number, _) -> number }
+        val unlisted = (seasonsMap.keys - names.map { (number, _) -> number }.toSet()).sorted()
+        val seasonsList = (names + unlisted.map { it to "" }).map { (number, name) ->
+            Season(
+                seasonNumber = number,
+                name = name.ifBlank { "Season $number" },
+                episodes = seasonsMap[number]?.sortedBy { it.episodeNumber }.orEmpty(),
+            )
         }
 
         return SeriesDetails(

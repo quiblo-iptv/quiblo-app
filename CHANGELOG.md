@@ -110,6 +110,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A profile no longer opens on what the last one had chosen (`BUG-107`).** The category, the search and Home's
   suggestions and slider stayed from one person to the next. A category you hide or merge while it is chosen
   also stops filtering the list.
+- **An empty Favourites on the phone says how to fill it (`BUG-110`).** It was a blank screen.
 
 ## 0.37.0
 

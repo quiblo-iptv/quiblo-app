@@ -20,6 +20,8 @@ package dev.quiblo.feature.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import dev.quiblo.core.data.CategoryRepository
@@ -60,6 +62,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -460,9 +463,11 @@ class BrowseViewModel(
      * The rows of every scope but the catalogue, as [pagedItems] hands them to the screen (#91).
      *
      * Only when the rows themselves change: a rating or a poster arriving changes [uiState] but
-     * not the list, and a new page for each would make the grid diff the whole list again.
+     * not the list, and a new page for each would make the grid diff the whole list again. Not
+     * while they are still being read, which is a different thing from there being none.
      */
-    internal val listedItems: Flow<List<Channel>> = uiState.map { it.items }.distinctUntilChanged()
+    internal val listedItems: Flow<List<Channel>> =
+        uiState.filterNot { it.isLoading }.map { it.items }.distinctUntilChanged()
 
     /**
      * The catalogue, a page at a time, for the screens that draw it flat.
@@ -485,7 +490,10 @@ class BrowseViewModel(
      */
     val pagedItems: Flow<PagingData<Channel>> =
         if (feed.scope != BrowseScope.CATALOGUE) {
-            listedItems.map { PagingData.from(it) }
+            // With its load states, because a list handed over whole has none of its own and the screen
+            // was left waiting for a first page that had already come. An empty Favourites was a blank
+            // screen, where there is a sentence to say so (`BUG-110`).
+            listedItems.map { PagingData.from(it, sourceLoadStates = ALL_THERE) }
         } else {
             combine(
                 activeSourceId,
@@ -1219,6 +1227,13 @@ class BrowseViewModel(
          * television lost its category order the first time this split existed.
          */
         val CATALOGUE_SCOPES = setOf(BrowseScope.CATALOGUE, BrowseScope.CATEGORY_ROWS)
+
+        /** A list that is handed over whole: nothing is on its way, and there is no more of it. */
+        val ALL_THERE = LoadStates(
+            refresh = LoadState.NotLoading(endOfPaginationReached = false),
+            prepend = LoadState.NotLoading(endOfPaginationReached = true),
+            append = LoadState.NotLoading(endOfPaginationReached = true),
+        )
 
         /**
          * How long a feed keeps reading after its screen stops looking (`030` #6).

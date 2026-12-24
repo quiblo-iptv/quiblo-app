@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.SeekInterval
+import dev.quiblo.designsystem.LeftToRight
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.insistOnFocus
 import kotlinx.coroutines.delay
@@ -207,42 +208,46 @@ internal fun TvPlayerControls(
     val belowTransport = if (hasTimeline) progressFocus else firstOptionFocus
     val aboveOptions = if (hasTimeline) progressFocus else playPauseFocus
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        TransportRow(
-            state = state,
-            actions = actions,
-            playPauseFocus = playPauseFocus,
-            below = belowTransport,
-            modifier = Modifier.align(Alignment.Center),
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(SCREEN_MARGIN),
-        ) {
-            Text(
-                text = state.title,
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-
-            Progress(
+    // From the left in every language. Each row also says that nothing is to the left of its first button
+    // and to the right of its last, which in a mirrored row shut the remote in at one end.
+    LeftToRight {
+        Box(modifier = Modifier.fillMaxSize()) {
+            TransportRow(
                 state = state,
                 actions = actions,
-                focusRequester = progressFocus,
-                up = playPauseFocus,
-                down = firstOptionFocus,
+                playPauseFocus = playPauseFocus,
+                below = belowTransport,
+                modifier = Modifier.align(Alignment.Center),
             )
 
-            OptionsRow(
-                state = state,
-                actions = actions,
-                firstOptionFocus = firstOptionFocus,
-                above = aboveOptions,
-            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(SCREEN_MARGIN),
+            ) {
+                Text(
+                    text = state.title,
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                Progress(
+                    state = state,
+                    actions = actions,
+                    focusRequester = progressFocus,
+                    up = playPauseFocus,
+                    down = firstOptionFocus,
+                )
+
+                OptionsRow(
+                    state = state,
+                    actions = actions,
+                    firstOptionFocus = firstOptionFocus,
+                    above = aboveOptions,
+                )
+            }
         }
     }
 }

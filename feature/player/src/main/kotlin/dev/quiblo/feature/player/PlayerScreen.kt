@@ -114,6 +114,7 @@ import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.core.model.videoScale
+import dev.quiblo.designsystem.LeftToRight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -856,89 +857,91 @@ private fun PlayerControls(
                 }
             }
 
-            // fillMaxWidth is load-bearing. `weight` in a Column only claims height, so
-            // without it this Box wrapped its content and `Alignment.Center` centred the
-            // transport controls inside a box the width of the controls — leaving them
-            // pinned to the left edge of the screen.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+            LeftToRight {
+                // fillMaxWidth is load-bearing. `weight` in a Column only claims height, so
+                // without it this Box wrapped its content and `Alignment.Center` centred the
+                // transport controls inside a box the width of the controls — leaving them
+                // pinned to the left edge of the screen.
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    // Skip is meaningless on an unseekable stream: the controller ignores
-                    // the seek, so the button would look active and do nothing.
-                    if (state.isSeekable) {
-                        IconButton(onClick = { onSkip(-1) }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        // Skip is meaningless on an unseekable stream: the controller ignores
+                        // the seek, so the button would look active and do nothing.
+                        if (state.isSeekable) {
+                            IconButton(onClick = { onSkip(-1) }) {
+                                Icon(
+                                    imageVector = seekInterval.replayIcon(),
+                                    contentDescription = stringResource(
+                                        R.string.player_skip_back,
+                                        seekInterval.seconds,
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
+                        }
+
+                        IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
                             Icon(
-                                imageVector = seekInterval.replayIcon(),
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(
-                                    R.string.player_skip_back,
-                                    seekInterval.seconds,
+                                    if (state.isPlaying) R.string.player_pause else R.string.player_play,
                                 ),
                                 tint = Color.White,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(56.dp),
                             )
                         }
-                    }
 
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(
-                                if (state.isPlaying) R.string.player_pause else R.string.player_play,
-                            ),
-                            tint = Color.White,
-                            modifier = Modifier.size(56.dp),
-                        )
-                    }
-
-                    if (state.isSeekable) {
-                        IconButton(onClick = { onSkip(1) }) {
-                            Icon(
-                                imageVector = seekInterval.forwardIcon(),
-                                contentDescription = stringResource(
-                                    R.string.player_skip_forward,
-                                    seekInterval.seconds,
-                                ),
-                                tint = Color.White,
-                                modifier = Modifier.size(40.dp),
-                            )
+                        if (state.isSeekable) {
+                            IconButton(onClick = { onSkip(1) }) {
+                                Icon(
+                                    imageVector = seekInterval.forwardIcon(),
+                                    contentDescription = stringResource(
+                                        R.string.player_skip_forward,
+                                        seekInterval.seconds,
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.isSeekable && state.durationMillis > 0L) {
-                    Text(text = state.positionMillis.asClock(), color = Color.White)
-                    Slider(
-                        value = state.positionMillis.toFloat(),
-                        onValueChange = { onSeek(it.toLong()) },
-                        valueRange = 0f..state.durationMillis.toFloat(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp),
-                    )
-                    Text(text = state.durationMillis.asClock(), color = Color.White)
-                } else {
-                    // AC-PLAY-02: an unseekable stream shows no seek bar at all, rather than
-                    // one that looks interactive and does nothing.
-                    Text(
-                        text = stringResource(R.string.player_live),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.4f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.isSeekable && state.durationMillis > 0L) {
+                        Text(text = state.positionMillis.asClock(), color = Color.White)
+                        Slider(
+                            value = state.positionMillis.toFloat(),
+                            onValueChange = { onSeek(it.toLong()) },
+                            valueRange = 0f..state.durationMillis.toFloat(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                        )
+                        Text(text = state.durationMillis.asClock(), color = Color.White)
+                    } else {
+                        // AC-PLAY-02: an unseekable stream shows no seek bar at all, rather than
+                        // one that looks interactive and does nothing.
+                        Text(
+                            text = stringResource(R.string.player_live),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }

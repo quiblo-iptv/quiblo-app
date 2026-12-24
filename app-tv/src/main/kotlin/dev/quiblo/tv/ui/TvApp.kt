@@ -67,6 +67,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -97,6 +98,7 @@ import dev.quiblo.tv.ui.common.LocalBackdropSink
 import dev.quiblo.tv.ui.common.LocalTvReturn
 import dev.quiblo.tv.ui.common.TvBackdrop
 import dev.quiblo.tv.ui.common.TvReturnSignal
+import dev.quiblo.tv.ui.common.alongTheRow
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.onTap
 import dev.quiblo.tv.ui.common.tryRequestFocus
@@ -912,7 +914,7 @@ private const val EXIT_NOTICE_ALPHA = 0.75f
  * key press on this bar moves the selection.
  */
 @Composable
-private fun TvTopBar(
+internal fun TvTopBar(
     /**
      * The tabs this viewer has left switched on, in bar order (`029` #5).
      *
@@ -934,6 +936,7 @@ private fun TvTopBar(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val direction = LocalLayoutDirection.current
     val lastIndex = tabs.lastIndex
 
     // Where the cursor sits along the bar. Coerced rather than trusted: for the one frame between
@@ -974,7 +977,8 @@ private fun TvTopBar(
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (val action = tvBarAction(event.key, TvBarState(cursor, spot), lastIndex)) {
+                    val key = event.key.alongTheRow(direction)
+                    when (val action = tvBarAction(key, TvBarState(cursor, spot), lastIndex)) {
                         is TvBarAction.Move -> {
                             spot = action.state.spot
                             if (action.state.selectedTab != cursor) onSelect(tabs[action.state.selectedTab].ordinal)

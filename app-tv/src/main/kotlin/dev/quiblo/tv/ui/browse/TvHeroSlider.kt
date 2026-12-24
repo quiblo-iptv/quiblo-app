@@ -70,9 +70,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -87,6 +89,7 @@ import dev.quiblo.feature.browse.RatingBadge
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
+import dev.quiblo.tv.ui.common.alongTheRow
 import kotlinx.coroutines.delay
 
 /**
@@ -207,10 +210,13 @@ private fun HeroContent(
         )
 
         // Faded overlay - True blending.
-        // Darker on the left for text legibility, transparent on the right for the picture.
+        // Darker where the text is for legibility, transparent on the other side for the picture. Turned
+        // over with the text in a right-to-left language, because a gradient does not turn by itself.
+        val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { scaleX = if (isMirrored) -1f else 1f }
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
@@ -416,6 +422,7 @@ private fun HeroPaginationDots(
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
@@ -434,7 +441,7 @@ private fun HeroPaginationDots(
             .focusable(interactionSource = interactionSource)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
+                when (event.key.alongTheRow(direction)) {
                     Key.DirectionRight, Key.MediaFastForward, Key.MediaNext -> {
                         if (itemCount > 1) {
                             onNext()

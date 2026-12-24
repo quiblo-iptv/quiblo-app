@@ -76,6 +76,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   remote is on its buttons, and filling a heart no longer jumps back to the first title.
 - **Changing channel from Favourites or Search stays on channels (`BUG-092`).** On the television, up and
   down went on into the films and series in the same list.
+- **The television remote goes the way it points on a device set to Arabic, Hebrew or Persian
+  (`BUG-093`).** Left and right were reversed on the tab bar and some player buttons could not be reached.
+  The players' timelines run from the left in every language now.
 
 ## 0.37.0
 

@@ -50,6 +50,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -184,6 +185,7 @@ private fun RestingField(
     onExitRight: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
@@ -207,7 +209,7 @@ private fun RestingField(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Only Right, and only where a field asked for it. Up and down are ordinary
                 // traversal here — there is no cursor to compete with them while resting.
-                if (event.key == Key.DirectionRight) {
+                if (event.key.alongTheRow(direction) == Key.DirectionRight) {
                     onExitRight?.let {
                         it()
                         true
@@ -234,6 +236,7 @@ private fun EditingField(
     stopEditing: (FieldExit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val editor = remember { FocusRequester() }
@@ -274,7 +277,7 @@ private fun EditingField(
             .focusRequester(editor)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
+                when (event.key.alongTheRow(direction)) {
                     // Up and down leave the editor rather than walking the cursor, and take
                     // the keyboard with them. Where they land is unchanged from before there
                     // were two stages.

@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,7 +87,8 @@ internal fun TvBarTabs(
     val density = LocalDensity.current
     var placed by remember { mutableStateOf(emptyMap<TvTab, PillBounds>()) }
 
-    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
+    // From the left in every language, because where a word was placed is measured from the left.
+    Box(modifier = modifier, contentAlignment = AbsoluteAlignment.CenterLeft) {
         placed[TvTab.entries[selectedTab]]?.let { TravellingPill(it, isBarFocused) }
 
         Row(
@@ -128,7 +130,7 @@ private fun TravellingPill(bounds: PillBounds, isBarFocused: Boolean) {
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(x.roundToPx(), 0) }
+            .absoluteOffset { IntOffset(x.roundToPx(), 0) }
             .size(width = width, height = bounds.height)
             .graphicsLayer {
                 scaleX = lift

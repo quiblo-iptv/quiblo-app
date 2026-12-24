@@ -132,6 +132,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   to be a tile of its own, and watching a title again did not change what it suggested.
 - **A playlist is never named after a part of its password (`BUG-120`).** A `/` after the `?` of its
   address did that. And `#extgrp:` in small letters names a category as `#EXTGRP:` does.
+- **The profile page of a new television opens with a tile selected (`BUG-121`).** The remote was on
+  nothing until an arrow was pressed.
 
 ### Added
 

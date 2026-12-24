@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvTextField
 import dev.quiblo.tv.ui.common.downLandsOn
+import dev.quiblo.tv.ui.common.insistOnFocus
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -201,7 +203,8 @@ private fun Chooser(
     // together as one block (#016).
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        // By their tops: Guest has a line more under it, and centred it stood higher than the others.
+        verticalAlignment = Alignment.Top,
         modifier = Modifier
             .fillMaxWidth()
             .focusGroup(),
@@ -229,6 +232,7 @@ private fun Chooser(
                 label = stringResource(R.string.tv_profile_add),
                 icon = Icons.Filled.Add,
                 onClick = onAdd,
+                modifier = if (profiles.isEmpty()) Modifier.focusRequester(firstTile) else Modifier,
             )
         }
 
@@ -246,8 +250,9 @@ private fun Chooser(
     }
 
     // Something must hold focus the moment this appears, or the remote looks broken on the
-    // very first screen of the app.
-    LaunchedFocus(firstTile, profiles.isNotEmpty())
+    // very first screen of the app. Asked for again when the profiles arrive, which is after the
+    // screen does: Add is the first tile until then, and on a first run it stays that (`BUG-121`).
+    LaunchedEffect(profiles.isEmpty()) { firstTile.insistOnFocus() }
 
     // Said on screen, because a long press is not something anybody tries on a television unprompted.
     if (profiles.any { !it.isGuest }) {
@@ -257,20 +262,6 @@ private fun Chooser(
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 28.dp),
         )
-    }
-}
-
-/**
- * Claims focus once, tolerating there being nothing to claim it.
- *
- * On a first run there are no profile tiles, so the requester has nothing attached to it and
- * `requestFocus` would throw. The `LazyRow`'s own first focusable — Add — takes focus in that
- * case, which is the right target anyway.
- */
-@Composable
-private fun LaunchedFocus(requester: FocusRequester, enabled: Boolean) {
-    androidx.compose.runtime.LaunchedEffect(enabled) {
-        if (enabled) runCatching { requester.requestFocus() }
     }
 }
 
@@ -297,7 +288,7 @@ private fun AddProfile(onAdd: (String, String?) -> Unit, onCancel: () -> Unit) {
     val field = remember { FocusRequester() }
     val save = remember { FocusRequester() }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         TvTextField(
@@ -583,7 +574,7 @@ internal fun TvEditProfile(
     BackHandler(enabled = confirmingDelete) { confirmingDelete = false }
 
     if (confirmingDelete) {
-        androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { keep.requestFocus() } }
+        LaunchedEffect(Unit) { runCatching { keep.requestFocus() } }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = stringResource(R.string.tv_profile_delete_title, profile.name),
@@ -621,7 +612,7 @@ internal fun TvEditProfile(
         return
     }
 
-    androidx.compose.runtime.LaunchedEffect(profile.id) { runCatching { field.requestFocus() } }
+    LaunchedEffect(profile.id) { runCatching { field.requestFocus() } }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         TvTextField(

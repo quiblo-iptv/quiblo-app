@@ -49,6 +49,7 @@ val browseModule: Module = module {
             recommendations = get(),
             feedRowCache = get(),
             playerSettings = get(),
+            profileRepository = get(),
         )
     }
 

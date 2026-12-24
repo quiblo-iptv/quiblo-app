@@ -107,6 +107,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The player shows Pause while a stream is playing, even when it stalls
   ([issue 126](https://github.com/quiblo-iptv/quiblo-app/issues/126), `BUG-108`).** The controls also leave after
   three seconds on such a stream, and *Reconnecting* stays until it has reconnected.
+- **A profile no longer opens on what the last one had chosen (`BUG-107`).** The category, the search and Home's
+  suggestions and slider stayed from one person to the next. A category you hide or merge while it is chosen
+  also stops filtering the list.
 
 ## 0.37.0
 

@@ -28,14 +28,17 @@ import dev.quiblo.core.data.GuideRepository
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularEntry
 import dev.quiblo.core.data.PopularTitlesRepository
+import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecentlyAddedFeed
 import dev.quiblo.core.data.RecommendationRepository
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.Source
 import dev.quiblo.core.model.SourceKind
 import dev.quiblo.core.model.TitleMetadata
@@ -86,6 +89,8 @@ class BrowseViewModelTest {
     private val channelLogoRepository: ChannelLogoRepository = mockk(relaxed = true)
     private val feedRowCache: FeedRowCacheRepository = mockk(relaxed = true)
 
+    private val isMerged = MutableStateFlow(false)
+
     /**
      * Merging shelves is off, which is every test in this file's assumption.
      *
@@ -94,7 +99,13 @@ class BrowseViewModelTest {
      * would time out rather than fail, which is the worst way for a mock to be wrong.
      */
     private val playerSettings: PlayerSettingsRepository = mockk(relaxed = true) {
-        every { mergeCategories } returns flowOf(false)
+        every { mergeCategories } returns isMerged
+    }
+
+    private val profile = MutableStateFlow<Profile?>(Profile(id = 1L, name = "Alex"))
+    private val profileRepository: ProfileRepository = mockk {
+        every { activeProfile } returns profile
+        every { activeProfileId } answers { profile.value?.id ?: Profile.NONE_ID }
     }
 
     @BeforeEach
@@ -457,6 +468,79 @@ class BrowseViewModelTest {
         }
     }
 
+    /** A category taken away in Settings went on filtering a list with no control left to clear it (`BUG-107`). */
+    @Test
+    fun `a chosen category that goes away stops filtering`() = runTest {
+        val categories = MutableStateFlow(listOf(DRAMA, COMEDY))
+        every { categoryRepository.observeCategories(any(), any()) } returns categories
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.CATALOGUE))
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.selectCategory(DRAMA.title)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(DRAMA.title, viewModel.uiState.value.selectedCategory)
+
+            categories.value = listOf(COMEDY)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(null, viewModel.uiState.value.selectedCategory)
+
+            viewModel.selectCategory(COMEDY.title)
+            isMerged.value = true
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(null, viewModel.uiState.value.selectedCategory)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** One view model serves everybody who uses the television until it is switched off (`BUG-107`). */
+    @Test
+    fun `the next profile does not open on the last one's choices`() = runTest {
+        every { categoryRepository.observeCategories(any(), any()) } returns flowOf(listOf(DRAMA, COMEDY))
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.CATALOGUE))
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.selectCategory(DRAMA.title)
+            viewModel.search("heat")
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            profile.value = Profile(id = 2L, name = "Sam")
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.selectedCategory)
+            assertEquals("", viewModel.currentQuery.value)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the next profile's Home is worked out for them`() = runTest {
+        val samsFilm = POPULAR_CHANNEL.copy(id = 92L, name = "Sam's Film")
+        every { channelRepository.observeFavoriteKeys(any()) } returns flowOf(emptySet())
+        every { channelRepository.observeRecentlyAdded(any(), any(), any()) } answers {
+            flowOf(RecentlyAddedFeed(items = listOf(if (profile.value?.id == 2L) samsFilm else POPULAR_CHANNEL)))
+        }
+        coEvery { metadataRepository.cachedPreviewFor(any(), any()) } returns TitleMetadata(rating = 7.0)
+        every { metadataRepository.apiKey } returns MutableStateFlow(null)
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU))
+
+        viewModel.uiState.test {
+            awaitItem()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(POPULAR_CHANNEL.id), viewModel.uiState.value.heroItems.map { it.channel.id })
+            coVerify(exactly = 1) { recommendations.suggestions(any(), any()) }
+
+            profile.value = Profile(id = 2L, name = "Sam")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(samsFilm.id), viewModel.uiState.value.heroItems.map { it.channel.id })
+            coVerify(exactly = 2) { recommendations.suggestions(any(), any()) }
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     /**
      * Subscribes and lets the feed actually resolve.
      *
@@ -484,6 +568,7 @@ class BrowseViewModelTest {
         recommendations = recommendations,
         feedRowCache = feedRowCache,
         playerSettings = playerSettings,
+        profileRepository = profileRepository,
     )
 
     private companion object {
@@ -500,6 +585,9 @@ class BrowseViewModelTest {
             url = "http://host.invalid/p.m3u",
             createdAtEpochMillis = 0L,
         )
+
+        val DRAMA = Category(id = 1L, sourceId = SOURCE.id, title = "Drama")
+        val COMEDY = Category(id = 2L, sourceId = SOURCE.id, title = "Comedy")
 
         /** One catalogue row for the popular list to resolve to, and one entry pointing at it. */
         val POPULAR_CHANNEL = Channel(

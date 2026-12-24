@@ -32,6 +32,7 @@ import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularEntry
 import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.PreviewOutcome
+import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecommendationRepository
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.Suggestion
@@ -43,10 +44,12 @@ import dev.quiblo.core.model.FeedRowEntry
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.Programme
 import dev.quiblo.core.model.TitleMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -347,6 +350,7 @@ class BrowseViewModel(
     private val recommendations: RecommendationRepository,
     private val feedRowCache: FeedRowCacheRepository,
     private val playerSettings: PlayerSettingsRepository,
+    private val profileRepository: ProfileRepository,
     /** Injected like every repository's, rather than read off the wall clock inline. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -380,6 +384,10 @@ class BrowseViewModel(
     private val ratings = MutableStateFlow<Map<String, Double>>(emptyMap())
     private val posters = MutableStateFlow<Map<String, String>>(emptyMap())
     private val heroItems = MutableStateFlow<List<HeroItem>>(emptyList())
+    private var heroJob: Job? = null
+
+    /** Whose choices this holds. See [startAgainFor]. */
+    private var viewer: Long = profileRepository.activeProfileId
 
     init {
         // Reads the stored key once, so the first posters on screen already know whether
@@ -409,8 +417,13 @@ class BrowseViewModel(
         .map { sources -> ActiveSource.Resolved(sources.firstOrNull()?.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ActiveSource.Unknown)
 
-    val uiState: StateFlow<BrowseUiState> = activeSourceId
-        .flatMapLatest { active ->
+    val uiState: StateFlow<BrowseUiState> = combine(
+        activeSourceId,
+        profileRepository.activeProfile.map { it?.id ?: Profile.NONE_ID }.distinctUntilChanged(),
+        ::Pair,
+    )
+        .flatMapLatest { (active, profileId) ->
+            startAgainFor(profileId)
             val sourceId = (active as? ActiveSource.Resolved)?.id
             when {
                 active is ActiveSource.Unknown -> flowOf(BrowseUiState(isLoading = true))
@@ -423,6 +436,25 @@ class BrowseViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), BrowseUiState())
+
+    /**
+     * Forgets what the last viewer chose here, when it is somebody else's turn (`BUG-107`).
+     *
+     * This outlives a change of profile, and so did everything in it: the next person's Movies opened on
+     * the last one's category and search, and Home's slider held five titles picked from what the last
+     * one had watched. The feed itself starts again too, because its suggestions are worked out once.
+     *
+     * Done here, between one viewer's feed and the next, and not from a collector of its own: the old
+     * feed picks a new slider the moment it sees an empty one, and would pick it from its own rows.
+     */
+    private fun startAgainFor(profileId: Long) {
+        if (profileId == viewer) return
+        viewer = profileId
+        heroJob?.cancel()
+        heroItems.value = emptyList()
+        selectedCategory.value = null
+        query.value = ""
+    }
 
     /**
      * The rows of every scope but the catalogue, as [pagedItems] hands them to the screen (#91).
@@ -474,7 +506,13 @@ class BrowseViewModel(
         }
 
     private fun feedFor(sourceId: Long) = combine(
-        categoriesFor(sourceId),
+        // A chosen category can go while it is chosen: collapsed or hidden in Settings, or dropped by the
+        // provider. The list stayed filtered by it, and on both apps the control that would have
+        // cleared it had gone with the category (`BUG-107`). Cleared at its one source, because the
+        // paged list reads that and not this.
+        categoriesFor(sourceId).onEach { categories ->
+            selectedCategory.update { chosen -> chosen?.takeIf { categories.any { it.title == chosen } } }
+        },
         selectedCategory,
         // Debounced so a fast typist does not issue a query per keystroke. Short enough
         // to stay well inside the 200ms budget in AC-FAV-05.
@@ -1157,7 +1195,8 @@ class BrowseViewModel(
     }
 
     private fun refreshHeroItems(recent: List<Channel>, extras: List<FeedRow>) {
-        viewModelScope.launch {
+        heroJob?.cancel()
+        heroJob = viewModelScope.launch {
             val extraChannels = extras.flatMap { it.items }
                 .filterIsInstance<FeedRowItem.Playable>()
                 .map { it.channel }

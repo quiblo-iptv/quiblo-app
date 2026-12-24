@@ -236,6 +236,8 @@ class MergedTitlesQueryTest {
         sinceEpochMillis = 0L,
         limit = 40,
         mergeDuplicates = 1,
+        hiddenMask = 0,
+        unknownMask = SCRIPT_MASK_UNKNOWN,
     ).first()
 
     /** One film in three categories, the first of them with an Arabic note, and one in the last alone. */

@@ -623,6 +623,7 @@ interface ChannelDao {
           AND c.kind IN ('VOD', 'SERIES')
           AND c.addedAtEpochMillis IS NOT NULL
           AND c.addedAtEpochMillis >= :sinceEpochMillis
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND c.groupTitle NOT IN (
                 SELECT o.originalTitle FROM category_overrides o
                 WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
@@ -630,6 +631,7 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                   AND v.groupTitle NOT IN (
                         SELECT o.originalTitle FROM category_overrides o
                         WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
@@ -638,12 +640,15 @@ interface ChannelDao {
         LIMIT :limit
         """,
     )
+    @Suppress("LongParameterList")
     fun observeRecentlyAdded(
         profileId: Long,
         sourceId: Long,
         sinceEpochMillis: Long,
         limit: Int,
         mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
     ): Flow<List<ChannelWithFavorite>>
 
     /**
@@ -686,6 +691,7 @@ interface ChannelDao {
               AND f.profileId = :profileId
         WHERE c.sourceId = :sourceId
           AND c.kind = :kind
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND c.groupTitle NOT IN (
                 SELECT o.originalTitle FROM category_overrides o
                 WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
@@ -693,11 +699,14 @@ interface ChannelDao {
         LIMIT :limit
         """,
     )
+    @Suppress("LongParameterList")
     fun observeLastInListOrder(
         profileId: Long,
         sourceId: Long,
         kind: String,
         limit: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
     ): Flow<List<ChannelWithFavorite>>
 
     /**

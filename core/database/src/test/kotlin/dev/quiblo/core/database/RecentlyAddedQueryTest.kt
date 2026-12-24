@@ -20,6 +20,8 @@ package dev.quiblo.core.database
 
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
+import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.database.entity.SourceEntity
 import kotlinx.coroutines.flow.first
@@ -159,10 +161,10 @@ class RecentlyAddedQueryTest {
         )
 
         val films = db.channelDao()
-            .observeLastInListOrder(profileId = 1L, sourceId = SOURCE_ID, kind = "VOD", limit = 2)
+            .observeLastInListOrder(1L, SOURCE_ID, "VOD", limit = 2, 0, SCRIPT_MASK_UNKNOWN)
             .first()
         val series = db.channelDao()
-            .observeLastInListOrder(profileId = 1L, sourceId = SOURCE_ID, kind = "SERIES", limit = 2)
+            .observeLastInListOrder(1L, SOURCE_ID, "SERIES", limit = 2, 0, SCRIPT_MASK_UNKNOWN)
             .first()
 
         // The end of the list first, and per kind — a single query across both would return
@@ -172,13 +174,39 @@ class RecentlyAddedQueryTest {
         assertEquals(listOf("Series 8", "Series 7"), series.map { it.channel.name })
     }
 
-    private suspend fun recents(limit: Int, since: Long = 0L) = db.channelDao()
+    /**
+     * BUG-113: the cap was filled with titles that were then taken out.
+     *
+     * A provider that adds a day's worth of films in one language pushed everything else past the cap, and
+     * a viewer who had hidden that language was shown an empty row.
+     */
+    @Test
+    fun `titles in a hidden script do not take the places of the ones that can be read`() = runTest {
+        seedSource()
+        val arabic = TitleScript.Arabic.bit
+        val latin = TitleScript.Latin.bit
+        db.channelDao().insertAll(
+            (1..3).map {
+                channel(id = it.toLong(), name = "فيلم $it", kind = "VOD", addedAt = 900L).copy(scriptMask = arabic)
+            } + channel(id = 4, name = "A film", kind = "VOD", addedAt = 100L).copy(scriptMask = latin) +
+                channel(id = 5, name = "Not looked at yet", kind = "VOD", addedAt = 950L)
+                    .copy(scriptMask = SCRIPT_MASK_UNKNOWN),
+        )
+
+        assertEquals(listOf("Not looked at yet", "A film"), recents(limit = 2, hidden = arabic).map { it.channel.name })
+        val tail = db.channelDao().observeLastInListOrder(1L, SOURCE_ID, "VOD", 5, arabic, SCRIPT_MASK_UNKNOWN).first()
+        assertEquals(setOf("Not looked at yet", "A film"), tail.map { it.channel.name }.toSet())
+    }
+
+    private suspend fun recents(limit: Int, since: Long = 0L, hidden: Int = 0) = db.channelDao()
         .observeRecentlyAdded(
             profileId = 1L,
             sourceId = SOURCE_ID,
             sinceEpochMillis = since,
             limit = limit,
             mergeDuplicates = 0,
+            hiddenMask = hidden,
+            unknownMask = SCRIPT_MASK_UNKNOWN,
         )
         .first()
 

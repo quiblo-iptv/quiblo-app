@@ -28,6 +28,7 @@ import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.common.isInHiddenScript
 import dev.quiblo.core.common.toMask
 import dev.quiblo.core.database.dao.ChannelDao
+import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.FavoriteDao
 import dev.quiblo.core.database.dao.SourceDao
 import dev.quiblo.core.database.dao.escapeForLike
@@ -343,60 +344,63 @@ class ChannelRepository(
      *
      * The script filter applies, exactly as it does to browse: this is a catalogue feed, and a
      * viewer who has hidden a writing system did so to stop meeting titles in it. Favourites
-     * are the one feed that ignores the filter, because those are titles chosen by hand.
+     * are the one feed that ignores the filter, because those are titles chosen by hand. It is
+     * applied by the query, before the cap (`BUG-113`): taken out afterwards, forty new titles in a
+     * hidden script were the whole forty, and the row was empty with new films behind them.
      *
      * @param limit how many to keep. The caller's cap, not a page size — nothing pages this.
      * @param sinceEpochMillis the oldest date that still counts as new. The caller owns the clock.
      */
     fun observeRecentlyAdded(sourceId: Long, limit: Int, sinceEpochMillis: Long): Flow<RecentlyAddedFeed> =
         combine(
-            profiles.activeProfile,
+            combine(profiles.activeProfile, hiddenScripts, mergeDuplicates, ::Ask),
             channelDao.observeHasAddedDates(sourceId).distinctUntilChanged(),
-        ) { profile, hasDates -> (profile?.id ?: Profile.NONE_ID) to hasDates }
-            .flatMapLatest { (profileId, hasDates) ->
+            ::Pair,
+        )
+            .flatMapLatest { (ask, hasDates) ->
                 if (hasDates) {
-                    datedRecents(profileId, sourceId, limit, sinceEpochMillis)
+                    datedRecents(ask, sourceId, limit, sinceEpochMillis)
                 } else {
-                    listOrderRecents(profileId, sourceId, limit)
+                    listOrderRecents(ask, sourceId, limit)
                 }
             }
             .flowOn(browseDispatcher)
 
-    private fun datedRecents(
-        profileId: Long,
-        sourceId: Long,
-        limit: Int,
-        sinceEpochMillis: Long,
-    ): Flow<RecentlyAddedFeed> = mergeDuplicates.flatMapLatest { merge ->
+    private fun datedRecents(ask: Ask, sourceId: Long, limit: Int, sinceEpochMillis: Long): Flow<RecentlyAddedFeed> =
         channelDao.observeRecentlyAdded(
-            profileId = profileId,
+            profileId = ask.profile?.id ?: Profile.NONE_ID,
             sourceId = sourceId,
             sinceEpochMillis = sinceEpochMillis,
             limit = limit,
-            mergeDuplicates = if (merge) 1 else 0,
-        )
-    }.map { rows -> rows.map { it.channel.toDomain(isFavorite = it.isFavorite) } }
-        .hidingUnreadableScripts(hiddenScripts) { it.name }
-        .map { RecentlyAddedFeed(items = it, orderedByDate = true) }
+            mergeDuplicates = if (ask.merge) 1 else 0,
+            hiddenMask = ask.hidden.toMask(),
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        ).map { rows -> RecentlyAddedFeed(items = rows.readableBy(ask), orderedByDate = true) }
 
-    private fun listOrderRecents(profileId: Long, sourceId: Long, limit: Int): Flow<RecentlyAddedFeed> {
+    /** The rows the query could not decide about, decided, and all of them as the app knows them. */
+    private fun List<ChannelWithFavorite>.readableBy(ask: Ask): List<Channel> =
+        hidingUncomputedScripts(ask.hidden, { it.channel.scriptMask }, { it.channel.name })
+            .map { it.channel.toDomain(isFavorite = it.isFavorite) }
+
+    private fun listOrderRecents(ask: Ask, sourceId: Long, limit: Int): Flow<RecentlyAddedFeed> {
         // Half the cap each, so a playlist with both ends up with both. An odd cap gives the
         // extra place to films, which is the larger catalogue on every panel seen so far.
         val perKind = limit - limit / 2
         return combine(
-            tail(profileId, sourceId, MediaKind.VOD, perKind),
-            tail(profileId, sourceId, MediaKind.SERIES, limit / 2),
+            tail(ask, sourceId, MediaKind.VOD, perKind),
+            tail(ask, sourceId, MediaKind.SERIES, limit / 2),
         ) { films, series -> RecentlyAddedFeed(items = interleave(films, series), orderedByDate = false) }
     }
 
-    private fun tail(profileId: Long, sourceId: Long, kind: MediaKind, limit: Int): Flow<List<Channel>> =
+    private fun tail(ask: Ask, sourceId: Long, kind: MediaKind, limit: Int): Flow<List<Channel>> =
         channelDao.observeLastInListOrder(
-            profileId = profileId,
+            profileId = ask.profile?.id ?: Profile.NONE_ID,
             sourceId = sourceId,
             kind = kind.name,
             limit = limit,
-        ).map { rows -> rows.map { it.channel.toDomain(isFavorite = it.isFavorite) } }
-            .hidingUnreadableScripts(hiddenScripts) { it.name }
+            hiddenMask = ask.hidden.toMask(),
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        ).map { rows -> rows.readableBy(ask) }
 
     // Favourites are not filtered, and that is the point — see [hidingUnreadableScripts].
     /** Favourites across every content type (AC-FAV-01). */

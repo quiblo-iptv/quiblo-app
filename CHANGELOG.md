@@ -115,6 +115,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   swipe after using the phone's keys, and the first touch on brightness set the screen to half.
 - **Pulling the headphones out pauses (`BUG-111`).** The film went on through the speaker.
 - **The guide says *Now* only of what is on (`BUG-112`).** In a gap it said so of the next programme.
+- **Recently Added stays full when you hide a language (`BUG-113`).** Hidden titles took places in the row and
+  were then left out of it.
 
 ## 0.37.0
 

@@ -113,6 +113,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **An empty Favourites on the phone says how to fill it (`BUG-110`).** It was a blank screen.
 - **Swiping for volume or brightness starts from where it is (`BUG-109`).** The volume jumped back to the last
   swipe after using the phone's keys, and the first touch on brightness set the screen to half.
+- **Pulling the headphones out pauses (`BUG-111`).** The film went on through the speaker.
 
 ## 0.37.0
 

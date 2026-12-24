@@ -19,6 +19,7 @@
 package dev.quiblo.core.media
 
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -88,6 +89,12 @@ class PausedStaysPausedTest {
 
         verify(atLeast = 2) { fixture.engine.prepare() }
         assertTrue(fixture.playWhenReady)
+    }
+
+    /** The engine pauses by itself when headphones are pulled out, but only one that was built to (`BUG-111`). */
+    @Test
+    fun `the engine is built to pause when headphones are pulled out`() {
+        verify { anyConstructed<ExoPlayer.Builder>().setHandleAudioBecomingNoisy(true) }
     }
 
     @Test

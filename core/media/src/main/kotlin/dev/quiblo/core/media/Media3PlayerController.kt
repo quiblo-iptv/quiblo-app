@@ -304,6 +304,9 @@ class Media3PlayerController(
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build(),
         )
+        // Headphones pulled out, or a Bluetooth pair switched off: pause, and not carry on out loud
+        // (`BUG-111`). Every player on the platform does, and the engine only does when it is told.
+        .setHandleAudioBecomingNoisy(true)
         .build()
         .apply {
             // handleAudioFocus = true is what satisfies AC-PLAY-08: an incoming call or

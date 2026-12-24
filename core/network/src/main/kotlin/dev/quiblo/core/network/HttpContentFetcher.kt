@@ -77,15 +77,22 @@ class HttpContentFetcher(
         return try {
             client.prepareGet(location.trim()).execute { response ->
                 when {
-                    response.status.isSuccess() -> FetchResult.Success(
-                        read(
+                    response.status.isSuccess() -> {
+                        val body = response.bodyAsChannel()
+                        val value = read(
                             FetchedBody(
                                 contentType = response.headers[HttpHeaders.ContentType],
-                                stream = response.bodyAsChannel().toInputStream(),
+                                stream = body.toInputStream(),
                                 charset = response.contentType()?.charset() ?: Charsets.UTF_8,
                             ),
-                        ),
-                    )
+                        )
+                        // A line that drops while the reader is behind it looks, from the stream,
+                        // exactly like the end of the file (`BUG-071`): what was read is a playlist
+                        // with its second half missing, and storing it deletes that half. Only the
+                        // channel knows which of the two happened.
+                        body.closedCause?.let { throw it }
+                        FetchResult.Success(value)
+                    }
 
                     response.status == HttpStatusCode.NotFound ->
                         FetchResult.Failure(SourceError.NotFound)

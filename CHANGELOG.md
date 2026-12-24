@@ -15,6 +15,14 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **A slow provider no longer empties your films (`BUG-071`).** Every launch asks your provider what
+  it has. If its list of films or series timed out, the app took that to mean there were none, and
+  removed the ones you had until the next good answer. It now keeps them, and still brings the rest
+  up to date. A playlist whose download was cut off half way is treated the same: you keep the whole
+  one you had instead of half of the new one.
+
 ## 0.37.0
 
 ### Added

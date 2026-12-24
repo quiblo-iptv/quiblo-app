@@ -186,7 +186,8 @@ class SourceRepository(
      * Commits a successful load.
      *
      * A failed load leaves the previously stored channels untouched, so losing the
-     * network does not empty a list the user was already looking at (AC-DATA-05).
+     * network does not empty a list the user was already looking at (AC-DATA-05). A load that
+     * succeeded without its films leaves the stored films for the same reason (`BUG-071`).
      */
     private suspend fun store(sourceId: Long, result: SourceResult, merge: Boolean): RefreshOutcome =
         when (result) {
@@ -196,10 +197,11 @@ class SourceRepository(
                 val entities = result.channels.mapIndexed { index, channel ->
                     channel.toEntity(sortIndex = index)
                 }
+                val unreadKinds = result.unread.mapTo(mutableSetOf()) { it.name }
                 if (merge) {
-                    channelDao.mergeForSource(sourceId, entities, now())
+                    channelDao.mergeForSource(sourceId, entities, now(), unreadKinds)
                 } else {
-                    channelDao.replaceForSource(sourceId, entities)
+                    channelDao.replaceForSource(sourceId, entities, unreadKinds)
                 }
                 sourceDao.markRefreshed(sourceId, now())
                 // Kept from the last refresh that said, rather than cleared by one that did not (`BUG-043`).

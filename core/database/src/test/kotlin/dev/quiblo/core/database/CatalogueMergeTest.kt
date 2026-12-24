@@ -127,6 +127,46 @@ class CatalogueMergeTest {
     }
 
     /**
+     * A film missing from a list that never arrived has not been dropped (`BUG-071`).
+     *
+     * This runs on every launch, so one slow minute at the provider used to be the whole film
+     * catalogue gone by the time the splash cleared.
+     */
+    @Test
+    fun `nothing is removed of a kind the provider failed to answer about`() = runTest {
+        seed()
+        val live = arriving("live-1", name = "News").copy(kind = "LIVE")
+
+        db.channelDao().mergeForSource(SOURCE_ID, listOf(live), NOW, unreadKinds = setOf("VOD"))
+
+        assertEquals(1L, db.channelDao().findByStableKey(SOURCE_ID, "key-1")?.id)
+        assertNotNull(db.channelDao().findByStableKey(SOURCE_ID, "key-2"))
+        assertNotNull(db.channelDao().findByStableKey(SOURCE_ID, "live-1"))
+    }
+
+    @Test
+    fun `and neither does a refresh somebody pressed`() = runTest {
+        seed()
+        db.channelDao().insertAll(listOf(arriving("live-old").copy(kind = "LIVE")))
+        val live = arriving("live-1", name = "News").copy(kind = "LIVE")
+
+        db.channelDao().replaceForSource(SOURCE_ID, listOf(live), unreadKinds = setOf("VOD"))
+
+        assertNotNull(db.channelDao().findByStableKey(SOURCE_ID, "key-1"))
+        assertNull(db.channelDao().findByStableKey(SOURCE_ID, "live-old"))
+        assertEquals(3, db.channelDao().countForSource(SOURCE_ID))
+    }
+
+    @Test
+    fun `a refresh that read everything replaces everything`() = runTest {
+        seed()
+
+        db.channelDao().replaceForSource(SOURCE_ID, listOf(arriving("key-3")))
+
+        assertEquals(1, db.channelDao().countForSource(SOURCE_ID))
+    }
+
+    /**
      * And the promise every refresh has always made, kept by a path that never deletes.
      *
      * Favourites and resume points are keyed by the provider's stable identity precisely so they

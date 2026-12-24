@@ -126,6 +126,7 @@ data class TitleFactRow(
 data class ChannelIdentity(
     val id: Long,
     val stableKey: String,
+    val kind: String,
     val addedAtEpochMillis: Long?,
 )
 
@@ -784,8 +785,9 @@ interface ChannelDao {
         stableKeys: List<String>,
     ): List<ChannelWithFavorite>
 
-    @Query("DELETE FROM channels WHERE sourceId = :sourceId")
-    suspend fun deleteForSource(sourceId: Long)
+    /** Every row of a source, except those of [keptKinds]. */
+    @Query("DELETE FROM channels WHERE sourceId = :sourceId AND kind NOT IN (:keptKinds)")
+    suspend fun deleteForSource(sourceId: Long, keptKinds: Set<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(channels: List<ChannelEntity>)
@@ -797,15 +799,22 @@ interface ChannelDao {
      * looking at half a channel list. Inserts are chunked because SQLite binds a limited
      * number of variables per statement and a 20,000-entry playlist exceeds it
      * comfortably (AC-PL-05).
+     *
+     * @param unreadKinds kinds the provider failed to answer about, whose rows stay as they are
+     *   (`BUG-071`). [channels] holds none of them.
      */
     @Transaction
-    suspend fun replaceForSource(sourceId: Long, channels: List<ChannelEntity>) {
-        deleteForSource(sourceId)
+    suspend fun replaceForSource(
+        sourceId: Long,
+        channels: List<ChannelEntity>,
+        unreadKinds: Set<String> = emptySet(),
+    ) {
+        deleteForSource(sourceId, unreadKinds)
         channels.chunked(INSERT_CHUNK_SIZE).forEach { insertAll(it) }
     }
 
     /** Every stable key this source currently holds, with the row id and arrival date behind it. */
-    @Query("SELECT id, stableKey, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId")
+    @Query("SELECT id, stableKey, kind, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId")
     suspend fun identitiesForSource(sourceId: Long): List<ChannelIdentity>
 
     @Query("DELETE FROM channels WHERE sourceId = :sourceId AND stableKey IN (:stableKeys)")
@@ -845,16 +854,24 @@ interface ChannelDao {
      * then overwritten, because a row written twice a sync is a row that is never "unchanged".
      *
      * @param now when this sync happened, for the titles the provider does not date.
+     * @param unreadKinds kinds the provider failed to answer about (`BUG-071`). A title missing from
+     *   a list that never arrived has not been dropped, so nothing of these kinds is deleted.
      * @return how many rows were removed or written. Zero is "the provider has nothing new".
      */
     @Transaction
     @Suppress("SpreadOperator")
-    suspend fun mergeForSource(sourceId: Long, channels: List<ChannelEntity>, now: Long): Int {
+    suspend fun mergeForSource(
+        sourceId: Long,
+        channels: List<ChannelEntity>,
+        now: Long,
+        unreadKinds: Set<String> = emptySet(),
+    ): Int {
         val held = identitiesForSource(sourceId).associateBy { it.stableKey }
         val lastListing = HashMap<String, Int>(channels.size)
         channels.forEachIndexed { index, channel -> lastListing[channel.stableKey] = index }
 
-        val dropped = held.keys.filterNot { it in lastListing }
+        val dropped = held.values.filterNot { it.stableKey in lastListing || it.kind in unreadKinds }
+            .map { it.stableKey }
         dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByStableKeys(sourceId, it) }
 
         var written = 0

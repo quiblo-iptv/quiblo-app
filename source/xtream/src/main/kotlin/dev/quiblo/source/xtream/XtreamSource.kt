@@ -228,8 +228,13 @@ class XtreamSource internal constructor(
         }
     }
 
-    /** One content type's contribution: what was usable, and how much was not. */
-    private data class Batch(val channels: List<Channel>, val skipped: Int)
+    /**
+     * One content type's contribution: what was usable, and how much was not.
+     *
+     * [unread] is why there is nothing here when that is not the provider's answer but the want of
+     * one. An empty batch without it means the account carries none of this kind.
+     */
+    private data class Batch(val channels: List<Channel>, val skipped: Int, val unread: SourceError? = null)
 
     /**
      * One content type's contribution, or the reason there is not one.
@@ -264,7 +269,8 @@ class XtreamSource internal constructor(
      * Adds films and series to the live catalogue, if the panel is still talking to us.
      *
      * VOD and series are optional: plenty of accounts carry neither, and a panel that 404s
-     * on them is perfectly usable for live TV. A *block* is not an optional-content
+     * on them is perfectly usable for live TV. One that fails to answer about them is usable too,
+     * but it has not said there are none — see [optionalBatch]. A *block* is not an optional-content
      * failure, though, and used to be swallowed as one — so a refresh against an
      * already-blocked panel carried on and spent four more requests on it, each one
      * another strike against an account that was being refused precisely for asking too
@@ -310,17 +316,24 @@ class XtreamSource internal constructor(
      * hand over the grouping for a list it had just handed over. Anything else about films and
      * series is optional: plenty of accounts carry neither, and a panel that 404s on them is
      * perfectly usable for live TV.
+     *
+     * **Only that 404 means "none" (`BUG-071`).** A timeout, a 502 or a list cut off half way used
+     * to come back as the same empty batch, and since a load replaces what is stored, a panel that
+     * was slow for one minute took every film off the device. They are marked unread instead: live
+     * is still brought up to date, and the films already here stay.
      */
     private suspend fun <T> optionalBatch(
         result: ApiResult<List<T>>,
         map: suspend (List<T>) -> BatchOutcome,
     ): BatchOutcome = when (result) {
         is ApiResult.Ok -> map(result.value)
-        is ApiResult.Err -> if (result.error == SourceError.ProviderBlocked) {
-            beginBackoff()
-            BatchOutcome.Refused(SourceError.ProviderBlocked)
-        } else {
-            BatchOutcome.Loaded(Batch(emptyList(), 0))
+        is ApiResult.Err -> when (result.error) {
+            SourceError.ProviderBlocked -> {
+                beginBackoff()
+                BatchOutcome.Refused(SourceError.ProviderBlocked)
+            }
+            SourceError.NotFound -> BatchOutcome.Loaded(Batch(emptyList(), 0))
+            else -> BatchOutcome.Loaded(Batch(emptyList(), 0, unread = result.error))
         }
     }
 
@@ -339,12 +352,17 @@ class XtreamSource internal constructor(
         val skipped = live.skipped + vod.skipped + series.skipped
 
         return if (channels.isEmpty()) {
-            SourceResult.Failure(SourceError.EmptyPlaylist)
+            // An account whose only content did not arrive is not an empty account.
+            SourceResult.Failure(vod.unread ?: series.unread ?: SourceError.EmptyPlaylist)
         } else {
             SourceResult.Success(
                 channels = channels,
                 report = SourceReport(parsedEntries = channels.size, skippedEntries = skipped),
                 allowedLiveFormats = allowedLiveFormats,
+                unread = buildSet {
+                    if (vod.unread != null) add(MediaKind.VOD)
+                    if (series.unread != null) add(MediaKind.SERIES)
+                },
             )
         }
     }

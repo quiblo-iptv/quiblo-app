@@ -90,9 +90,11 @@ class SourceEditTest {
         }
     }
 
+    private val channelDao: ChannelDao = mockk(relaxed = true)
+
     private fun repository(panel: MediaSource) = SourceRepository(
         sourceDao = sourceDao,
-        channelDao = mockk<ChannelDao>(relaxed = true),
+        channelDao = channelDao,
         feedRowDao = mockk<FeedRowDao>(relaxed = true),
         mediaSources = mapOf(SourceKind.XTREAM to panel),
         credentialStore = store,
@@ -165,6 +167,24 @@ class SourceEditTest {
         repository(panel).editSource(7L, "Panel", row.url, "someone", "", LiveFormat.HLS)
 
         assertEquals("HLS", row.liveFormat)
+    }
+
+    @Test
+    fun `kinds the panel did not answer about are left as they are stored (BUG-071)`() = runTest {
+        val panel = object : MediaSource {
+            override val kind = SourceKind.XTREAM
+            override suspend fun load(request: SourceRequest): SourceResult = SourceResult.Success(
+                channels = listOf(CHANNEL),
+                report = SourceReport(parsedEntries = 1, skippedEntries = 0),
+                unread = setOf(MediaKind.VOD),
+            )
+        }
+
+        repository(panel).refresh(7L)
+        repository(panel).refresh(7L, merge = true)
+
+        coVerify(exactly = 1) { channelDao.replaceForSource(7L, any(), setOf("VOD")) }
+        coVerify(exactly = 1) { channelDao.mergeForSource(7L, any(), any(), setOf("VOD")) }
     }
 
     private companion object {

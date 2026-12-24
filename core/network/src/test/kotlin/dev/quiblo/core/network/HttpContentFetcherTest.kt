@@ -26,6 +26,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.net.UnknownHostException
 
 /**
@@ -122,6 +126,33 @@ class HttpContentFetcherTest {
         fetcherReturning(HttpStatusCode.NotFound).fetch(playlistUrl) { entered = true }
 
         assertFalse(entered, "a failed fetch still handed a body to the caller")
+    }
+
+    /**
+     * The reader here reaches a quiet end of file and never an exception, which is the point: a line
+     * that drops while the parser is behind the network ends the stream the way a finished file
+     * does, and thirty thousand of sixty thousand channels came back as the whole playlist.
+     */
+    @Test
+    @DisplayName("BUG-071 — a playlist that stopped half way is not a playlist")
+    fun `a body whose connection dropped is a failure however quietly the stream ended`() = runTest {
+        val body = ByteChannel()
+        body.writeStringUtf8("#EXTM3U\n#EXTINF:-1,One\nhttp://host.invalid/1.ts\n")
+        body.flush()
+        val client = HttpClient(MockEngine) {
+            engine {
+                // So the drop has reached the response by the time the reader asks for more.
+                dispatcher = Dispatchers.Unconfined
+                addHandler { respond(content = body, status = HttpStatusCode.OK) }
+            }
+        }
+
+        val result = HttpContentFetcher(client, online).fetch(playlistUrl) {
+            body.cancel(IOException("connection reset"))
+            it.reader().readText()
+        }
+
+        assertEquals(SourceError.UnreachableHost, assertInstanceOf(FetchResult.Failure::class.java, result).error)
     }
 
     @Test

@@ -79,6 +79,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The television remote goes the way it points on a device set to Arabic, Hebrew or Persian
   (`BUG-093`).** Left and right were reversed on the tab bar and some player buttons could not be reached.
   The players' timelines run from the left in every language now.
+- **Merging a series' seasons no longer empties its episode list on the television (`BUG-094`).** It
+  happened after coming back from an episode of any season but the first.
 
 ## 0.37.0
 

@@ -84,9 +84,9 @@ class XtreamSourceTest {
     private class FakeBlockStore : PanelBlockStore {
         private var blockedUntil = 0L
 
-        override suspend fun blockedUntil(): Long = blockedUntil
+        override suspend fun blockedUntil(panel: String): Long = blockedUntil
 
-        override suspend fun setBlockedUntil(epochMillis: Long) {
+        override suspend fun setBlockedUntil(panel: String, epochMillis: Long) {
             blockedUntil = epochMillis
         }
     }
@@ -732,7 +732,7 @@ class XtreamSourceTest {
         // again. An in-memory-only backoff is cleared by exactly that, which turns the
         // most likely reaction to a block into the thing that extends it.
         val store = FakeBlockStore()
-        store.setBlockedUntil(System.currentTimeMillis() + 60_000L)
+        store.setBlockedUntil("http://panel.example.invalid:8080", System.currentTimeMillis() + 60_000L)
 
         val source = sourceServing(bodies = mapOf(null to authOk), blockStore = store)
 

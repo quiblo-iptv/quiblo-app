@@ -125,6 +125,20 @@ class GuideRepositoryTest {
         assertEquals(1, asks)
     }
 
+    /** BUG-078: the refusal is one provider's, and the other has done nothing wrong. */
+    @Test
+    fun `another source keeps its guide while one is refusing`() = runTest {
+        givenSource(SourceKind.XTREAM)
+        val repository = repository(panel)
+        answer = GuideResult.Failure(SourceError.ProviderBlocked)
+        repository.refreshGuideFor(channel())
+
+        answer = GuideResult.Success(listOf(programme()))
+
+        assertEquals(GuideOutcome.STORED, repository.refreshGuideFor(channel().copy(sourceId = OTHER_SOURCE_ID)))
+        assertEquals(GuideOutcome.BLOCKED, repository.refreshGuideFor(channel()))
+    }
+
     @Test
     fun `the backoff lets go on its own`() = runTest {
         givenSource(SourceKind.XTREAM)
@@ -173,7 +187,7 @@ class GuideRepositoryTest {
     }
 
     private fun givenSource(kind: SourceKind) {
-        coEvery { sourceDao.findById(SOURCE_ID) } returns SourceEntity(
+        coEvery { sourceDao.findById(any()) } returns SourceEntity(
             id = SOURCE_ID,
             name = "A source",
             kind = kind.name,
@@ -203,5 +217,6 @@ class GuideRepositoryTest {
 
     private companion object {
         const val SOURCE_ID = 5L
+        const val OTHER_SOURCE_ID = 6L
     }
 }

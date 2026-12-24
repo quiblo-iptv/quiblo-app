@@ -57,9 +57,9 @@ class XtreamAccountHealthTest {
     private class FakeBlockStore : PanelBlockStore {
         var blockedUntil = 0L
 
-        override suspend fun blockedUntil(): Long = blockedUntil
+        override suspend fun blockedUntil(panel: String): Long = blockedUntil
 
-        override suspend fun setBlockedUntil(epochMillis: Long) {
+        override suspend fun setBlockedUntil(panel: String, epochMillis: Long) {
             blockedUntil = epochMillis
         }
     }
@@ -175,6 +175,47 @@ class XtreamAccountHealthTest {
 
         assertEquals(AccountHealth.Blocked, health)
         assertTrue(blockStore.blockedUntil > NOW)
+    }
+
+    /**
+     * BUG-078: a viewer whose provider refuses them adds another one, and that is when the two meet.
+     *
+     * One source class serves every panel, and it held one deadline for all of them.
+     */
+    @Test
+    fun `one panel's refusal says nothing about another`() = runTest {
+        val source = createXtreamSource(
+            HttpClient(
+                MockEngine { call ->
+                    val refuses = call.url.host == "refusing.example.invalid"
+                    respond(
+                        content = if (refuses) "" else user(""""auth":1,"status":"Active""""),
+                        status = if (refuses) HttpStatusCode(462, "Blocked") else HttpStatusCode.OK,
+                        headers = headersOf("Content-Type", "application/json"),
+                    )
+                },
+            ),
+            FakeStore(Credentials("user", "pass")),
+            DeadlinesByPanel(),
+        )
+        suspend fun healthOf(sourceId: Long, host: String) =
+            withContext(Dispatchers.Default) { source.accountHealth(SourceRequest(sourceId, host)) }
+
+        assertEquals(AccountHealth.Blocked, healthOf(1L, "refusing.example.invalid"))
+
+        assertEquals(AccountHealth.Ok(null, null, null), healthOf(2L, "other.example.invalid"))
+        // A second account on the panel that refused is refused too, however its address was typed.
+        assertEquals(AccountHealth.Blocked, healthOf(3L, "http://REFUSING.example.invalid/"))
+    }
+
+    private class DeadlinesByPanel : PanelBlockStore {
+        private val deadlines = mutableMapOf<String, Long>()
+
+        override suspend fun blockedUntil(panel: String) = deadlines[panel] ?: 0L
+
+        override suspend fun setBlockedUntil(panel: String, epochMillis: Long) {
+            deadlines[panel] = epochMillis
+        }
     }
 
     @Test

@@ -27,12 +27,15 @@ package dev.quiblo.source.api
  * turning the one reaction a blocked user is most likely to have into the thing that
  * extends the block.
  *
+ * Kept for each panel apart (`BUG-078`). A panel is named by its base URL, as `XtreamUrl.normalize`
+ * writes it, so that every account on one shares its answer.
+ *
  * Implemented by `:core:datastore`.
  */
 interface PanelBlockStore {
 
-    /** Epoch millis before which no request should be made, or 0 when not blocked. */
-    suspend fun blockedUntil(): Long
+    /** Epoch millis before which no request should be made to [panel], or 0 when not blocked. */
+    suspend fun blockedUntil(panel: String): Long
 
-    suspend fun setBlockedUntil(epochMillis: Long)
+    suspend fun setBlockedUntil(panel: String, epochMillis: Long)
 }

@@ -48,8 +48,8 @@ class XtreamCredentialsAtPlayTimeTest {
     }
 
     private object NoBlock : PanelBlockStore {
-        override suspend fun blockedUntil(): Long = 0L
-        override suspend fun setBlockedUntil(epochMillis: Long) = Unit
+        override suspend fun blockedUntil(panel: String): Long = 0L
+        override suspend fun setBlockedUntil(panel: String, epochMillis: Long) = Unit
     }
 
     private val store = Store(Credentials("someone", "s3cret"))

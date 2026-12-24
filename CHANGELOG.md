@@ -41,6 +41,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **No more missing seasons and episodes (`BUG-077`).** Some providers' answers left gaps: a new season
   the provider had not added to its own list, or an episode with no details, was dropped without a
   word. Everything the provider sends is now shown.
+- **A provider that refuses you no longer blocks the others (`BUG-078`).** When a provider temporarily
+  refuses requests, the app waits fifteen minutes before asking again. It was making every other
+  provider wait too, including one you had just added.
 
 ## 0.37.0
 

@@ -34,6 +34,7 @@ import dev.quiblo.core.model.PlayerSettings
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -166,6 +167,37 @@ class PlayerResumeWriteTest {
         assertTrue(saved.isEmpty())
     }
 
+    /** The system closed the app in the background and is putting its player back (`BUG-100`). */
+    @Test
+    fun `a player put back carries on from where the viewer was`() = runTest {
+        coEvery { historyRepository.resumePosition(any(), any()) } returns FIFTY_MINUTES
+
+        assertEquals(FIFTY_MINUTES, startedAt(asked = FOUR_MINUTES, isRestored = true))
+    }
+
+    @Test
+    fun `a player put back with nothing saved starts where it was asked to`() = runTest {
+        assertEquals(FOUR_MINUTES, startedAt(asked = FOUR_MINUTES, isRestored = true))
+    }
+
+    /** The other half: this is what "Start from beginning" is, on a title with a place saved. */
+    @Test
+    fun `a new press of play starts where it was asked to`() = runTest {
+        coEvery { historyRepository.resumePosition(any(), any()) } returns FIFTY_MINUTES
+
+        assertEquals(0L, startedAt(asked = 0L, isRestored = false))
+    }
+
+    private fun TestScope.startedAt(asked: Long, isRestored: Boolean): Long {
+        val prepared = slot<PlayableItem>()
+        every { controller.prepare(capture(prepared)) } returns Unit
+
+        viewModel().load(CHANNEL.id, startPositionMillis = asked, isRestored = isRestored)
+        advanceUntilIdle()
+
+        return prepared.captured.startPositionMillis
+    }
+
     /**
      * The regression test for a crash on every press of Play, found on the panel and caused here.
      *
@@ -183,16 +215,7 @@ class PlayerResumeWriteTest {
     fun `constructing the ViewModel on a main thread that runs launches immediately does not crash`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
 
-        val viewModel = PlayerViewModel(
-            controller = controller,
-            channelRepository = channelRepository,
-            historyRepository = historyRepository,
-            subtitleRepository = subtitleRepository,
-            settingsRepository = settingsRepository,
-            applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
-            watchEvents = watchEvents,
-            diagnoser = mockk(relaxed = true),
-        )
+        val viewModel = viewModel()
 
         // Reaching this line is the assertion. The state is read as well, because a constructor
         // that survives by never touching the property would pass a test that only checked it ran.
@@ -204,18 +227,7 @@ class PlayerResumeWriteTest {
         val channel = if (isLive) CHANNEL.copy(kind = MediaKind.LIVE) else CHANNEL
         coEvery { channelRepository.findById(channel.id) } returns channel
 
-        val viewModel = PlayerViewModel(
-            controller = controller,
-            channelRepository = channelRepository,
-            historyRepository = historyRepository,
-            subtitleRepository = subtitleRepository,
-            settingsRepository = settingsRepository,
-            // The real one is backed by Dispatchers.IO and outlives everything. Here it is
-            // unconfined, which is what makes it distinguishable from the screen's own scope.
-            applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
-            watchEvents = watchEvents,
-            diagnoser = mockk(relaxed = true),
-        )
+        val viewModel = viewModel()
         viewModel.load(channelId = channel.id)
         advanceUntilIdle()
         playbackState.value = PlaybackState(
@@ -223,6 +235,19 @@ class PlayerResumeWriteTest {
         )
         return viewModel
     }
+
+    private fun viewModel() = PlayerViewModel(
+        controller = controller,
+        channelRepository = channelRepository,
+        historyRepository = historyRepository,
+        subtitleRepository = subtitleRepository,
+        settingsRepository = settingsRepository,
+        // The real one is backed by Dispatchers.IO and outlives everything. Here it is
+        // unconfined, which is what makes it distinguishable from the screen's own scope.
+        applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
+        watchEvents = watchEvents,
+        diagnoser = mockk(relaxed = true),
+    )
 
     private companion object {
         val CHANNEL = Channel(
@@ -234,5 +259,6 @@ class PlayerResumeWriteTest {
         )
 
         const val FOUR_MINUTES = 240_000L
+        const val FIFTY_MINUTES = 3_000_000L
     }
 }

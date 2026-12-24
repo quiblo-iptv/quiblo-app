@@ -91,6 +91,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   letter, so correcting an address meant walking past all of it.
 - **A favourite series opens on the phone (`BUG-099`).** Pressing one in Favourites went straight to the
   player, which had nothing to play and showed an error.
+- **A film no longer goes back when Android closes the app in the background (`BUG-100`).** It started
+  again from where it had been opened, and that replaced the place the viewer had reached.
 
 ## 0.37.0
 

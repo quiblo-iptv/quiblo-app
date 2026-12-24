@@ -35,6 +35,7 @@ import dev.quiblo.core.media.PlaybackState
 import dev.quiblo.core.media.PlaybackStatus
 import dev.quiblo.core.media.PlayerController
 import dev.quiblo.core.model.AspectRatioMode
+import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.PlayerSettings
@@ -284,6 +285,13 @@ class PlayerViewModel(
          */
         seasonNumber: Int? = null,
         episodeNumber: Int? = null,
+        /**
+         * Whether this screen opened the title before, in a process the system has since closed.
+         *
+         * [startPositionMillis] is then where the viewer began and no longer where they are. See
+         * [startPosition].
+         */
+        isRestored: Boolean = false,
     ) {
         val request = LoadRequest(channelId, customUrl, startPositionMillis)
         if (loadedRequest == request) return
@@ -325,14 +333,7 @@ class PlayerViewModel(
                     title = playTitle,
                     url = playUrl,
                     isLive = channel.kind == MediaKind.LIVE,
-                    // An explicit position wins over the saved one, which is what makes
-                    // "Start from beginning" different from "Resume" for an item that has
-                    // a resume point. Live has no meaningful position either way.
-                    startPositionMillis = when {
-                        channel.kind == MediaKind.LIVE -> 0L
-                        startPositionMillis != null -> startPositionMillis
-                        else -> historyRepository.resumePosition(channel.sourceId, playbackKey)
-                    },
+                    startPositionMillis = startPosition(channel, playbackKey, startPositionMillis, isRestored),
                     // Only the viewer's own, which are local files. The panel's are offered in the
                     // menu and fetched when chosen (`BUG-045`).
                     subtitles = subtitleRepository.forTitle(channel.sourceId, playbackKey),
@@ -340,6 +341,30 @@ class PlayerViewModel(
                 sitting,
             )
         }
+    }
+
+    /**
+     * Where to start [channel], or the episode of it that [playbackKey] names.
+     *
+     * An explicit position wins over the saved one, which is what makes "Start from beginning"
+     * different from "Resume" for an item that has a resume point. Live has no meaningful position
+     * either way.
+     *
+     * **Unless this screen is being put back (`BUG-100`).** The system closes an app left in the
+     * background and rebuilds its screens from what they were opened with, so a film resumed at ten
+     * minutes and watched to fifty was handed ten again. It played from there, and ten seconds later
+     * that was the place written down. What was saved is the later of the two facts, and it wins.
+     */
+    private suspend fun startPosition(
+        channel: Channel,
+        playbackKey: String,
+        asked: Long?,
+        isRestored: Boolean,
+    ): Long {
+        if (channel.kind == MediaKind.LIVE) return 0L
+        if (asked != null && !isRestored) return asked
+        val saved = historyRepository.resumePosition(channel.sourceId, playbackKey)
+        return saved.takeIf { it > 0L } ?: asked ?: 0L
     }
 
     /**

@@ -75,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -243,6 +244,11 @@ fun PlayerScreen(
         }
     }
 
+    // Saved with the screen, so it is true when the system closed the app in the background and is
+    // building this screen again from what it was opened with (`BUG-100`). A new press of play is a
+    // new screen, and starts at false.
+    var hasOpened by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(channelId, streamUrl, title, startPositionMillis) {
         viewModel.load(
             channelId,
@@ -252,7 +258,9 @@ fun PlayerScreen(
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             origin = origin,
+            isRestored = hasOpened,
         )
+        hasOpened = true
     }
 
     // AC-PLAY-10: controls auto-hide after three seconds of inactivity. Restarted on

@@ -24,6 +24,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -63,11 +64,16 @@ class IptvOrgClient(
      * parses — because the caller's response to all of them is the same: carry on showing
      * the placeholder the channel already had. A missing logo is not an error state worth
      * putting on screen.
+     *
+     * `CancellationException` is rethrown, as `TmdbClient.fetch` does and for its reason: a viewer who
+     * left the screen is not a list that failed.
      */
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     suspend fun fetchLogoIndex(): List<ChannelLogo>? = try {
         val channels = fetch<IptvOrgChannelDto>(CHANNELS_PATH)
         if (channels.isNullOrEmpty()) null else buildIndex(channels, fetch<IptvOrgLogoDto>(LOGOS_PATH).orEmpty())
+    } catch (cancellation: CancellationException) {
+        throw cancellation
     } catch (_: Exception) {
         null
     }

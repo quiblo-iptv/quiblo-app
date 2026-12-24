@@ -67,6 +67,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   source again each time.
 - **The app opens again on a device that has lost its encryption keys (`BUG-087`).** After some restores
   from a backup and some system updates it closed on every start, until its data was cleared.
+- **A channel logo list that cannot be downloaded is asked for once, not once for every channel on screen
+  (`BUG-088`).**
 
 ## 0.37.0
 

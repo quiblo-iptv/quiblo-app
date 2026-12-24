@@ -228,7 +228,9 @@ object Recommender {
                     ?: return@forEach
 
                 val candidate = best.first
-                open.remove(candidate)
+                // Every copy of it and not only this one: the next quality of the same film scores the same,
+                // and was the next tile in the row (`BUG-119`).
+                open.removeAll { it.kind == candidate.kind && it.title == candidate.title }
                 chosen += Suggestion(candidate.channelId, candidate.kind, seed.title)
                 candidate.facts.genres.forEach { genre ->
                     val key = genre.lowercase()

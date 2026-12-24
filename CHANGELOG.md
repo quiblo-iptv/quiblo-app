@@ -128,6 +128,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   press *Not now*, and everything typed was lost.
 - **A playlist without dates is no longer all new from its second day (`BUG-118`).** *Recently
   added* shows what arrived since, and one tile for a film listed in four qualities.
+- **Suggestions offer a film once and follow what you watch (`BUG-119`).** Every quality of it used
+  to be a tile of its own, and watching a title again did not change what it suggested.
 
 ### Added
 

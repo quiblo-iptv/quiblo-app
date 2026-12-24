@@ -169,15 +169,16 @@ class RecommendationRepositoryTest {
     fun `the last time each title was watched is read across both kinds`() = runTest {
         watched(
             entry("One Piece", MediaKind.SERIES, watchedAt = NOW - 100),
-            entry("One Piece", MediaKind.SERIES, watchedAt = NOW - 10),
+            entry("EN | One Piece (1999) 4K", MediaKind.SERIES, watchedAt = NOW - 10),
             entry("Dune", MediaKind.VOD, watchedAt = NOW - 50),
         )
 
         val lastWatched = repository.lastWatchedByTitle(SOURCE_ID)
 
         // The most recent of the two, not the first one found: this is the fact the remembered
-        // suggestions row uses to decide that a cause has been watched again since.
-        assertEquals(mapOf("One Piece" to NOW - 10, "Dune" to NOW - 50), lastWatched)
+        // suggestions row uses to decide that a cause has been watched again since. Under the name
+        // the row remembers its cause by, which is the cleaned one (`BUG-119`).
+        assertEquals(mapOf("one piece" to NOW - 10, "dune" to NOW - 50), lastWatched)
     }
 
     /**

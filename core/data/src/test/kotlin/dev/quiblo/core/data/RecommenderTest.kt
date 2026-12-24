@@ -299,6 +299,17 @@ class RecommenderTest {
         assertTrue(perSeed.size > 1, "one seed produced the whole row")
     }
 
+    /** BUG-119: a provider lists a film four times in four qualities, and it was offered four times. */
+    @Test
+    fun `four copies of a film are offered once`() {
+        val copies = (1..4).map { candidate(it.toLong(), "naruto", ANIME) }
+
+        val row = Recommender.suggest(learned(), copies + candidate(5, "bleach", ANIME), NOW)
+
+        assertEquals(setOf(1L, 5L), row.map { it.channelId }.toSet())
+        assertEquals(2, row.size)
+    }
+
     @Test
     fun `every suggestion names one of the viewer's own choices`() {
         val row = Recommender.suggest(learned(), (1..10).map { candidate(it.toLong(), "c$it", ANIME) }, NOW)

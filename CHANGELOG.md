@@ -155,6 +155,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   typed.
 - **A subtitle no longer stays on the screen after its film (`BUG-132`).** The line that was showing
   when a film was left stood over the next one.
+- **Moving a category to the top of the list no longer shuts the list (`BUG-133`),** and one that is
+  moved past the edge of the box stays in sight.
 
 ### Added
 

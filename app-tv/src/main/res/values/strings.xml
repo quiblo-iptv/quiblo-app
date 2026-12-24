@@ -199,6 +199,9 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_settings_auto_next">Start the next episode after</string>
     <string name="tv_settings_auto_next_detail">When an episode ends, the next one is offered. Off waits for you to choose it.</string>
     <string name="tv_settings_buffer">Buffering</string>
+    <string name="tv_settings_buffer_low">Low</string>
+    <string name="tv_settings_buffer_balanced">Balanced</string>
+    <string name="tv_settings_buffer_high">High</string>
     <string name="tv_settings_bitrate">Maximum quality</string>
     <string name="tv_settings_channel_logos">Fill in missing channel logos</string>
     <string name="tv_settings_channel_logos_detail">Looks up artwork for channels your playlist gave none for. Off by default.</string>

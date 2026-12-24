@@ -147,6 +147,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Titles no longer start with a loose bar or dash (`BUG-127`).** `EN | The Matrix` was shown as `|
   The Matrix`.
 - **Right on the last search result stays there (`BUG-128`).** It used to jump up to *Advanced*.
+- **The television's settings say *Movies* and not *Vod* (`BUG-129`).**
 
 ### Added
 

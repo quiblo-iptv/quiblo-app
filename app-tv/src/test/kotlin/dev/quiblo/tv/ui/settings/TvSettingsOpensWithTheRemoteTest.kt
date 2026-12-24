@@ -20,8 +20,11 @@ package dev.quiblo.tv.ui.settings
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.feature.settings.SettingsViewModel
@@ -85,6 +88,17 @@ class TvSettingsOpensWithTheRemoteTest {
         compose.onNodeWithText(FROM_PHONE).assertIsFocused()
     }
 
+    /** `BUG-129`: this row said *Vod*, which is what the code calls a film. */
+    @Test
+    fun `the categories of films are offered as Movies`() {
+        showSettings(cameFromSources = false)
+
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(CATEGORIES_FOR))
+
+        compose.onNodeWithText("Movies").assertExists()
+        compose.onNodeWithText("Vod").assertDoesNotExist()
+    }
+
     /** With the app's own graph, because the screen asks it for four ViewModels. */
     private fun showSettings(cameFromSources: Boolean) {
         startKoin {
@@ -106,6 +120,9 @@ class TvSettingsOpensWithTheRemoteTest {
     private companion object {
         /** From `tv_settings_section_profile`. */
         const val PROFILE = "Profile"
+
+        /** From `tv_settings_category_kind`. */
+        const val CATEGORIES_FOR = "Editing categories for"
 
         /** From `tv_settings_sources_manage`. */
         const val MANAGE = "Manage"

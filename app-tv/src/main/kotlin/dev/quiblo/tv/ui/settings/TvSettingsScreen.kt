@@ -95,6 +95,7 @@ import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.designsystem.TMDB_API_KEY_URL
 import dev.quiblo.designsystem.openLink
+import dev.quiblo.feature.browse.labelRes
 import dev.quiblo.feature.player.headline
 import dev.quiblo.feature.player.icon
 import dev.quiblo.feature.player.labelRes
@@ -326,7 +327,7 @@ fun TvSettingsScreen(
                     label = stringResource(R.string.tv_settings_buffer),
                     options = BufferMode.entries,
                     selected = playerSettings.bufferMode,
-                    labelFor = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    labelFor = { stringResource(it.labelRes()) },
                     onSelect = viewModel::setBufferMode,
                 )
             }
@@ -444,7 +445,7 @@ fun TvSettingsScreen(
                     label = stringResource(R.string.tv_settings_category_kind),
                     options = listOf(MediaKind.LIVE, MediaKind.VOD, MediaKind.SERIES),
                     selected = categoryKind,
-                    labelFor = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    labelFor = { stringResource(it.labelRes) },
                     onSelect = viewModel::selectCategoryKind,
                 )
             }
@@ -595,6 +596,13 @@ private fun TabVisibilityRow(hidden: Set<AppTab>, onToggle: (AppTab) -> Unit) {
             )
         }
     }
+}
+
+@StringRes
+private fun BufferMode.labelRes(): Int = when (this) {
+    BufferMode.LOW -> R.string.tv_settings_buffer_low
+    BufferMode.BALANCED -> R.string.tv_settings_buffer_balanced
+    BufferMode.HIGH -> R.string.tv_settings_buffer_high
 }
 
 /** The television's own word for a switchable tab. The same four the bar draws. */

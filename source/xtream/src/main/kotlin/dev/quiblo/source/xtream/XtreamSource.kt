@@ -55,7 +55,6 @@ import dev.quiblo.source.xtream.dto.SeriesInfoResponse
 import dev.quiblo.source.xtream.dto.XtreamSubtitle
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -644,36 +643,17 @@ class XtreamSource internal constructor(
         val start = startEpochSeconds ?: return null
         val end = stopEpochSeconds ?: return null
         if (end <= start) return null
-        val name = title?.decodeMaybeBase64()?.takeIf { it.isNotBlank() } ?: return null
+        val name = title?.decodedGuideText()?.takeIf { it.isNotBlank() } ?: return null
 
         return Programme(
             id = 0L,
             sourceId = sourceId,
             channelKey = channelKey,
             title = name,
-            description = description?.decodeMaybeBase64()?.takeIf { it.isNotBlank() },
+            description = description?.decodedGuideText()?.takeIf { it.isNotBlank() },
             startEpochMillis = start * MILLIS_PER_SECOND,
             endEpochMillis = end * MILLIS_PER_SECOND,
         )
-    }
-
-    /**
-     * Decodes base64 when the value actually is base64, otherwise returns it unchanged.
-     *
-     * Panels usually base64-encode programme titles, but not all of them do, and some do
-     * it inconsistently within one response. Decoding blindly turns plain text into
-     * mojibake, so a decode that yields control characters is rejected as a false
-     * positive and the original is kept.
-     */
-    @Suppress("SwallowedException", "TooGenericExceptionCaught")
-    private fun String.decodeMaybeBase64(): String = try {
-        val decoded = String(Base64.getDecoder().decode(this), Charsets.UTF_8)
-        val looksLikeText = decoded.none { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }
-        if (looksLikeText) decoded else this
-    } catch (_: IllegalArgumentException) {
-        this
-    } catch (_: Exception) {
-        this
     }
 
     /**

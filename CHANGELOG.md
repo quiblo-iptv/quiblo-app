@@ -57,6 +57,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   its tile, *Blade Runner 2049* lost its number and its poster, and *Amélie* was looked up as *Am lie*.
 - **Accounts with a symbol in the password play (`BUG-083`).** With a `#`, `/`, `?`, `%` or space in it,
   everything was listed and nothing played.
+- **Programme titles are no longer garbled (`BUG-084`).** With some providers a one-word title such as
+  *News* was shown as symbols.
 
 ## 0.37.0
 

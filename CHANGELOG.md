@@ -153,6 +153,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Back takes one step at a time again on televisions with Android 16 (`BUG-131`).** With the
   controls up it left the film instead of hiding them, and in a form it threw away what had been
   typed.
+- **A subtitle no longer stays on the screen after its film (`BUG-132`).** The line that was showing
+  when a film was left stood over the next one.
 
 ### Added
 

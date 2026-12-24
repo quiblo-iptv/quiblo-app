@@ -22,6 +22,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.mockk.every
@@ -78,6 +80,8 @@ internal class EngineFixture(scope: CoroutineScope) {
         listeners.forEach { it.onPlayerError(failure) }
         reports(Player.STATE_IDLE)
     }
+
+    fun says(line: Cue) = listeners.forEach { it.onCues(CueGroup(listOf(line), 0L)) }
 
     fun reports(state: Int) = listeners.forEach { it.onPlaybackStateChanged(state) }
 

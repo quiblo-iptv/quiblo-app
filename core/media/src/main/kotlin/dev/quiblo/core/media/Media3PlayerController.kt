@@ -234,9 +234,9 @@ class Media3PlayerController(
     /**
      * The last cues the engine produced.
      *
-     * Held so that a view built mid-line shows that line rather than waiting for the next one,
-     * and so an engine rebuild does not blank the screen for however long the current cue had
-     * left to run.
+     * Held so that a view built mid-line shows that line rather than waiting for the next one.
+     * They go with the engine that produced them: a released one does not say that its line has
+     * ended, and it stood over whatever was played next (`BUG-132`).
      */
     private var latestCues: List<Cue> = emptyList()
 
@@ -382,6 +382,7 @@ class Media3PlayerController(
         progressJob?.cancel()
         frameWatchJob?.cancel()
         player.release()
+        showCues(emptyList())
         player = buildPlayer(wanted)
         builtWith = wanted
         engineItems = 0
@@ -395,6 +396,7 @@ class Media3PlayerController(
         progressJob?.cancel()
         frameWatchJob?.cancel()
         player.release()
+        showCues(emptyList())
         // Built now rather than on the next prepare, so nothing here is ever left holding a
         // released engine. An idle one has no decoder and no connection: it costs nothing.
         player = buildPlayer(builtWith)
@@ -566,6 +568,11 @@ class Media3PlayerController(
             it.setCues(latestCues)
             subtitleView = it
         }
+
+    private fun showCues(cues: List<Cue>) {
+        latestCues = cues
+        subtitleView?.setCues(cues)
+    }
 
     /**
      * Starts from the system's own caption style and overrides it only when asked.
@@ -1029,8 +1036,7 @@ class Media3PlayerController(
          * to land. Selecting a subtitle track and seeing nothing was the whole symptom.
          */
         override fun onCues(cueGroup: CueGroup) {
-            latestCues = cueGroup.cues
-            subtitleView?.setCues(latestCues)
+            showCues(cueGroup.cues)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {

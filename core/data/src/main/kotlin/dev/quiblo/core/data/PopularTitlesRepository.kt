@@ -155,27 +155,32 @@ class PopularTitlesRepository(
      * rule [TitleMetadataRepository] follows, and for a longer-lived reason here: a cached refusal
      * would stand for the whole interval rather than a fortnight of one title.
      *
-     * @return whether anything was fetched. False covers "no key", "not stale yet" and "refused",
-     *   which the caller treats identically: none of them is a reason to disturb what is held.
+     * Each list is its own question (`BUG-114`). They were asked together or not at all, so a service that
+     * answered for films and refused for series was not asked about series again for forty hours.
+     *
+     * @return false when something was refused and is worth asking for again soon. "No key" and "not
+     *   stale yet" are not that.
      */
     suspend fun refreshIfStale(): Boolean {
-        val apiKey = metadata.apiKey.value?.takeIf { it.isNotBlank() } ?: return false
+        val apiKey = metadata.apiKey.value?.takeIf { it.isNotBlank() } ?: return true
 
-        val fetchedAt = dao.oldestFetchedAt()
-        if (fetchedAt != null && now() - fetchedAt < REFRESH_INTERVAL_MILLIS) return false
-
-        var fetched = false
+        var isComplete = true
         KIND_ORDER.forEach { kind ->
-            val tmdbKind = kind.toTmdbKind() ?: return@forEach
+            val tmdbKind = kind.toTmdbKind()
+            if (tmdbKind == null || isFresh(kind)) return@forEach
             when (val answer = client.popular(apiKey, tmdbKind)) {
-                is TmdbPopular.Refused -> Unit
+                is TmdbPopular.Refused -> isComplete = false
                 is TmdbPopular.Titles -> if (answer.entries.isNotEmpty()) {
                     dao.replaceKind(kind.name, answer.entries.map { it.toEntity(kind) })
-                    fetched = true
                 }
             }
         }
-        return fetched
+        return isComplete
+    }
+
+    private suspend fun isFresh(kind: MediaKind): Boolean {
+        val fetchedAt = dao.fetchedAt(kind.name) ?: return false
+        return now() - fetchedAt < REFRESH_INTERVAL_MILLIS
     }
 
     private fun PopularTitle.toEntity(kind: MediaKind) = PopularTitleEntity(

@@ -1492,13 +1492,14 @@ interface PopularTitleDao {
     suspend fun all(): List<PopularTitleEntity>
 
     /**
-     * When the held list was fetched, or null when nothing has been.
+     * When the held list of one kind was fetched, or null when it never has been.
      *
-     * The *oldest* stamp rather than the newest, so a refresh that wrote films and was then
-     * interrupted before the series does not read as a complete week's answer.
+     * One kind at a time (`BUG-114`). The oldest stamp of both was asked for, so that films written just
+     * before an interruption would not read as a complete answer, and a kind with no rows has no
+     * stamp to be the oldest: with films held and series refused, everything read as fresh.
      */
-    @Query("SELECT MIN(fetchedAtEpochMillis) FROM popular_titles")
-    suspend fun oldestFetchedAt(): Long?
+    @Query("SELECT MIN(fetchedAtEpochMillis) FROM popular_titles WHERE kind = :kind")
+    suspend fun fetchedAt(kind: String): Long?
 
     /**
      * Replaces one catalogue's list outright.

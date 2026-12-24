@@ -157,8 +157,10 @@ class SyncWorkersTest {
 
     @Test
     fun `a refused fetch is a retry rather than a silence`() = runTest {
-        coEvery { popularTitles.refreshIfStale() } throws IllegalStateException("refused")
+        coEvery { popularTitles.refreshIfStale() } returns false
+        assertEquals(ListenableWorker.Result.retry(), popularWorker().doWork())
 
+        coEvery { popularTitles.refreshIfStale() } throws IllegalStateException("no connection")
         assertEquals(ListenableWorker.Result.retry(), popularWorker().doWork())
     }
 

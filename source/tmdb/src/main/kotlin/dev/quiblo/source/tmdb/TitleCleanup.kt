@@ -30,25 +30,43 @@ package dev.quiblo.source.tmdb
  * matches nothing, and the failure is silent — so this cleanup is the difference between
  * enrichment working and appearing to be broken.
  */
-fun String.cleanedForSearch(): String = this
-    .replace(BRACKETED, " ")
-    // Separators are normalised before the markers are matched, not after. `WEB-DL` is one
-    // marker written with a hyphen, and a pattern looking for a word boundary never sees it
-    // until the hyphen has become a space.
-    .replace(NON_TITLE_CHARS, " ")
-    .replace(QUALITY_MARKERS, " ")
-    .replace(NON_LATIN, " ")
-    .replace(WHITESPACE, " ")
-    .trim()
-    .replace(LEADING_LANGUAGE_TAG, "")
-    .trim()
-    // A title that is nothing but an uppercase tag is a tag, not a title. Searching for
-    // "AR" returns a confident wrong answer, which is worse than returning none.
-    //
-    // The cost is real and accepted: a film actually titled "IT" is indistinguishable from
-    // a language tag by this rule and will not be enriched. Titles in ordinary case — "Up",
-    // "Her" — are unaffected, which is what makes the trade worth taking.
-    .let { if (it.matches(BARE_TAG)) "" else it }
+fun String.cleanedForSearch(): String {
+    val words = replace(BRACKETED, " ")
+        // Between pipes, any code is a tag. Read before the pipes go.
+        .replace(PIPED_TAG, " ")
+        // Separators are normalised before the markers are matched, not after. `WEB-DL` is one
+        // marker written with a hyphen, and a pattern looking for a word boundary never sees it
+        // until the hyphen has become a space.
+        .replace(NON_TITLE_CHARS, " ")
+        .replace(QUALITY_MARKERS, " ")
+    val cleaned = words
+        .replace(NON_LATIN, " ")
+        .replace(WHITESPACE, " ")
+        .trim()
+        .replace(LEADING_LANGUAGE_TAG, "")
+        .trim()
+    return when {
+        // A title that is nothing but an uppercase tag is a tag, not a title. Searching for
+        // "AR" returns a confident wrong answer, which is worse than returning none.
+        //
+        // The cost is real and accepted: a film actually titled "IT" is indistinguishable from
+        // a language tag by this rule and will not be enriched. Titles in ordinary case — "Up",
+        // "Her" — are unaffected, which is what makes the trade worth taking.
+        cleaned.matches(BARE_TAG) -> ""
+        // What is left of `مسلسل الاختيار 2` is `2`, and it was left of every other second
+        // season too (`BUG-081`): one key for all of them, so one of them stood for the rest.
+        words.isInAnotherScript() && !cleaned.namesSomething() -> ""
+        else -> cleaned
+    }
+}
+
+/** Whether any letter here belongs to a script the service is not asked in. */
+private fun String.isInAnotherScript(): Boolean =
+    any { it.isLetter() && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN }
+
+/** Whether a word here is a name, and not only a number, a tag or `Season`. */
+private fun String.namesSomething(): Boolean =
+    WORD.findAll(this).any { it.value.uppercase() !in NOT_A_NAME }
 
 /** The year in a provider title, when it has one, for narrowing the search. */
 fun String.yearInTitle(): Int? = YEAR.find(this)?.groupValues?.get(1)?.toIntOrNull()
@@ -156,6 +174,36 @@ private val NON_TITLE_CHARS = Regex("""[|_\-–—:]+""")
 private val WHITESPACE = Regex("""\s+""")
 private val YEAR = Regex("""\b(19\d{2}|20\d{2})\b""")
 
-/** A leading `AR`/`EN`/`FRA` language tag, stripped only when a title follows it. */
-private val LEADING_LANGUAGE_TAG = Regex("""^[A-Z]{2,3}\s+(?=\S)""")
+/** A code a provider set apart with pipes, whatever it is: `|AR|`, `VIP |`. */
+private val PIPED_TAG = Regex("""^\s*\|?\s*[A-Z]{2,3}\s*\|""")
+
+/**
+ * The languages and countries providers put in front of a title, in capitals.
+ *
+ * A list, because any two or three capitals used to do (`BUG-081`), and `BAD BOYS` and `THE BOYS`
+ * were both `BOYS`: one film to the merge, and one poster between them.
+ */
+private const val TAGS =
+    "AR|EN|FR|DE|ES|PT|NL|TR|PL|RU|UA|RO|BG|HU|CZ|SK|SI|HR|RS|BA|MK|GR|CY|SE|DK|FI|IE|UK|GB|CA|AU|NZ|ZA|" +
+        "PK|BD|LK|IR|IL|KU|AF|AZ|GE|KZ|CN|HK|TW|JP|KR|TH|VN|PH|ID|SG|BR|MX|CO|CL|PE|VE|EC|UY|PY|CH|LU|MT|EE|" +
+        "LV|LT|MD|SA|AE|QA|KW|BH|OM|YE|JO|LB|SY|IQ|EG|DZ|TN|LY|SD|NG|GH|KE|ET|" +
+        "ARA|ENG|FRA|FRE|GER|DEU|SPA|ESP|ITA|POR|TUR|POL|RUS|UKR|ROM|HUN|CZE|GRE|SWE|NOR|DUT|NED|HIN|URD|FAS|" +
+        "KUR|HEB|CHN|JPN|JAP|KOR|THA|VIE|IND|PAK|USA|UAE|KSA|EGY|LAT|ALB|SRB|CRO|BRA|MEX|AUS"
+
+/** The tags that are also words, and open titles: `IT FOLLOWS`, `NO ESCAPE`, `MY SPY`. */
+private const val TAGS_THAT_ARE_WORDS = "IT|NO|IN|IS|MY|BE|HE|US|AM|AT|DO|SO|TO|AL|MA|PS"
+
+/**
+ * A leading language tag, stripped only when a title follows it.
+ *
+ * One that is also a word is a tag only in front of a title that is not in capitals itself:
+ * nobody writes `IT Follows` for the film.
+ */
+private val LEADING_LANGUAGE_TAG = Regex("""^(?:(?:$TAGS)\s+(?=\S)|(?:$TAGS_THAT_ARE_WORDS)\s+(?=\S*[a-z]))""")
 private val BARE_TAG = Regex("""^[A-Z]{2,3}$""")
+
+private val WORD = Regex("[A-Za-z]{2,}")
+
+/** What a title in another script carries in this one without its being the title. */
+private val NOT_A_NAME =
+    "$TAGS|$TAGS_THAT_ARE_WORDS|SEASON|SERIES|EPISODE|EP|EPS|PART|VOL|VOLUME|CHAPTER".split('|').toSet()

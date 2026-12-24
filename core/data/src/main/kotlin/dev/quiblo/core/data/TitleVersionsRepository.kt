@@ -37,6 +37,15 @@ import kotlinx.coroutines.flow.map
 data class TitleVersion(val channel: Channel, val label: String)
 
 /**
+ * Whether listings of one title of this kind may be shown as one (`BUG-081`).
+ *
+ * Not channels. A film has a screen of its own, where the copies folded away are offered; a channel
+ * is played from the list, so a copy folded away there could not be reached at all.
+ */
+internal val MediaKind.isMergeable: Boolean
+    get() = this != MediaKind.LIVE
+
+/**
  * Every listing of one title, for the detail screen that lets a viewer pick between them.
  *
  * **This is the other half of the merge setting.** With merging on, the catalogue shows the
@@ -64,7 +73,7 @@ class TitleVersionsRepository(
     fun observeVersions(channel: Channel): Flow<List<TitleVersion>> =
         mergeDuplicates.flatMapLatest { merge ->
             val identity = channel.name.titleIdentity()
-            if (!merge || identity.searchTitle.isBlank() || channel.kind == MediaKind.LIVE) {
+            if (!merge || identity.searchTitle.isBlank() || !channel.kind.isMergeable) {
                 flowOf(emptyList())
             } else {
                 dao.observeVersions(

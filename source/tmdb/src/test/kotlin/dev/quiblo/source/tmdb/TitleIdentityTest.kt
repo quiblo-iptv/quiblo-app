@@ -151,6 +151,51 @@ class TitleIdentityTest {
         assertNotEquals("Blade Runner".titleIdentity(), "Blade Runner 2049".titleIdentity())
     }
 
+    /**
+     * `BUG-081`: the Latin left of an Arabic title is not the title.
+     *
+     * Every second season in the catalogue was `2`, so with duplicates merged one of them stood for
+     * all the others, and the film database was asked what it knew about `2`.
+     */
+    @Test
+    fun `a title in another script is not known by its number`() {
+        listOf(
+            "مسلسل الاختيار 2",
+            "الاختيار 3 (2022) HD",
+            "|AR| الاختيار S02",
+            "الاختيار Season 2",
+            "الاختيار 2 AR",
+            "Мажор 4",
+        ).forEach { assertEquals("", it.titleIdentity().searchTitle, it) }
+    }
+
+    @Test
+    fun `a number that is the title is kept, whatever is written after it`() {
+        assertEquals("300", "300 مترجم".titleIdentity().searchTitle)
+        assertEquals("1917", "1917 (مترجم) 4K".titleIdentity().searchTitle)
+    }
+
+    @Test
+    @DisplayName("a first word in capitals is not a language")
+    fun `keeps apart the titles providers shout`() {
+        listOf(
+            "BAD BOYS" to "THE BOYS",
+            "BBC News" to "CNN News",
+            "MAD MONEY" to "BIG MONEY",
+            "WWE Raw" to "Raw",
+            "NO ESCAPE" to "ESCAPE",
+        ).forEach { (one, other) -> assertNotEquals(one.titleIdentity(), other.titleIdentity(), "$one, $other") }
+
+        assertEquals("The Matrix".titleIdentity(), "THE MATRIX".titleIdentity())
+    }
+
+    @Test
+    fun `a language in front of a title is still not part of it`() {
+        listOf("AR Heat", "AR - HEAT", "ENG: Heat", "|VIP| Heat", "IT Heat", "EN|HEAT", "[FR] Heat").forEach {
+            assertEquals("heat", it.titleIdentity().searchTitle, it)
+        }
+    }
+
     @Test
     fun `a title that is nothing but decoration has no identity`() {
         // Never sent, never cached. Blank is how the repository already recognises "there is

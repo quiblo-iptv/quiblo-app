@@ -49,6 +49,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Merging duplicate titles no longer loses any (`BUG-080`).** A title could vanish when its first listing
   was in a hidden category, when you had favourited another version of it, or when you searched for a
   quality such as 4K.
+- **Different titles are no longer taken for one (`BUG-081`).** Arabic series were told apart by their
+  number alone, so with duplicates merged every second season became one title, and liking one liked them
+  all. Titles in capitals lost their first word, so *BAD BOYS* and *THE BOYS* shared a poster. Channels
+  are no longer merged at all: only films and series have a screen that offers the other copies.
 
 ## 0.37.0
 

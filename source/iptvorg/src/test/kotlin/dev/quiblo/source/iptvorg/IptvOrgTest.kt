@@ -63,6 +63,13 @@ class ChannelNameMatchingTest {
         assertEquals("", iptvOrgMatchKey("HD"))
         assertEquals("", iptvOrgMatchKey("###"))
     }
+
+    @Test
+    fun `a channel in another script is not known by its number`() {
+        assertTrue(iptvOrgMatchKey("قناة 2") != iptvOrgMatchKey("Первый 2"))
+        assertTrue(iptvOrgMatchKey("قناة 2") != "2")
+        assertEquals(iptvOrgMatchKey("الجزيرة"), iptvOrgMatchKey("AR| الجزيرة HD"))
+    }
 }
 
 class IptvOrgClientTest {

@@ -182,7 +182,7 @@ class ChannelRepository(
                     // a list somebody built by hand is not the catalogue, and a filter that
                     // removes what they picked is a loss rather than a filter.
                     includeHiddenCategories = if (favoritesOnly) 1 else 0,
-                    mergeDuplicates = if (merge) 1 else 0,
+                    mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                     hiddenMask = hidden.toMask(),
                     unknownMask = SCRIPT_MASK_UNKNOWN,
                 ).map { rows ->
@@ -240,7 +240,7 @@ class ChannelRepository(
                         query = escapeForLike(query.trim()),
                         favoritesOnly = if (favoritesOnly) 1 else 0,
                         includeHiddenCategories = if (favoritesOnly) 1 else 0,
-                        mergeDuplicates = if (merge) 1 else 0,
+                        mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                         hiddenMask = hidden.toMask(),
                         unknownMask = SCRIPT_MASK_UNKNOWN,
                     )
@@ -279,7 +279,7 @@ class ChannelRepository(
                     // merge, so its rows drew four copies of a film under a category count that
                     // had already merged them — the shelf saying "12 items" over twenty tiles,
                     // which is the mismatch the counts were merged to avoid.
-                    mergeDuplicates = if (merge) 1 else 0,
+                    mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                     hiddenMask = hidden.toMask(),
                     unknownMask = SCRIPT_MASK_UNKNOWN,
                 ).map { rows ->

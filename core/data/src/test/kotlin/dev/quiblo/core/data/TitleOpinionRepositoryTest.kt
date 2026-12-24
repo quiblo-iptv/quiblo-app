@@ -72,6 +72,16 @@ class TitleOpinionRepositoryTest {
         assertEquals(1, dao.rows.value.size, "Two spellings must not become two rows.")
     }
 
+    /** BUG-081: the cleaner has no key for either, and no key was one key. */
+    @Test
+    fun `liking one Arabic series is not liking them all`() = runTest {
+        repository.set("مسلسل الاختيار 2", MediaKind.SERIES, Opinion.UP)
+
+        assertEquals(Opinion.UP, repository.observe("مسلسل الاختيار 2").first())
+        assertEquals(Opinion.NONE, repository.observe("جعفر العمدة 2").first())
+        assertEquals(Opinion.NONE, repository.observe("مسلسل الكبير").first())
+    }
+
     /**
      * Clearing removes the row; it does not store `NONE`.
      *

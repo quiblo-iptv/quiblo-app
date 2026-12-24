@@ -46,6 +46,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   provider wait too, including one you had just added.
 - **Subtitles stay on after a hiccup in the connection (`BUG-079`).** Any playback error switched them off
   for the rest of the film and said the subtitle could not be loaded.
+- **Merging duplicate titles no longer loses any (`BUG-080`).** A title could vanish when its first listing
+  was in a hidden category, when you had favourited another version of it, or when you searched for a
+  quality such as 4K.
 
 ## 0.37.0
 

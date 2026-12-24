@@ -21,7 +21,12 @@ package dev.quiblo.core.database
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
+import dev.quiblo.core.common.TitleScript
+import dev.quiblo.core.database.dao.ChannelWithFavorite
+import dev.quiblo.core.database.entity.CategoryOverrideEntity
 import dev.quiblo.core.database.entity.ChannelEntity
+import dev.quiblo.core.database.entity.FavoriteEntity
+import dev.quiblo.core.database.entity.ProfileEntity
 import dev.quiblo.core.database.entity.SourceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -114,12 +119,12 @@ class MergedTitlesQueryTest {
 
         assertEquals(
             listOf(6),
-            db.channelDao().observeCategoriesByKind(SOURCE_ID, "VOD", mergeDuplicates = 0).first()
+            db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 0).first()
                 .map { it.itemCount },
         )
         assertEquals(
             listOf(4),
-            db.channelDao().observeCategoriesByKind(SOURCE_ID, "VOD", mergeDuplicates = 1).first()
+            db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 1).first()
                 .map { it.itemCount },
         )
     }
@@ -146,6 +151,109 @@ class MergedTitlesQueryTest {
         )
     }
 
+    /**
+     * BUG-080: the listing that stands for a title is the first this viewer may see, not the first
+     * there is.
+     *
+     * It was picked before any filter ran, so whatever removed that one row removed the title.
+     */
+    @Test
+    fun `a title whose first listing is in a hidden category is shown by its next one`() = runTest {
+        seedCategories()
+        hide("SD")
+
+        assertEquals(listOf("Dune HD", "Heat 4K"), browse(mergeDuplicates = 1).names())
+        assertEquals(listOf("Dune HD", "Heat 4K"), categoryRows(mergeDuplicates = 1).names())
+        assertEquals(listOf("Dune HD"), search("dune").names())
+        assertEquals(listOf("Dune HD", "Heat 4K"), recentlyAdded().names().sorted())
+    }
+
+    @Test
+    fun `a favourite is found though it is not the title's first listing`() = runTest {
+        seedCategories()
+        db.favoriteDao().add(FavoriteEntity(SOURCE_ID, "key-3", favoritedAtEpochMillis = 0L, profileId = PROFILE_ID))
+
+        assertEquals(listOf("Dune 4K"), browse(mergeDuplicates = 1, favoritesOnly = 1).names())
+    }
+
+    @Test
+    fun `a search that only a later listing answers finds it`() = runTest {
+        seedCategories()
+
+        assertEquals(listOf("Dune 4K", "Heat 4K"), search("4K").names())
+        assertEquals(listOf("Dune 4K", "Heat 4K"), browse(mergeDuplicates = 1, query = "4K").names())
+    }
+
+    @Test
+    fun `a title whose first listing is in a hidden script is shown by its next one`() = runTest {
+        seedCategories()
+
+        assertEquals(
+            listOf("Dune HD", "Heat 4K"),
+            browse(mergeDuplicates = 1, hiddenMask = TitleScript.Arabic.bit).names(),
+        )
+    }
+
+    /**
+     * The counts follow the list as the hiding does, and a hidden category still counts something:
+     * one that counted nothing would leave the screen it is shown again from.
+     */
+    @Test
+    fun `a hidden category's titles are counted where they are shown, and it keeps its own`() = runTest {
+        seedCategories()
+        assertEquals(mapOf("SD" to 1, "4K" to 1), mergedCounts())
+
+        hide("SD")
+
+        assertEquals(mapOf("SD" to 1, "HD" to 1, "4K" to 1), mergedCounts())
+    }
+
+    private fun List<ChannelWithFavorite>.names() = map { it.channel.name }
+
+    private suspend fun mergedCounts(): Map<String, Int> =
+        db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 1).first()
+            .associate { it.groupTitle to it.itemCount }
+
+    private suspend fun hide(category: String) = db.categoryOverrideDao().upsert(
+        CategoryOverrideEntity(profileId = PROFILE_ID, kind = "VOD", originalTitle = category, isHidden = true),
+    )
+
+    private suspend fun search(query: String) = db.channelDao().search(
+        profileId = PROFILE_ID,
+        sourceId = SOURCE_ID,
+        kind = "VOD",
+        query = query,
+        limit = 40,
+        includeHidden = false,
+        mergeDuplicates = 1,
+        hiddenMask = 0,
+        unknownMask = SCRIPT_MASK_UNKNOWN,
+    )
+
+    private suspend fun recentlyAdded() = db.channelDao().observeRecentlyAdded(
+        profileId = PROFILE_ID,
+        sourceId = SOURCE_ID,
+        sinceEpochMillis = 0L,
+        limit = 40,
+        mergeDuplicates = 1,
+    ).first()
+
+    /** One film in three categories, the first of them with an Arabic note, and one in the last alone. */
+    private suspend fun seedCategories() {
+        db.sourceDao().insert(SOURCE)
+        db.profileDao().insert(ProfileEntity(id = PROFILE_ID, name = "Someone", createdAtEpochMillis = 0L))
+        val latin = TitleScript.Latin.bit
+        db.channelDao().insertAll(
+            listOf(
+                channel(id = 1, name = "Dune SD مترجم", searchTitle = "dune")
+                    .copy(groupTitle = "SD", scriptMask = latin or TitleScript.Arabic.bit),
+                channel(id = 2, name = "Dune HD", searchTitle = "dune").copy(groupTitle = "HD", scriptMask = latin),
+                channel(id = 3, name = "Dune 4K", searchTitle = "dune").copy(groupTitle = "4K", scriptMask = latin),
+                channel(id = 4, name = "Heat 4K", searchTitle = "heat").copy(groupTitle = "4K", scriptMask = latin),
+            ).map { it.copy(addedAtEpochMillis = 1L) },
+        )
+    }
+
     private suspend fun categoryRows(mergeDuplicates: Int) = db.channelDao().observeCategoryRows(
         profileId = 1L,
         sourceId = SOURCE_ID,
@@ -157,29 +265,26 @@ class MergedTitlesQueryTest {
         unknownMask = SCRIPT_MASK_UNKNOWN,
     ).first()
 
-    private suspend fun browse(mergeDuplicates: Int) = db.channelDao().observeBrowse(
-        profileId = 1L,
+    private suspend fun browse(
+        mergeDuplicates: Int,
+        query: String = "",
+        favoritesOnly: Int = 0,
+        hiddenMask: Int = 0,
+    ) = db.channelDao().observeBrowse(
+        profileId = PROFILE_ID,
         sourceId = SOURCE_ID,
         kind = "VOD",
         groupTitle = null,
-        query = "",
-        favoritesOnly = 0,
+        query = query,
+        favoritesOnly = favoritesOnly,
         includeHiddenCategories = 0,
         mergeDuplicates = mergeDuplicates,
-        hiddenMask = 0,
+        hiddenMask = hiddenMask,
         unknownMask = SCRIPT_MASK_UNKNOWN,
     ).first()
 
     private suspend fun seed() {
-        db.sourceDao().insert(
-            SourceEntity(
-                id = SOURCE_ID,
-                name = "A panel",
-                kind = "XTREAM",
-                url = "https://example.invalid",
-                createdAtEpochMillis = 0L,
-            ),
-        )
+        db.sourceDao().insert(SOURCE)
         db.channelDao().insertAll(
             listOf(
                 channel(id = 1, name = "Dune (2021) SD", searchTitle = "dune", identityYear = 2021),
@@ -214,5 +319,14 @@ class MergedTitlesQueryTest {
 
     private companion object {
         const val SOURCE_ID = 11L
+        const val PROFILE_ID = 1L
+
+        val SOURCE = SourceEntity(
+            id = SOURCE_ID,
+            name = "A panel",
+            kind = "XTREAM",
+            url = "https://example.invalid",
+            createdAtEpochMillis = 0L,
+        )
     }
 }

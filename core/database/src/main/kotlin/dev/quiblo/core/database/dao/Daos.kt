@@ -170,7 +170,11 @@ interface ChannelDao {
      * **`mergeDuplicates` is the same shape and the same reasoning, and this is where it is
      * explained for the five other queries that carry it.** A panel listing one film in SD, HD,
      * FHD and 4K sends four rows; with merging on, only the provider's own first listing of each
-     * `(searchTitle, identityYear, kind)` survives, and `TitleVersionsDao` hands the detail
+     * `(searchTitle, identityYear, kind)` survives — the first **of those this query may show**
+     * (`BUG-080`), so the inner query repeats every condition that can be true of one listing and
+     * not of another. Without them a film whose first listing sat in a hidden category was gone, with
+     * its other three in plain sight; so was a favourite that was not the first, and a search for
+     * *4K* found nothing. `TitleVersionsDao` hands the detail
      * screen the rest. It is a predicate rather than a `GROUP BY` because the paged version of
      * this query has to return whole rows and a page that shrinks after SQLite has counted it is
      * a page the pager cannot reason about; and it is in SQL rather than in Kotlin because a
@@ -203,6 +207,14 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:favoritesOnly = 0 OR EXISTS (
+                        SELECT 1 FROM favorites g
+                        WHERE g.profileId = :profileId AND g.sourceId = v.sourceId AND g.stableKey = v.stableKey))
+                  AND (:includeHiddenCategories = 1 OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         """,
@@ -283,6 +295,14 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:favoritesOnly = 0 OR EXISTS (
+                        SELECT 1 FROM favorites g
+                        WHERE g.profileId = :profileId AND g.sourceId = v.sourceId AND g.stableKey = v.stableKey))
+                  AND (:includeHiddenCategories = 1 OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         """,
@@ -343,6 +363,11 @@ interface ChannelDao {
                     SELECT v.id FROM channels v
                     WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                       AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                      AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                      AND v.groupTitle NOT IN (
+                            SELECT o.originalTitle FROM category_overrides o
+                            WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
+                      AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                     ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         )
         WHERE rowInCategory <= :perCategory
@@ -395,6 +420,10 @@ interface ChannelDao {
      * no category list of their own: panels return their categories in one order and their
      * *streams* in another, so inferring category order from the streams is right for live
      * — where the two happen to agree — and wrong for films and series, where they do not.
+     *
+     * Merged, a title is counted once among the categories this profile shows, where the list has
+     * it, and once more among the hidden ones (`BUG-080`). The second is for the screen that hides
+     * them: a category that counted nothing would drop out of it, and could not be shown again.
      */
     @Query(
         """
@@ -404,12 +433,23 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.groupTitle IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
+                      ) = (c.groupTitle IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         GROUP BY c.groupTitle
         ORDER BY MIN(COALESCE(c.categoryIndex, 2147483647)) ASC, MIN(c.sortIndex) ASC
         """,
     )
-    fun observeCategoriesByKind(sourceId: Long, kind: String, mergeDuplicates: Int): Flow<List<CategoryCount>>
+    fun observeCategoriesByKind(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        mergeDuplicates: Int,
+    ): Flow<List<CategoryCount>>
 
     /**
      * One kind's worth of matches for a search term, capped.
@@ -444,6 +484,11 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND v.name LIKE '%' || :query || '%' ESCAPE '\'
+                  AND (:includeHidden OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         LIMIT :limit
@@ -527,6 +572,11 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:includeHidden OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         LIMIT :limit
@@ -580,6 +630,9 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.addedAtEpochMillis DESC, c.sortIndex ASC
         LIMIT :limit

@@ -182,7 +182,7 @@ class CategoryRepository(
 
     private fun overridden(sourceId: Long, kind: MediaKind, profileId: Long): Flow<List<Category>> = combine(
         mergeDuplicates.flatMapLatest { merge ->
-            channelDao.observeCategoriesByKind(sourceId, kind.name, mergeDuplicates = if (merge) 1 else 0)
+            channelDao.observeCategoriesByKind(profileId, sourceId, kind.name, mergeDuplicates = if (merge) 1 else 0)
         },
         categoryOverrideDao.observeForKind(profileId, kind.name),
     ) { counts, overrides ->

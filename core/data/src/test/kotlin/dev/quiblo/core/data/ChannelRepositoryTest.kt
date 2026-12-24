@@ -23,8 +23,19 @@ import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.database.dao.ChannelDao
 import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.FavoriteDao
+import dev.quiblo.core.database.dao.SourceDao
 import dev.quiblo.core.database.entity.ChannelEntity
+import dev.quiblo.core.database.entity.SourceEntity
+import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.SeriesDetails
+import dev.quiblo.core.model.SourceKind
+import dev.quiblo.source.api.MediaSource
+import dev.quiblo.source.api.SeriesDetailsResult
+import dev.quiblo.source.api.SeriesSource
+import dev.quiblo.source.api.SourceError
+import dev.quiblo.source.api.SourceRequest
+import dev.quiblo.source.api.SourceResult
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -184,6 +195,65 @@ class ChannelRepositoryTest {
         assertEquals(listOf("Film A", "Series A", "Film B"), feed.items.map { it.name })
         assertFalse(feed.orderedByDate, "list order was presented as a date order")
     }
+
+    /**
+     * BUG-073: every panel numbers its series from one.
+     *
+     * The details held for the session were filed under that number alone, so a household that
+     * replaced one account with another opened a series and read the episodes of a different one.
+     */
+    @Test
+    fun `series 12 of one account is not series 12 of the next`() = runTest {
+        val repository = repositoryDescribingSeries()
+
+        repository.getSeriesDetails(series(sourceId = 1L))
+        val second = repository.getSeriesDetails(series(sourceId = 2L))
+
+        assertEquals("from panel-2.example.invalid", (second as SeriesDetailsResult.Success).details.title)
+    }
+
+    /** A repository over an Xtream source that names, in the title, the panel it was asked of. */
+    private fun repositoryDescribingSeries(): ChannelRepository {
+        val panel = object : MediaSource, SeriesSource {
+            override val kind = SourceKind.XTREAM
+
+            override suspend fun load(request: SourceRequest) = SourceResult.Failure(SourceError.NotFound)
+
+            override suspend fun seriesDetails(request: SourceRequest, seriesId: String) =
+                SeriesDetailsResult.Success(
+                    SeriesDetails(seriesId = seriesId, title = "from ${request.location}", seasons = emptyList()),
+                )
+        }
+        val sourceDao: SourceDao = mockk {
+            coEvery { findById(any()) } answers {
+                val id = firstArg<Long>()
+                SourceEntity(
+                    id = id,
+                    name = "Panel $id",
+                    kind = SourceKind.XTREAM.name,
+                    url = "panel-$id.example.invalid",
+                    createdAtEpochMillis = 0L,
+                )
+            }
+        }
+        return ChannelRepository(
+            channelDao = channelDao,
+            favoriteDao = favoriteDao,
+            profiles = fakeProfiles(),
+            sourceDao = sourceDao,
+            mediaSources = mapOf(SourceKind.XTREAM to panel),
+        )
+    }
+
+    private fun series(sourceId: Long) = Channel(
+        id = sourceId,
+        sourceId = sourceId,
+        name = "A Series",
+        streamUrl = "",
+        kind = MediaKind.SERIES,
+        tvgId = "xtream-series-12",
+        providerStreamId = "12",
+    )
 
     /**
      * BUG-031: the two rows on For You ignored the hidden-script setting entirely.

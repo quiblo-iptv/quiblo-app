@@ -70,7 +70,7 @@ class PlayerReleasesLiveTest {
         Dispatchers.setMain(StandardTestDispatcher())
         every { controller.state } returns playbackState
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
         coEvery { channelRepository.findById(LIVE.id) } returns LIVE
         coEvery { channelRepository.findById(FILM.id) } returns FILM
     }

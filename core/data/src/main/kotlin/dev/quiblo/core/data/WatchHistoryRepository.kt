@@ -100,9 +100,14 @@ class WatchHistoryRepository(
                     .take(limit)
             }
 
-    /** Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03). */
-    suspend fun resumePosition(stableKey: String): Long =
-        resumePositionDao.positionFor(profiles.activeProfileId, stableKey) ?: 0L
+    /**
+     * Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03).
+     *
+     * Asked of one source, as everything here is: the key is the provider's own number for a title,
+     * and the next provider uses the same numbers for other titles (`BUG-073`).
+     */
+    suspend fun resumePosition(sourceId: Long, stableKey: String): Long =
+        resumePositionDao.positionFor(profiles.activeProfileId, sourceId, stableKey) ?: 0L
 
     /**
      * The same, as a flow, and this is what a detail screen watches.
@@ -116,9 +121,9 @@ class WatchHistoryRepository(
      * A flow does not order them either. It removes the need to: a write that lands a hundred
      * milliseconds late still lands, and the button changes when it does.
      */
-    fun observeResumePosition(stableKey: String): Flow<Long> =
+    fun observeResumePosition(sourceId: Long, stableKey: String): Flow<Long> =
         profiles.activeProfile.flatMapLatest { profile ->
-            resumePositionDao.observePositionFor(profile?.id ?: Profile.NONE_ID, stableKey)
+            resumePositionDao.observePositionFor(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
         }.map { it ?: 0L }
 
     /**
@@ -127,19 +132,19 @@ class WatchHistoryRepository(
      * Used to offer "resume" for a container — a series — whose parts are tracked
      * individually. Returns null when none of them has ever been played.
      */
-    suspend fun mostRecentlyWatched(stableKeys: List<String>): Pair<String, Long>? {
+    suspend fun mostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Pair<String, Long>? {
         if (stableKeys.isEmpty()) return null
-        val entity = resumePositionDao.mostRecentOf(profiles.activeProfileId, stableKeys) ?: return null
+        val entity = resumePositionDao.mostRecentOf(profiles.activeProfileId, sourceId, stableKeys) ?: return null
         return entity.stableKey to entity.positionMillis
     }
 
     /** The same, as a flow, for the reason [observeResumePosition] is one. */
-    fun observeMostRecentlyWatched(stableKeys: List<String>): Flow<Pair<String, Long>?> =
+    fun observeMostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Flow<Pair<String, Long>?> =
         if (stableKeys.isEmpty()) {
             flowOf(null)
         } else {
             profiles.activeProfile.flatMapLatest { profile ->
-                resumePositionDao.observeMostRecentOf(profile?.id ?: Profile.NONE_ID, stableKeys)
+                resumePositionDao.observeMostRecentOf(profile?.id ?: Profile.NONE_ID, sourceId, stableKeys)
             }.map { entity -> entity?.let { it.stableKey to it.positionMillis } }
         }
 
@@ -170,12 +175,12 @@ class WatchHistoryRepository(
     }
 
     /** Forgets one item, resume point and all. */
-    suspend fun removeFromHistory(stableKey: String) =
-        resumePositionDao.delete(profiles.activeProfileId, stableKey)
+    suspend fun removeFromHistory(sourceId: Long, stableKey: String) =
+        resumePositionDao.delete(profiles.activeProfileId, sourceId, stableKey)
 
     /** Forgets every episode of one series — what "remove from history" means on a series. */
-    suspend fun removeSeriesFromHistory(seriesStableKey: String) =
-        resumePositionDao.deleteForSeries(profiles.activeProfileId, seriesStableKey)
+    suspend fun removeSeriesFromHistory(sourceId: Long, seriesStableKey: String) =
+        resumePositionDao.deleteForSeries(profiles.activeProfileId, sourceId, seriesStableKey)
 
     private companion object {
         /** How many titles a "continue watching" row offers before it is just a catalogue. */

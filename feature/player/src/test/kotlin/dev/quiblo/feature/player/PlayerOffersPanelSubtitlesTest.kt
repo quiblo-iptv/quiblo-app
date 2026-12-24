@@ -76,7 +76,7 @@ class PlayerOffersPanelSubtitlesTest {
         Dispatchers.setMain(StandardTestDispatcher())
         every { controller.state } returns playbackState
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
         coEvery { channelRepository.findById(FILM.id) } returns FILM
         coEvery { channelRepository.playbackUrl(any(), any()) } returns FILM.streamUrl
         coEvery { channelRepository.getVodDetails(FILM.id) } returns

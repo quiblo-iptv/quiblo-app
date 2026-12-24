@@ -26,6 +26,11 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   time your provider sends with a film never reached its screen, and neither did the subtitles it
   lists. They were never asked for. You no longer need a Movie Database key to read what a film is
   about. Films you already have pick this up the next time the app opens.
+- **A new provider's films no longer start where the old one's stopped (`BUG-073`).** Providers number
+  their films from one, and the app remembered your place by that number alone. After changing provider,
+  a film you had never opened could offer Resume, play from the middle, or show a subtitle you had
+  picked for something else. Your place now belongs to the account it was made on. Everything you have
+  part-watched is kept. If you remove an account and add the same one again, its films start over.
 
 ## 0.37.0
 

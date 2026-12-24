@@ -494,7 +494,7 @@ class ChannelRepository(
     }
 
     suspend fun getSeriesDetails(channel: Channel): SeriesDetailsResult =
-        seriesCache[channel.stableKey]?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
+        seriesCache[channel.cacheKey]?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
 
     private suspend fun fetchSeriesDetails(channel: Channel): SeriesDetailsResult {
         val seriesId = channel.providerStreamId ?: return SeriesDetailsResult.Failure(SourceError.NotFound)
@@ -507,7 +507,7 @@ class ChannelRepository(
         return seriesSource.seriesDetails(
             request = SourceRequest(channel.sourceId, source.url),
             seriesId = seriesId,
-        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.stableKey] = it.details }
+        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.cacheKey] = it.details }
     }
 
     /**
@@ -519,7 +519,7 @@ class ChannelRepository(
      */
     suspend fun getVodDetails(channelId: Long): VodDetailsResult {
         val channel = findById(channelId) ?: return VodDetailsResult.Failure(SourceError.NotFound)
-        return vodCache[channel.stableKey]?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
+        return vodCache[channel.cacheKey]?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
     }
 
     private suspend fun fetchVodDetails(channel: Channel): VodDetailsResult {
@@ -533,7 +533,7 @@ class ChannelRepository(
         return vodSource.vodDetails(
             request = SourceRequest(channel.sourceId, source.url),
             vodId = vodId,
-        ).also { if (it is VodDetailsResult.Success) vodCache[channel.stableKey] = it.details }
+        ).also { if (it is VodDetailsResult.Success) vodCache[channel.cacheKey] = it.details }
     }
 
     /**
@@ -551,10 +551,13 @@ class ChannelRepository(
      * **Keyed by the provider's stable identity, not by row id**, on exactly the rule
      * [findByStableKey] exists to serve: a refresh reinserts every row with a new id. Keyed by id,
      * the whole cache went stale the moment anything was refreshed and then sat there for the rest
-     * of the session — every entry unreachable, and none of them freed.
+     * of the session — every entry unreachable, and none of them freed. The source is the other half
+     * of the key, because series 12 of one account is not series 12 of the next (`BUG-073`).
      */
-    private val seriesCache = ConcurrentHashMap<String, SeriesDetails>()
-    private val vodCache = ConcurrentHashMap<String, VodDetails>()
+    private val seriesCache = ConcurrentHashMap<Pair<Long, String>, SeriesDetails>()
+    private val vodCache = ConcurrentHashMap<Pair<Long, String>, VodDetails>()
+
+    private val Channel.cacheKey: Pair<Long, String> get() = sourceId to stableKey
 
     private companion object {
         /**

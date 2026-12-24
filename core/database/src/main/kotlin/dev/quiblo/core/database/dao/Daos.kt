@@ -908,8 +908,11 @@ interface ChannelDao {
 @Dao
 interface ResumePositionDao {
 
-    @Query("SELECT positionMillis FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    suspend fun positionFor(profileId: Long, stableKey: String): Long?
+    @Query(
+        "SELECT positionMillis FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    suspend fun positionFor(profileId: Long, sourceId: Long, stableKey: String): Long?
 
     /**
      * The same, as a flow.
@@ -924,8 +927,11 @@ interface ResumePositionDao {
      * A flow removes the ordering question rather than answering it: a write that lands late is
      * still a write, and the button changes when it does.
      */
-    @Query("SELECT positionMillis FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    fun observePositionFor(profileId: Long, stableKey: String): Flow<Long?>
+    @Query(
+        "SELECT positionMillis FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    fun observePositionFor(profileId: Long, sourceId: Long, stableKey: String): Flow<Long?>
 
     /**
      * The most recently watched of [stableKeys], for resuming a series where it was left.
@@ -934,17 +940,19 @@ interface ResumePositionDao {
      * is not the one a viewer was last on.
      */
     @Query(
-        "SELECT * FROM resume_positions WHERE profileId = :profileId AND stableKey IN (:stableKeys) " +
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey IN (:stableKeys) " +
             "ORDER BY updatedAtEpochMillis DESC LIMIT 1",
     )
-    suspend fun mostRecentOf(profileId: Long, stableKeys: List<String>): ResumePositionEntity?
+    suspend fun mostRecentOf(profileId: Long, sourceId: Long, stableKeys: List<String>): ResumePositionEntity?
 
     /** The same, as a flow, for the same reason [observePositionFor] is one. */
     @Query(
-        "SELECT * FROM resume_positions WHERE profileId = :profileId AND stableKey IN (:stableKeys) " +
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey IN (:stableKeys) " +
             "ORDER BY updatedAtEpochMillis DESC LIMIT 1",
     )
-    fun observeMostRecentOf(profileId: Long, stableKeys: List<String>): Flow<ResumePositionEntity?>
+    fun observeMostRecentOf(profileId: Long, sourceId: Long, stableKeys: List<String>): Flow<ResumePositionEntity?>
 
     /**
      * Everything watched of one kind, most recent first.
@@ -987,12 +995,18 @@ interface ResumePositionDao {
         limit: Int,
     ): Flow<List<ResumePositionEntity>>
 
-    @Query("DELETE FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    suspend fun delete(profileId: Long, stableKey: String)
+    @Query(
+        "DELETE FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    suspend fun delete(profileId: Long, sourceId: Long, stableKey: String)
 
     /** Forgets every episode of one series, which is what "remove from history" means there. */
-    @Query("DELETE FROM resume_positions WHERE profileId = :profileId AND seriesStableKey = :seriesStableKey")
-    suspend fun deleteForSeries(profileId: Long, seriesStableKey: String)
+    @Query(
+        "DELETE FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND seriesStableKey = :seriesStableKey",
+    )
+    suspend fun deleteForSeries(profileId: Long, sourceId: Long, seriesStableKey: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(position: ResumePositionEntity)
@@ -1358,8 +1372,11 @@ interface ProfileDao {
 @Dao
 interface SeriesPreferenceDao {
 
-    @Query("SELECT * FROM series_preferences WHERE profileId = :profileId AND seriesKey = :seriesKey")
-    fun observe(profileId: Long, seriesKey: String): Flow<SeriesPreferenceEntity?>
+    @Query(
+        "SELECT * FROM series_preferences " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND seriesKey = :seriesKey",
+    )
+    fun observe(profileId: Long, sourceId: Long, seriesKey: String): Flow<SeriesPreferenceEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(preference: SeriesPreferenceEntity)
@@ -1369,8 +1386,8 @@ interface SeriesPreferenceDao {
 @Dao
 interface PickedSubtitleDao {
 
-    @Query("SELECT * FROM picked_subtitles WHERE stableKey = :stableKey")
-    suspend fun forTitle(stableKey: String): PickedSubtitleEntity?
+    @Query("SELECT * FROM picked_subtitles WHERE sourceId = :sourceId AND stableKey = :stableKey")
+    suspend fun forTitle(sourceId: Long, stableKey: String): PickedSubtitleEntity?
 
     @Query("SELECT * FROM picked_subtitles")
     suspend fun all(): List<PickedSubtitleEntity>
@@ -1378,8 +1395,8 @@ interface PickedSubtitleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(subtitle: PickedSubtitleEntity)
 
-    @Query("DELETE FROM picked_subtitles WHERE stableKey = :stableKey")
-    suspend fun delete(stableKey: String)
+    @Query("DELETE FROM picked_subtitles WHERE sourceId = :sourceId AND stableKey = :stableKey")
+    suspend fun delete(sourceId: Long, stableKey: String)
 }
 
 @Dao

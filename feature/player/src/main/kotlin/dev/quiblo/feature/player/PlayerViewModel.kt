@@ -331,11 +331,11 @@ class PlayerViewModel(
                     startPositionMillis = when {
                         channel.kind == MediaKind.LIVE -> 0L
                         startPositionMillis != null -> startPositionMillis
-                        else -> historyRepository.resumePosition(playbackKey)
+                        else -> historyRepository.resumePosition(channel.sourceId, playbackKey)
                     },
                     // Only the viewer's own, which are local files. The panel's are offered in the
                     // menu and fetched when chosen (`BUG-045`).
-                    subtitles = subtitleRepository.forTitle(playbackKey),
+                    subtitles = subtitleRepository.forTitle(channel.sourceId, playbackKey),
                 ),
                 sitting,
             )
@@ -412,9 +412,10 @@ class PlayerViewModel(
      */
     fun attachSubtitleFile(pickedUri: String) {
         val item = prepared ?: return
+        val sourceId = playing?.sourceId ?: return
         val sitting = sitting
         viewModelScope.launch {
-            when (val result = subtitleRepository.attach(item.id, pickedUri)) {
+            when (val result = subtitleRepository.attach(sourceId, item.id, pickedUri)) {
                 is AttachResult.Attached -> {
                     prepare(
                         item.copy(
@@ -437,9 +438,10 @@ class PlayerViewModel(
     /** Forgets the picked file and restarts without it. The panel's own subtitles stay. */
     fun detachSubtitleFile() {
         val item = prepared ?: return
+        val sourceId = playing?.sourceId ?: return
         val sitting = sitting
         viewModelScope.launch {
-            subtitleRepository.detach(item.id)
+            subtitleRepository.detach(sourceId, item.id)
             prepare(
                 item.copy(
                     subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED },

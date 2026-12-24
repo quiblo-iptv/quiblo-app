@@ -1139,9 +1139,9 @@ class BrowseViewModel(
                 // A series tile represents the whole programme collapsed to the episode last watched.
                 // Removing only that episode leaves the row showing the episode before it, which reads
                 // to a viewer as the action failing. So we remove the whole series.
-                historyRepository.removeSeriesFromHistory(seriesStableKey)
+                historyRepository.removeSeriesFromHistory(entry.sourceId, seriesStableKey)
             } else {
-                historyRepository.removeFromHistory(entry.stableKey)
+                historyRepository.removeFromHistory(entry.sourceId, entry.stableKey)
             }
         }
     }

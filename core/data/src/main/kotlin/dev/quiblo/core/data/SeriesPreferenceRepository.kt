@@ -61,9 +61,9 @@ class SeriesPreferenceRepository(
      * previous one's.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observe(seriesKey: String): Flow<SeriesPreference> =
+    fun observe(sourceId: Long, seriesKey: String): Flow<SeriesPreference> =
         profiles.activeProfile.flatMapLatest { profile ->
-            dao.observe(profile?.id ?: 0L, seriesKey).map { row ->
+            dao.observe(profile?.id ?: 0L, sourceId, seriesKey).map { row ->
                 SeriesPreference(
                     isMerged = row?.isMerged ?: false,
                     isDescending = row?.isDescending ?: false,
@@ -71,7 +71,7 @@ class SeriesPreferenceRepository(
             }
         }
 
-    suspend fun set(seriesKey: String, preference: SeriesPreference) {
+    suspend fun set(sourceId: Long, seriesKey: String, preference: SeriesPreference) {
         val profileId = profiles.activeProfileId
         // Nobody is watching yet, so there is nobody to remember this for. Writing it against
         // the sentinel id would file it under a profile that matches no row and can never be
@@ -81,6 +81,7 @@ class SeriesPreferenceRepository(
         dao.upsert(
             SeriesPreferenceEntity(
                 profileId = profileId,
+                sourceId = sourceId,
                 seriesKey = seriesKey,
                 isMerged = preference.isMerged,
                 isDescending = preference.isDescending,

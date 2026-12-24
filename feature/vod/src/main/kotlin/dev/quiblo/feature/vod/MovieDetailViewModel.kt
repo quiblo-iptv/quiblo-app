@@ -168,7 +168,7 @@ class MovieDetailViewModel(
     fun removeFromHistory() {
         val current = _uiState.value as? MovieDetailUiState.Ready ?: return
         viewModelScope.launch {
-            historyRepository.removeFromHistory(current.channel.stableKey)
+            historyRepository.removeFromHistory(current.channel.sourceId, current.channel.stableKey)
             (_uiState.value as? MovieDetailUiState.Ready)?.let {
                 _uiState.value = it.copy(resumePositionMillis = 0L)
             }
@@ -190,7 +190,7 @@ class MovieDetailViewModel(
      */
     private fun observeResumePosition(channel: Channel) {
         viewModelScope.launch {
-            historyRepository.observeResumePosition(channel.stableKey).collect { position ->
+            historyRepository.observeResumePosition(channel.sourceId, channel.stableKey).collect { position ->
                 (_uiState.value as? MovieDetailUiState.Ready)?.let {
                     _uiState.value = it.copy(resumePositionMillis = position)
                 }
@@ -211,7 +211,7 @@ class MovieDetailViewModel(
             // fills in when it arrives.
             _uiState.value = MovieDetailUiState.Ready(
                 channel = channel,
-                resumePositionMillis = historyRepository.resumePosition(channel.stableKey),
+                resumePositionMillis = historyRepository.resumePosition(channel.sourceId, channel.stableKey),
                 isFavorite = channel.isFavorite,
                 isEnriching = true,
             )

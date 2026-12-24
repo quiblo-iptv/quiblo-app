@@ -78,8 +78,8 @@ class MovieDetailResumeTest {
         Dispatchers.setMain(testDispatcher)
         coEvery { channelRepository.findById(CHANNEL.id) } returns CHANNEL
         every { channelRepository.observeIsFavorite(any()) } returns flowOf(false)
-        every { historyRepository.observeResumePosition(CHANNEL.stableKey) } returns resumePosition
-        coEvery { historyRepository.resumePosition(CHANNEL.stableKey) } returns resumePosition.value
+        every { historyRepository.observeResumePosition(CHANNEL.sourceId, CHANNEL.stableKey) } returns resumePosition
+        coEvery { historyRepository.resumePosition(CHANNEL.sourceId, CHANNEL.stableKey) } returns resumePosition.value
         every { metadataRepository.apiKey } returns MutableStateFlow(null)
     }
 

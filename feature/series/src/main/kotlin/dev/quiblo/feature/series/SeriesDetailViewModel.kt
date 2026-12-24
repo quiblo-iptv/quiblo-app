@@ -161,7 +161,10 @@ class SeriesDetailViewModel(
                     val episodes = result.details.seasons.flatMap { it.episodes }
                     // Resume keys are the episode stream URLs, because that is what the
                     // player records against when it is handed a custom URL.
-                    val watched = historyRepository.mostRecentlyWatched(episodes.map { it.streamUrl })
+                    val watched = historyRepository.mostRecentlyWatched(
+                        channel.sourceId,
+                        episodes.map { it.streamUrl },
+                    )
                     _uiState.value = SeriesDetailUiState.Success(
                         channel = channel,
                         details = result.details,
@@ -177,8 +180,8 @@ class SeriesDetailViewModel(
                     observeFavorite(channel)
                     observeOpinion(channel)
                     observeVersions(channel)
-                    observeResumePosition(episodes.map { it.streamUrl })
-                    observePreference(channel.stableKey)
+                    observeResumePosition(channel.sourceId, episodes.map { it.streamUrl })
+                    observePreference(channel)
                     enrich(channel)
                 }
             }
@@ -243,7 +246,7 @@ class SeriesDetailViewModel(
     fun removeFromHistory() {
         val current = _uiState.value as? SeriesDetailUiState.Success ?: return
         viewModelScope.launch {
-            historyRepository.removeSeriesFromHistory(current.channel.stableKey)
+            historyRepository.removeSeriesFromHistory(current.channel.sourceId, current.channel.stableKey)
             (_uiState.value as? SeriesDetailUiState.Success)?.let {
                 _uiState.value = it.copy(resumeEpisode = null, resumePositionMillis = 0L)
             }
@@ -264,9 +267,9 @@ class SeriesDetailViewModel(
      * read is the heavier of the two, over every episode's key, which widened the window it lost
      * in. Nothing here waits on that ordering now.
      */
-    private fun observeResumePosition(episodeKeys: List<String>) {
+    private fun observeResumePosition(sourceId: Long, episodeKeys: List<String>) {
         viewModelScope.launch {
-            historyRepository.observeMostRecentlyWatched(episodeKeys).collect { watched ->
+            historyRepository.observeMostRecentlyWatched(sourceId, episodeKeys).collect { watched ->
                 (_uiState.value as? SeriesDetailUiState.Success)?.let { current ->
                     val episodes = current.details.seasons.flatMap { it.episodes }
                     _uiState.value = current.copy(
@@ -365,9 +368,9 @@ class SeriesDetailViewModel(
      * profile while a series is open should show that person's arrangement — the preference is
      * theirs, not the screen's.
      */
-    private fun observePreference(seriesKey: String) {
+    private fun observePreference(channel: Channel) {
         viewModelScope.launch {
-            preferences.observe(seriesKey).collect { preference ->
+            preferences.observe(channel.sourceId, channel.stableKey).collect { preference ->
                 (_uiState.value as? SeriesDetailUiState.Success)?.let {
                     _uiState.value = it.copy(
                         preference = preference,
@@ -387,7 +390,7 @@ class SeriesDetailViewModel(
     private fun updatePreference(block: (SeriesPreference) -> SeriesPreference) {
         val state = _uiState.value as? SeriesDetailUiState.Success ?: return
         viewModelScope.launch {
-            preferences.set(state.channel.stableKey, block(state.preference))
+            preferences.set(state.channel.sourceId, state.channel.stableKey, block(state.preference))
         }
     }
 }

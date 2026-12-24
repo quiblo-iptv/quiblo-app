@@ -115,8 +115,8 @@ class WatchHistoryRepositoryTest {
 
         // Zero, not null: callers seek to this, and "start at the beginning" is the right
         // answer for something nobody has watched.
-        assertEquals(0L, repository.resumePosition("never-played"))
-        assertNull(repository.mostRecentlyWatched(emptyList()))
+        assertEquals(0L, repository.resumePosition(SOURCE_ID, "never-played"))
+        assertNull(repository.mostRecentlyWatched(SOURCE_ID, emptyList()))
     }
 
     private fun episodeRow(

@@ -813,3 +813,132 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
         db.execSQL("ALTER TABLE `sources` ADD COLUMN `allowedLiveFormats` TEXT DEFAULT NULL")
     }
 }
+
+/**
+ * 26 to 27: what a viewer did with a title belongs to the account the title came from (`BUG-073`).
+ *
+ * Resume points, picked subtitles and series arrangements were filed under the provider's own
+ * identity for a title, and every panel numbers its titles from one. A household that changed
+ * provider was offered "Resume" in films it had never opened, at the minute it left a different one.
+ *
+ * Three tables are rebuilt, because the source joins each primary key and SQLite cannot add a
+ * column to one. **Nothing anybody has is lost**, which is what decides where a row goes:
+ *
+ * - A resume point already names its source, and stays with it. The ones from before version 8
+ *   name none, and go to every source.
+ * - A subtitle goes to the source its title was played from, and to every source where no resume
+ *   point says which that was.
+ * - A series arrangement goes to every source, and they diverge from there, as `22 to 23` did for
+ *   category edits.
+ *
+ * Resume points go first: the subtitles are placed by reading them.
+ */
+val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        rebuildResumePositions(db)
+        rebuildPickedSubtitles(db)
+        rebuildSeriesPreferences(db)
+    }
+
+    private fun rebuildResumePositions(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `resume_positions_new` (
+                `stableKey` TEXT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `positionMillis` INTEGER NOT NULL,
+                `updatedAtEpochMillis` INTEGER NOT NULL,
+                `sourceId` INTEGER NOT NULL,
+                `kind` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `artworkUrl` TEXT,
+                `durationMillis` INTEGER NOT NULL,
+                `seriesStableKey` TEXT,
+                `seasonNumber` INTEGER,
+                `episodeNumber` INTEGER,
+                PRIMARY KEY(`profileId`, `sourceId`, `stableKey`),
+                FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `resume_positions_new` (`stableKey`, `profileId`, `positionMillis`, `updatedAtEpochMillis`,
+                `sourceId`, `kind`, `title`, `artworkUrl`, `durationMillis`, `seriesStableKey`, `seasonNumber`,
+                `episodeNumber`)
+            SELECT `stableKey`, `profileId`, `positionMillis`, `updatedAtEpochMillis`, `sourceId`, `kind`,
+                `title`, `artworkUrl`, `durationMillis`, `seriesStableKey`, `seasonNumber`, `episodeNumber`
+            FROM `resume_positions` WHERE `sourceId` != 0
+            UNION ALL
+            SELECT r.`stableKey`, r.`profileId`, r.`positionMillis`, r.`updatedAtEpochMillis`, s.`id`, r.`kind`,
+                r.`title`, r.`artworkUrl`, r.`durationMillis`, r.`seriesStableKey`, r.`seasonNumber`,
+                r.`episodeNumber`
+            FROM `resume_positions` r CROSS JOIN `sources` s WHERE r.`sourceId` = 0
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `resume_positions`")
+        db.execSQL("ALTER TABLE `resume_positions_new` RENAME TO `resume_positions`")
+        db.execSQL(
+            """
+            CREATE INDEX IF NOT EXISTS `index_resume_positions_profileId_sourceId_kind_updatedAtEpochMillis`
+            ON `resume_positions` (`profileId`, `sourceId`, `kind`, `updatedAtEpochMillis`)
+            """.trimIndent(),
+        )
+    }
+
+    private fun rebuildPickedSubtitles(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `picked_subtitles_new` (
+                `sourceId` INTEGER NOT NULL,
+                `stableKey` TEXT NOT NULL,
+                `storedPath` TEXT NOT NULL,
+                `label` TEXT NOT NULL,
+                `mimeType` TEXT NOT NULL,
+                `language` TEXT,
+                `pickedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`sourceId`, `stableKey`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `picked_subtitles_new`
+                (`sourceId`, `stableKey`, `storedPath`, `label`, `mimeType`, `language`, `pickedAt`)
+            SELECT s.`id`, p.`stableKey`, p.`storedPath`, p.`label`, p.`mimeType`, p.`language`, p.`pickedAt`
+            FROM `picked_subtitles` p CROSS JOIN `sources` s
+            WHERE EXISTS (
+                    SELECT 1 FROM `resume_positions` r WHERE r.`stableKey` = p.`stableKey` AND r.`sourceId` = s.`id`
+                )
+                OR NOT EXISTS (SELECT 1 FROM `resume_positions` r WHERE r.`stableKey` = p.`stableKey`)
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `picked_subtitles`")
+        db.execSQL("ALTER TABLE `picked_subtitles_new` RENAME TO `picked_subtitles`")
+    }
+
+    private fun rebuildSeriesPreferences(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `series_preferences_new` (
+                `profileId` INTEGER NOT NULL,
+                `sourceId` INTEGER NOT NULL,
+                `seriesKey` TEXT NOT NULL,
+                `isMerged` INTEGER NOT NULL,
+                `isDescending` INTEGER NOT NULL,
+                PRIMARY KEY(`profileId`, `sourceId`, `seriesKey`),
+                FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `series_preferences_new` (`profileId`, `sourceId`, `seriesKey`, `isMerged`, `isDescending`)
+            SELECT p.`profileId`, s.`id`, p.`seriesKey`, p.`isMerged`, p.`isDescending`
+            FROM `series_preferences` p CROSS JOIN `sources` s
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `series_preferences`")
+        db.execSQL("ALTER TABLE `series_preferences_new` RENAME TO `series_preferences`")
+    }
+}

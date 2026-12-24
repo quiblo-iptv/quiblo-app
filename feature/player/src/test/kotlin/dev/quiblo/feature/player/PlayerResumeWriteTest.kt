@@ -88,8 +88,8 @@ class PlayerResumeWriteTest {
         every { controller.state } returns playbackState
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
         coEvery { channelRepository.findById(CHANNEL.id) } returns CHANNEL
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
-        coEvery { historyRepository.resumePosition(any()) } returns 0L
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
+        coEvery { historyRepository.resumePosition(any(), any()) } returns 0L
         coEvery { historyRepository.saveProgress(capture(saved)) } returns Unit
     }
 

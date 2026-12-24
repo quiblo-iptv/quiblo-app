@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +81,7 @@ import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
 import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -151,6 +153,7 @@ fun TvLiveScreen(
 
     /** The channel whose full listing is open, or null when the panel is shut (INC-F4). */
     var guideFor: Channel? by remember { mutableStateOf(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(focusedChannel) {
         val channel = focusedChannel ?: return@LaunchedEffect
@@ -238,7 +241,10 @@ fun TvLiveScreen(
                                     cursor.open(channel.id)
                                     onPlay(channels.itemSnapshotList.items, index)
                                 },
-                                onLongClick = { guideFor = channel },
+                                onLongClick = {
+                                    cursor.open(channel.id)
+                                    guideFor = channel
+                                },
                                 focusRequester = cursor.requesterFor(channel.id),
                             )
                         }
@@ -267,7 +273,11 @@ fun TvLiveScreen(
                 channel = channel,
                 schedule = remember(channel.stableKey) { viewModel.scheduleFor(channel) },
                 onOpen = { viewModel.requestFullGuide(channel) },
-                onDismiss = { guideFor = null },
+                // Back to the channel it was opened from, and not to the first thing on the screen.
+                onDismiss = {
+                    guideFor = null
+                    scope.launch { cursor.land() }
+                },
             )
         }
     }

@@ -19,6 +19,8 @@
 package dev.quiblo.tv.ui.common
 
 import android.app.Application
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -30,11 +32,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
@@ -87,6 +91,7 @@ class TvLongListReturnTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val returning = TvReturnSignal()
     private var isPlaying by mutableStateOf(false)
+    private var back: OnBackPressedDispatcher? = null
 
     @After
     fun tearDown() = scope.cancel()
@@ -100,6 +105,27 @@ class TvLongListReturnTest {
 
         compose.onNodeWithText(title(30)).assertIsFocused()
         assertFalse("The signal was left for the next tab to find.", returning.consume())
+    }
+
+    /** It went to whatever was first on the screen, and the channel had to be found again (`BUG-124`). */
+    @Test
+    fun `closing a channel's listing comes back to that channel`() {
+        val viewModel = viewModel(MediaKind.LIVE)
+        show {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            TvLiveScreen(onPlay = ::play, viewModel = viewModel)
+        }
+        compose.onNodeWithText(title(0)).requestFocus()
+        repeat(3) { press(Key.DirectionDown) }
+
+        compose.onNode(isFocused()).performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+        compose.onNodeWithText(NO_LISTING).assertIsFocused()
+        compose.runOnUiThread { back?.onBackPressed() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(NO_LISTING).assertDoesNotExist()
+        compose.onNodeWithText(title(3)).assertIsFocused()
     }
 
     @Test
@@ -185,6 +211,7 @@ class TvLongListReturnTest {
             )
         }
         every { uiState } returns MutableStateFlow(BrowseUiState(isLoading = false, hasSource = true))
+        every { scheduleFor(any()) } returns flowOf(emptyList())
         every { pagedItems } returns flowOf(PagingData.from(rows, LOADED)).cachedIn(scope)
     }
 
@@ -193,6 +220,7 @@ class TvLongListReturnTest {
     private companion object {
         const val ROWS = 60
         const val PLAYING = "Something is playing"
+        const val NO_LISTING = "No listings for this channel."
 
         /** Said outright, as the database's own pages say it. A list built by hand says it is loading. */
         val LOADED = LoadStates(

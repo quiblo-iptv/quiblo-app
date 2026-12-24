@@ -43,6 +43,9 @@ internal class TvReturnCursor(private val openedId: MutableState<Long?>, private
         openedId.value = id
     }
 
+    /** Puts the remote on that row, for something that was open over the list and has closed. */
+    suspend fun land() = focus.insistOnFocus()
+
     /** For the one row a returning viewer should land on, and null for every other. */
     fun requesterFor(id: Long): FocusRequester? = focus.takeIf { id == openedId.value }
 }

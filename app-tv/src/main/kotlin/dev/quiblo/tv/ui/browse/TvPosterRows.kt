@@ -22,6 +22,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -72,7 +73,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
@@ -824,7 +827,16 @@ private fun CategoryRow(
         // No content padding, and no spacing beyond what the items carry themselves. Both
         // used to live here; both now live inside the poster. See `Poster`.
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoRowBringIntoView) {
-            LazyRow(state = rowState) {
+            LazyRow(
+                state = rowState,
+                // Left and right walk the row and stop at its ends. Past the last of two search results there was
+                // room beside it, and Right took the remote to *Advanced*, up by the field (`BUG-128`).
+                modifier = Modifier
+                    .focusProperties {
+                        onExit = { if (requestedFocusDirection in ALONG_THE_ROW) cancelFocusChange() }
+                    }
+                    .focusGroup(),
+            ) {
                 itemsIndexed(items = items, key = { _, item -> item.tile.key }) { index, item ->
                     // Per poster on screen, not per category: a category row can hold hundreds
                     // of films, and only the handful the remote has actually reached are
@@ -1392,6 +1404,9 @@ private val HEADING_LINE_HEIGHT = 24.dp
 
 /** The tile's title line at 14sp, plus the 8dp above it. */
 private val TILE_TITLE_HEIGHT = 26.dp
+
+/** The two presses that stay in a row. */
+private val ALONG_THE_ROW = setOf(FocusDirection.Left, FocusDirection.Right)
 
 /** Air above the heading, and the one number in [ROW_CHROME_HEIGHT] that is spent on nothing. */
 private val HEADING_TOP_PADDING = 8.dp

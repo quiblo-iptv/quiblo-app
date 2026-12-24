@@ -146,6 +146,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   to be lost, and Back from the playlists landed on the wrong half of Settings.
 - **Titles no longer start with a loose bar or dash (`BUG-127`).** `EN | The Matrix` was shown as `|
   The Matrix`.
+- **Right on the last search result stays there (`BUG-128`).** It used to jump up to *Advanced*.
 
 ### Added
 

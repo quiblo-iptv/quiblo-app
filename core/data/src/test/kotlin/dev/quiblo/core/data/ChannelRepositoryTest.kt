@@ -212,17 +212,37 @@ class ChannelRepositoryTest {
         assertEquals("from panel-2.example.invalid", (second as SeriesDetailsResult.Success).details.title)
     }
 
+    /** BUG-074: on a television the app is not restarted for days, and that was the only way to see it. */
+    @Test
+    fun `an episode that aired since the series was last opened is there when it is opened again`() = runTest {
+        var time = 1_000_000L
+        val repository = repositoryDescribingSeries(now = { time })
+
+        repository.getSeriesDetails(series(sourceId = 1L))
+        time += 5 * 60_000L
+        repository.getSeriesDetails(series(sourceId = 1L))
+        assertEquals(1, seriesRequests, "going back and forth asked the provider twice")
+
+        time += 24 * 60 * 60_000L
+        repository.getSeriesDetails(series(sourceId = 1L))
+        assertEquals(2, seriesRequests, "yesterday's episode list was shown as today's")
+    }
+
+    private var seriesRequests = 0
+
     /** A repository over an Xtream source that names, in the title, the panel it was asked of. */
-    private fun repositoryDescribingSeries(): ChannelRepository {
+    private fun repositoryDescribingSeries(now: () -> Long = { 0L }): ChannelRepository {
         val panel = object : MediaSource, SeriesSource {
             override val kind = SourceKind.XTREAM
 
             override suspend fun load(request: SourceRequest) = SourceResult.Failure(SourceError.NotFound)
 
-            override suspend fun seriesDetails(request: SourceRequest, seriesId: String) =
-                SeriesDetailsResult.Success(
+            override suspend fun seriesDetails(request: SourceRequest, seriesId: String): SeriesDetailsResult {
+                seriesRequests++
+                return SeriesDetailsResult.Success(
                     SeriesDetails(seriesId = seriesId, title = "from ${request.location}", seasons = emptyList()),
                 )
+            }
         }
         val sourceDao: SourceDao = mockk {
             coEvery { findById(any()) } answers {
@@ -242,6 +262,7 @@ class ChannelRepositoryTest {
             profiles = fakeProfiles(),
             sourceDao = sourceDao,
             mediaSources = mapOf(SourceKind.XTREAM to panel),
+            now = now,
         )
     }
 

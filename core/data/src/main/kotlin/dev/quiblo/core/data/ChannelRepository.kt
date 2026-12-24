@@ -494,7 +494,7 @@ class ChannelRepository(
     }
 
     suspend fun getSeriesDetails(channel: Channel): SeriesDetailsResult =
-        seriesCache[channel.cacheKey]?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
+        seriesCache[channel.cacheKey]?.current?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
 
     private suspend fun fetchSeriesDetails(channel: Channel): SeriesDetailsResult {
         val seriesId = channel.providerStreamId ?: return SeriesDetailsResult.Failure(SourceError.NotFound)
@@ -507,7 +507,7 @@ class ChannelRepository(
         return seriesSource.seriesDetails(
             request = SourceRequest(channel.sourceId, source.url),
             seriesId = seriesId,
-        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.cacheKey] = it.details }
+        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.cacheKey] = Held(it.details, now()) }
     }
 
     /**
@@ -519,7 +519,7 @@ class ChannelRepository(
      */
     suspend fun getVodDetails(channelId: Long): VodDetailsResult {
         val channel = findById(channelId) ?: return VodDetailsResult.Failure(SourceError.NotFound)
-        return vodCache[channel.cacheKey]?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
+        return vodCache[channel.cacheKey]?.current?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
     }
 
     private suspend fun fetchVodDetails(channel: Channel): VodDetailsResult {
@@ -533,17 +533,21 @@ class ChannelRepository(
         return vodSource.vodDetails(
             request = SourceRequest(channel.sourceId, source.url),
             vodId = vodId,
-        ).also { if (it is VodDetailsResult.Success) vodCache[channel.cacheKey] = it.details }
+        ).also { if (it is VodDetailsResult.Success) vodCache[channel.cacheKey] = Held(it.details, now()) }
     }
 
     /**
-     * Details already fetched this session, so re-opening an item costs nothing.
+     * Details fetched in the last [DETAILS_LIFETIME_MILLIS], so re-opening an item costs nothing.
      *
      * Held in memory rather than in the database on purpose. Unlike film metadata, these
      * come from the user's own panel and describe what it is serving *now* — an episode
      * list can gain an episode, and a stale one persisted across weeks would be wrong in a
-     * way nobody could clear. A session is the honest lifetime: long enough that browsing
-     * back and forth is free, short enough that a relaunch re-reads the truth.
+     * way nobody could clear.
+     *
+     * **And for half an hour rather than for the session** (`BUG-074`). A session was meant to be
+     * short, and on a television it is not: the app stays in memory for days, so an episode that
+     * aired yesterday was missing from a series opened the day before, and nothing short of a
+     * restart would show it. Half an hour still makes browsing back and forth free.
      *
      * Failures are deliberately not cached. A blocked panel recovers, and remembering a
      * refusal would keep a working account looking broken until the app was restarted.
@@ -554,12 +558,21 @@ class ChannelRepository(
      * of the session — every entry unreachable, and none of them freed. The source is the other half
      * of the key, because series 12 of one account is not series 12 of the next (`BUG-073`).
      */
-    private val seriesCache = ConcurrentHashMap<Pair<Long, String>, SeriesDetails>()
-    private val vodCache = ConcurrentHashMap<Pair<Long, String>, VodDetails>()
+    private val seriesCache = ConcurrentHashMap<Pair<Long, String>, Held<SeriesDetails>>()
+    private val vodCache = ConcurrentHashMap<Pair<Long, String>, Held<VodDetails>>()
+
+    private class Held<T>(val details: T, val fetchedAtEpochMillis: Long)
+
+    /** What is held, or null once it is old. A clock set backwards makes it old rather than eternal. */
+    private val <T> Held<T>.current: T?
+        get() = details.takeIf { now() - fetchedAtEpochMillis in 0 until DETAILS_LIFETIME_MILLIS }
 
     private val Channel.cacheKey: Pair<Long, String> get() = sourceId to stableKey
 
     private companion object {
+        /** How long a title's details are believed. See [seriesCache]. */
+        const val DETAILS_LIFETIME_MILLIS = 30 * 60 * 1_000L
+
         /**
          * How many rows a page holds.
          *

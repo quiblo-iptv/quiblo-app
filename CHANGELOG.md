@@ -31,6 +31,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   a film you had never opened could offer Resume, play from the middle, or show a subtitle you had
   picked for something else. Your place now belongs to the account it was made on. Everything you have
   part-watched is kept. If you remove an account and add the same one again, its films start over.
+- **New episodes show up without restarting the app (`BUG-074`).** A series you had opened kept the
+  episode list from that moment for as long as the app stayed in memory, which on a television is
+  days. It is now read again after half an hour.
 
 ## 0.37.0
 

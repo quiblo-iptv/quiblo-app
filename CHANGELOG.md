@@ -62,6 +62,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A playlist picked from the device keeps refreshing (`BUG-085`).** After the app was closed, every
   refresh said the file could not be read. A playlist added this way before this update has to be picked
   once more.
+- **An account that has expired, or that its provider is blocking, is no longer asked again and again
+  while the app is closed (`BUG-086`).** That could keep the block in place, and it downloaded every other
+  source again each time.
 
 ## 0.37.0
 

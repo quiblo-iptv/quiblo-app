@@ -82,6 +82,56 @@ class SyncWorkersTest {
         coVerify { sources.refresh(2L, merge = true) }
     }
 
+    /**
+     * `BUG-086`: asking again cannot change any of these, and a blocked account is blocked for asking.
+     *
+     * A retry has no end of its own. One lapsed account beside a working one had both of them loaded
+     * again every few hours, for as long as the app was installed.
+     */
+    @Test
+    fun `an answer that will not change is not asked for again`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L, 2L)
+        coEvery { sources.refresh(2L, any()) } returns RefreshOutcome.Success(2L, REPORT)
+
+        listOf(
+            SourceError.Unauthorized,
+            SourceError.SubscriptionExpired,
+            SourceError.AccountDisabled,
+            SourceError.ProviderBlocked,
+            SourceError.NotFound,
+            SourceError.HttpStatus(403),
+            SourceError.FileUnreadable,
+            SourceError.NotAPlaylist,
+            SourceError.EmptyPlaylist,
+        ).forEach { error ->
+            coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Failure(error)
+
+            assertEquals("$error", ListenableWorker.Result.failure(), catalogueWorker().doWork())
+        }
+    }
+
+    @Test
+    fun `a provider in trouble is asked again, and not for ever`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L)
+
+        listOf(SourceError.Timeout, SourceError.UnreachableHost, SourceError.HttpStatus(503)).forEach { error ->
+            coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Failure(error)
+
+            assertEquals("$error", ListenableWorker.Result.retry(), catalogueWorker(attempt = 5).doWork())
+            assertEquals("$error", ListenableWorker.Result.failure(), catalogueWorker(attempt = 6).doWork())
+        }
+    }
+
+    /** One account is closed and the other's provider is down: the second is still worth asking. */
+    @Test
+    fun `one source that may yet answer is enough to try again`() = runTest {
+        coEvery { sources.allSourceIds() } returns listOf(1L, 2L)
+        coEvery { sources.refresh(1L, any()) } returns RefreshOutcome.Failure(SourceError.AccountDisabled)
+        coEvery { sources.refresh(2L, any()) } returns RefreshOutcome.Failure(SourceError.Timeout)
+
+        assertEquals(ListenableWorker.Result.retry(), catalogueWorker().doWork())
+    }
+
     @Test
     fun `no sources at all is nothing to do rather than a failure`() = runTest {
         coEvery { sources.allSourceIds() } returns emptyList()
@@ -123,8 +173,8 @@ class SyncWorkersTest {
         val REPORT = SourceReport(parsedEntries = 1, skippedEntries = 0)
     }
 
-    private fun catalogueWorker() =
-        TestListenableWorkerBuilder<CatalogueSyncWorker>(context)
+    private fun catalogueWorker(attempt: Int = 0) =
+        TestListenableWorkerBuilder<CatalogueSyncWorker>(context, runAttemptCount = attempt)
             .setWorkerFactory(QuibloWorkerFactory(sources, popularTitles, metadata))
             .build()
 

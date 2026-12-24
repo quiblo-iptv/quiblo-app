@@ -23,6 +23,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.quiblo.core.data.RefreshOutcome
 import dev.quiblo.core.data.SourceRepository
+import dev.quiblo.source.api.SourceError
 
 /**
  * Brings every configured source up to date, unattended.
@@ -43,9 +44,10 @@ import dev.quiblo.core.data.SourceRepository
  * service would be a permanent notification for work the viewer never asked to watch, and on a
  * television it would be a notification nobody can even see.
  *
- * A failure is a retry rather than a loss. A provider that is down, a television on a network that
- * has not come up yet, an account being rate-limited: all of those are answered by trying again
- * later, and none of them is a reason to disturb a stored catalogue that still works.
+ * A failure is a retry rather than a loss, when trying again could end differently: a provider that is
+ * down, or a television on a network that has not come up yet. An account that has been closed, or one
+ * the provider is blocking for asking too often, is not one of those, and asking it again and again was
+ * `BUG-086`. Neither is a reason to disturb a stored catalogue that still works.
  */
 class CatalogueSyncWorker(
     context: Context,
@@ -58,15 +60,50 @@ class CatalogueSyncWorker(
         if (ids.isEmpty()) return Result.success()
 
         // Every source is attempted even when one fails: two accounts where the first is down
-        // should still leave the second up to date. The run is a retry if any of them failed,
+        // should still leave the second up to date. The run is a retry if any of them may yet answer,
         // which re-attempts all of them — a second load of a source that succeeded is one request
         // and this runs every four days.
-        val outcomes = ids.map { sources.refresh(it, merge = true) }
-        return if (outcomes.any { it is RefreshOutcome.Failure }) Result.retry() else Result.success()
+        val failures = ids.map { sources.refresh(it, merge = true) }.filterIsInstance<RefreshOutcome.Failure>()
+
+        return when {
+            failures.isEmpty() -> Result.success()
+            failures.any { it.error.isWorthAnotherTry() } && runAttemptCount < LAST_ATTEMPT -> Result.retry()
+            // Not the end of the schedule: periodic work that fails is run again at its next interval.
+            else -> Result.failure()
+        }
+    }
+
+    /**
+     * Whether asking again within the hour could be answered differently.
+     *
+     * Every case is named, so that a new one has to be put on one side or the other.
+     */
+    private fun SourceError.isWorthAnotherTry(): Boolean = when (this) {
+        SourceError.NoNetwork, SourceError.Timeout, SourceError.UnreachableHost, is SourceError.Unknown -> true
+
+        // The server's own trouble passes. Anything else it answers with is about the request.
+        is SourceError.HttpStatus -> code >= FIRST_SERVER_ERROR
+
+        // Somebody has to do something first, or, where the provider is blocking, to stop.
+        SourceError.Unauthorized, SourceError.SubscriptionExpired, SourceError.AccountDisabled,
+        SourceError.ProviderBlocked, SourceError.NotFound, SourceError.FileUnreadable,
+        SourceError.NotAPlaylist, SourceError.EmptyPlaylist,
+        -> false
     }
 
     companion object {
         /** The name the scheduled copy is registered under. One per installation, not per source. */
         const val WORK_NAME = "quiblo-catalogue-sync"
+
+        /**
+         * The attempt that is not followed by another: the seventh, counted from zero.
+         *
+         * WorkManager waits half a minute before the second and twice as long before each one after it,
+         * so seven of them cover about half an hour. A provider that is down for longer is asked again
+         * the next time the app is opened (`LaunchSync`), and in four days whatever happens.
+         */
+        private const val LAST_ATTEMPT = 6
+
+        private const val FIRST_SERVER_ERROR = 500
     }
 }

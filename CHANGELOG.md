@@ -95,6 +95,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   again from where it had been opened, and that replaced the place the viewer had reached.
 - **A paused film no longer starts by itself (`BUG-101`).** When its connection dropped and was mended it
   began to play, even with the app in the background.
+- **Quick skips add up, and dragging the phone's timeline moves the film once (`BUG-102`).** Presses close
+  together counted as one, and a drag asked the provider for every place it passed.
 
 ## 0.37.0
 

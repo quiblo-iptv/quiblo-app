@@ -454,6 +454,11 @@ class Media3PlayerController(
             val isLive = _state.value.item?.isLive == true
             player.setSeekParameters(seekLandingFor(player.currentPosition, positionMillis, isLive).toSeekParameters())
             player.seekTo(positionMillis)
+            // Said at once rather than at the next half-second's look at the engine (`BUG-102`). A skip
+            // is worked out from the position this reports, so three quick presses started from the
+            // same place and moved the film by one.
+            val end = _state.value.durationMillis.takeIf { it > 0L } ?: Long.MAX_VALUE
+            _state.value = _state.value.copy(positionMillis = positionMillis.coerceIn(0L, end))
         }
     }
 

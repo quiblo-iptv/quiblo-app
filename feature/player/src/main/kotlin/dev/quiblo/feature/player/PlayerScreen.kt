@@ -65,7 +65,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -179,6 +178,7 @@ fun PlayerScreen(
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     var controlsVisible by remember { mutableStateOf(true) }
     var tracksVisible by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
 
     // What there is to choose between, if anything. Shared with the television so the two
     // apps cannot disagree about what a stream offers (#023).
@@ -263,16 +263,7 @@ fun PlayerScreen(
         hasOpened = true
     }
 
-    // AC-PLAY-10: controls auto-hide after three seconds of inactivity. Restarted on
-    // every reveal, and suppressed while paused so the user is never left with a
-    // paused frame and no way back.
-    LaunchedEffect(controlsVisible, state.status) {
-        if (controlsVisible && state.status == PlaybackStatus.PLAYING) {
-            delay(CONTROLS_TIMEOUT_MILLIS)
-            controlsVisible = false
-        }
-    }
-
+    HidesControls(controlsVisible, state.status, isDragging, onHide = { controlsVisible = false })
     StopsWithTheScreen(viewModel)
 
     // Back closes the track sheet if open; otherwise system back leaves playback.
@@ -373,6 +364,7 @@ fun PlayerScreen(
                     controlsVisible = true
                 },
                 onSeek = viewModel::seekTo,
+                onDragging = { isDragging = it },
                 onSkip = {
                     viewModel.skipBy(it)
                     controlsVisible = true
@@ -409,6 +401,23 @@ fun PlayerScreen(
                 delay(SUBTITLE_NOTICE_MILLIS)
                 viewModel.showSubtitleNotice(null)
             }
+        }
+    }
+}
+
+/**
+ * AC-PLAY-10: controls auto-hide after three seconds of inactivity.
+ *
+ * Restarted on every reveal, and suppressed while paused so the user is never left with a paused frame
+ * and no way back. Nor while a finger is on the timeline, which would take the bar away before it had
+ * said where to go (`BUG-102`).
+ */
+@Composable
+private fun HidesControls(isVisible: Boolean, status: PlaybackStatus, isDragging: Boolean, onHide: () -> Unit) {
+    LaunchedEffect(isVisible, status, isDragging) {
+        if (isVisible && !isDragging && status == PlaybackStatus.PLAYING) {
+            delay(CONTROLS_TIMEOUT_MILLIS)
+            onHide()
         }
     }
 }
@@ -788,6 +797,7 @@ private fun PlayerControls(
     onBack: () -> Unit,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onDragging: (Boolean) -> Unit,
     onSkip: (Int) -> Unit,
     onCycleAspectRatio: () -> Unit,
     hasTrackChoice: Boolean,
@@ -931,16 +941,12 @@ private fun PlayerControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.isSeekable && state.durationMillis > 0L) {
-                        Text(text = state.positionMillis.asClock(), color = Color.White)
-                        Slider(
-                            value = state.positionMillis.toFloat(),
-                            onValueChange = { onSeek(it.toLong()) },
-                            valueRange = 0f..state.durationMillis.toFloat(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp),
+                        SeekBar(
+                            positionMillis = state.positionMillis,
+                            durationMillis = state.durationMillis,
+                            onSeek = onSeek,
+                            onDragging = onDragging,
                         )
-                        Text(text = state.durationMillis.asClock(), color = Color.White)
                     } else {
                         // AC-PLAY-02: an unseekable stream shows no seek bar at all, rather than
                         // one that looks interactive and does nothing.
@@ -1069,7 +1075,7 @@ private const val SECONDS_PER_MINUTE = 60
 private const val SECONDS_PER_HOUR = 3600
 
 /** Formats a position as h:mm:ss, dropping the hour component when it is zero. */
-private fun Long.asClock(): String {
+internal fun Long.asClock(): String {
     val totalSeconds = this / MILLIS_PER_SECOND
     val hours = totalSeconds / SECONDS_PER_HOUR
     val minutes = (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE

@@ -25,6 +25,7 @@ import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -131,12 +132,14 @@ class WatchHistoryRepository(
      *
      * Used to offer "resume" for a container — a series — whose parts are tracked
      * individually. Returns null when none of them has ever been played.
+     *
+     * Asked in batches, because a daily programme has more episodes than one query may name
+     * (`BUG-076`): see [KEYS_PER_QUERY].
      */
-    suspend fun mostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Pair<String, Long>? {
-        if (stableKeys.isEmpty()) return null
-        val entity = resumePositionDao.mostRecentOf(profiles.activeProfileId, sourceId, stableKeys) ?: return null
-        return entity.stableKey to entity.positionMillis
-    }
+    suspend fun mostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Pair<String, Long>? =
+        stableKeys.chunked(KEYS_PER_QUERY)
+            .map { resumePositionDao.mostRecentOf(profiles.activeProfileId, sourceId, it) }
+            .latest()
 
     /** The same, as a flow, for the reason [observeResumePosition] is one. */
     fun observeMostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Flow<Pair<String, Long>?> =
@@ -144,9 +147,16 @@ class WatchHistoryRepository(
             flowOf(null)
         } else {
             profiles.activeProfile.flatMapLatest { profile ->
-                resumePositionDao.observeMostRecentOf(profile?.id ?: Profile.NONE_ID, sourceId, stableKeys)
-            }.map { entity -> entity?.let { it.stableKey to it.positionMillis } }
+                val profileId = profile?.id ?: Profile.NONE_ID
+                combine(
+                    stableKeys.chunked(KEYS_PER_QUERY)
+                        .map { resumePositionDao.observeMostRecentOf(profileId, sourceId, it) },
+                ) { batches -> batches.asList().latest() }
+            }
         }
+
+    private fun List<ResumePositionEntity?>.latest(): Pair<String, Long>? =
+        filterNotNull().maxByOrNull { it.updatedAtEpochMillis }?.let { it.stableKey to it.positionMillis }
 
     /**
      * Records where playback stopped, and enough about the item to list it later.
@@ -193,5 +203,13 @@ class WatchHistoryRepository(
          * would otherwise see one of them push the other off the end.
          */
         const val HISTORY_SCAN_LIMIT = 200
+
+        /**
+         * How many keys one query names.
+         *
+         * SQLite takes 999 variables in a statement up to Android 11, which is the oldest this app
+         * runs on, and throws on the thousandth. The profile and the source are two of them.
+         */
+        const val KEYS_PER_QUERY = 900
     }
 }

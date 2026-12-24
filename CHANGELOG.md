@@ -37,6 +37,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Every quality of a channel keeps working (`BUG-075`).** When a playlist lists a channel in several
   qualities, the check on opening the app updated the address of only one. The others stopped playing
   until you pressed refresh, and a newly added quality could replace one you had.
+- **A series with more than a thousand episodes opens on Android 11 (`BUG-076`).** It closed the app.
 
 ## 0.37.0
 

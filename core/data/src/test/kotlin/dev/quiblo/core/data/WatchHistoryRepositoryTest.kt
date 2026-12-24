@@ -22,6 +22,7 @@ import dev.quiblo.core.database.dao.ResumePositionDao
 import dev.quiblo.core.database.entity.ResumePositionEntity
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class WatchHistoryRepositoryTest {
@@ -119,6 +121,33 @@ class WatchHistoryRepositoryTest {
         assertNull(repository.mostRecentlyWatched(SOURCE_ID, emptyList()))
     }
 
+    /**
+     * BUG-076: a daily programme passes a thousand episodes in three years.
+     *
+     * Android 11's SQLite refuses a statement with more than 999 variables, and the refusal closed
+     * the app on the way into the series.
+     */
+    @Test
+    fun `a series of two thousand episodes resumes where it was left`() = runTest {
+        val episodes = (1..2_000).map { "episode-$it" }
+        val asked = mutableListOf<List<String>>()
+        fun latestOf(keys: List<String>) = listOf(episodeRow("episode-5", watchedAt = 100L), lastWatched)
+            .filter { it.stableKey in keys }
+            .maxByOrNull { it.updatedAtEpochMillis }
+            .also { asked += keys }
+        coEvery { dao.mostRecentOf(any(), any(), any()) } answers { latestOf(thirdArg()) }
+        every { dao.observeMostRecentOf(any(), any(), any()) } answers { flowOf(latestOf(thirdArg())) }
+
+        val expected = lastWatched.stableKey to lastWatched.positionMillis
+        assertEquals(expected, repository.mostRecentlyWatched(SOURCE_ID, episodes))
+        assertEquals(expected, repository.observeMostRecentlyWatched(SOURCE_ID, episodes).first())
+
+        assertTrue(asked.all { it.size <= SQLITE_VARIABLES_ON_ANDROID_11 - 2 }, "a query named too many episodes")
+        assertEquals(episodes + episodes, asked.flatten())
+    }
+
+    private val lastWatched = episodeRow("episode-1950", watchedAt = 200L)
+
     private fun episodeRow(
         key: String,
         series: String = "series-a",
@@ -150,6 +179,7 @@ class WatchHistoryRepositoryTest {
 
     private companion object {
         const val SOURCE_ID = 1L
+        const val SQLITE_VARIABLES_ON_ANDROID_11 = 999
         const val PROFILE_ID = 1L
         const val FIXED_NOW = 1_700_000_000_000L
     }

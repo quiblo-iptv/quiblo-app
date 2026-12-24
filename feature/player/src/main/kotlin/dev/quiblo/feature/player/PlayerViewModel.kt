@@ -410,7 +410,7 @@ class PlayerViewModel(
                         item.copy(
                             subtitles = item.subtitles.map { it.copy(selectOnStart = false) } +
                                 result.subtitle.copy(selectOnStart = true),
-                            startPositionMillis = state.value.positionMillis,
+                            startPositionMillis = placeIn(item),
                         ),
                         sitting,
                     )
@@ -422,6 +422,18 @@ class PlayerViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Where [item] carries on from when it is prepared again for a subtitle.
+     *
+     * The engine says 0:00 until it has played something. Taken at its word, a subtitle chosen while a
+     * film was still opening sent it from where the viewer had left it to the beginning, and that was
+     * then written down as their place (`BUG-106`). Until it has played, the place is the one it was asked to
+     * start at.
+     */
+    private fun placeIn(item: PlayableItem): Long = state.value.let { now ->
+        if (now.positionMillis > 0L || now.loadTimeMillis > 0L) now.positionMillis else item.startPositionMillis
     }
 
     private fun setOfferStatus(id: String, status: OfferedSubtitleStatus) {
@@ -446,7 +458,7 @@ class PlayerViewModel(
                         item.copy(
                             subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED } +
                                 result.subtitle,
-                            startPositionMillis = state.value.positionMillis,
+                            startPositionMillis = placeIn(item),
                         ),
                         sitting,
                     )
@@ -470,7 +482,7 @@ class PlayerViewModel(
             prepare(
                 item.copy(
                     subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED },
-                    startPositionMillis = state.value.positionMillis,
+                    startPositionMillis = placeIn(item),
                 ),
                 sitting,
             )

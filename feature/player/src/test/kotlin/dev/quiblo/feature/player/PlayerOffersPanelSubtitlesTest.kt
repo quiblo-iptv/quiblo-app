@@ -25,6 +25,7 @@ import dev.quiblo.core.data.SubtitleRepository
 import dev.quiblo.core.data.WatchEventRepository
 import dev.quiblo.core.media.PlayableItem
 import dev.quiblo.core.media.PlaybackState
+import dev.quiblo.core.media.PlaybackStatus
 import dev.quiblo.core.media.PlayerController
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
@@ -171,6 +172,23 @@ class PlayerOffersPanelSubtitlesTest {
         assertEquals(754_000L, restarted.captured.startPositionMillis)
         assertTrue(viewModel.offeredSubtitles.value.isEmpty(), "a fetched subtitle is a track now, not an offer")
         verify(exactly = 0) { controller.selectTextTrack(any()) }
+    }
+
+    /** The engine says 0:00 until something has played, and the film went there (`BUG-106`). */
+    @Test
+    fun `choosing one while the film is still opening keeps the place it is opening at`() = runTest {
+        coEvery { subtitleRepository.fetchProviderSubtitle(PANEL_SUBTITLE) } returns
+            ProviderSubtitleResult.Fetched(PANEL_SUBTITLE.copy(uri = "file:///data/subtitles/provider/abc.srt"))
+        val viewModel = viewModel()
+        viewModel.load(channelId = FILM.id, startPositionMillis = 754_000L)
+        advanceUntilIdle()
+        playbackState.value = PlaybackState(status = PlaybackStatus.BUFFERING)
+        clearMocks(controller, answers = false)
+
+        viewModel.selectTrack(TrackMenuKind.SUBTITLES, viewModel.offeredSubtitles.value.single().id)
+        advanceUntilIdle()
+
+        assertEquals(754_000L, preparedItems().single().startPositionMillis)
     }
 
     @Test

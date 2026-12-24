@@ -103,6 +103,7 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   played the last of its credits. A series stays, for the next episode.
 - **A channel the server closes comes back by itself (`BUG-104`).** It stopped on its last picture with no
   message. Play also works again on a film that has finished, and the screen may go off after one.
+- **Choosing a subtitle while a film is loading no longer sends it to the beginning (`BUG-106`).**
 
 ## 0.37.0
 

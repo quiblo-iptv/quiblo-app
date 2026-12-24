@@ -136,6 +136,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   nothing until an arrow was pressed.
 - **On the television, the first heading of Home is no longer behind the bar when there is no slider
   (`BUG-122`).** That is every television without a TMDB key.
+- **What is on now can be read beside the television's channel list (`BUG-123`).** With the
+  categories on the left it was an ellipsis.
 
 ### Added
 

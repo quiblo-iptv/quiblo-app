@@ -314,7 +314,7 @@ private fun Message(text: String) {
  * background, a border, and full-strength text against a dimmed rest of the list.
  */
 @Composable
-private fun ChannelRow(
+internal fun ChannelRow(
     number: Int,
     channel: Channel,
     nowPlaying: Programme?,
@@ -380,14 +380,12 @@ private fun ChannelRow(
             fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(CHANNEL_NAME_WIDTH),
+            modifier = Modifier.weight(NAME_SHARE),
         )
 
-        NowPlaying(
-            programme = nowPlaying,
-            alpha = contentAlpha,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // A share of the row and not what a fixed name leaves of it, which beside the categories was
+        // the width of two letters (`BUG-123`). Without a guide the name has all of it.
+        nowPlaying?.let { NowPlaying(programme = it, alpha = contentAlpha, modifier = Modifier.weight(1f)) }
     }
 }
 
@@ -427,16 +425,11 @@ private fun LogoPlaceholder(alpha: Float) {
 /**
  * What is on now, with how far through it is.
  *
- * Silent when there is no guide rather than showing a placeholder — an M3U source has no
- * programme data at all, and an empty row of dashes is worse than nothing (AC-EPG-04).
+ * Not there at all when there is no guide rather than showing a placeholder — an M3U source has no
+ * programme data, and an empty row of dashes is worse than nothing (AC-EPG-04).
  */
 @Composable
-private fun NowPlaying(programme: Programme?, alpha: Float, modifier: Modifier = Modifier) {
-    if (programme == null) {
-        Box(modifier = modifier)
-        return
-    }
-
+private fun NowPlaying(programme: Programme, alpha: Float, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis()
     val span = (programme.endEpochMillis - programme.startEpochMillis).coerceAtLeast(1L)
     val progress = ((now - programme.startEpochMillis).toFloat() / span).coerceIn(0f, 1f)
@@ -486,4 +479,6 @@ private const val FOCUS_SETTLE_MILLIS = 450L
 private const val GUIDE_PREFETCH_ROWS = 10
 private const val IDLE_ALPHA = 0.6f
 private const val PROGRESS_WIDTH_FRACTION = 0.5f
-private val CHANNEL_NAME_WIDTH = 320.dp
+
+/** The channel's name beside what is on it, as shares of what the number and the logo leave. */
+private const val NAME_SHARE = 1.3f

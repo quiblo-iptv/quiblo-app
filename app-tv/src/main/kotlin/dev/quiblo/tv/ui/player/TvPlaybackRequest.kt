@@ -19,6 +19,7 @@
 package dev.quiblo.tv.ui.player
 
 import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.core.model.Episode as SeriesEpisode
 
@@ -80,6 +81,21 @@ sealed interface TvPlaybackRequest {
             if (queue.isEmpty()) return this
             val next = ((index + direction) % queue.size + queue.size) % queue.size
             return Live(queue[next], queue, next)
+        }
+
+        companion object {
+            /**
+             * The channel at [index] of [items], with the channels among them to move through.
+             *
+             * Favourites and a page of search results hold every kind at once (`BUG-092`). Up from the
+             * last channel in one was the first film, opened as a channel: no timeline, nothing kept of
+             * where it was left, and a series, which has no stream of its own, not opened at all.
+             */
+            fun chosenFrom(items: List<Channel>, index: Int): Live = Live(
+                channel = items[index],
+                queue = items.filter { it.kind == MediaKind.LIVE },
+                index = items.take(index).count { it.kind == MediaKind.LIVE },
+            )
         }
     }
 

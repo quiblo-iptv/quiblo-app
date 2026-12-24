@@ -74,6 +74,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Home no longer closes the television app when two popular titles have the same name (`BUG-090`).**
 - **The slider on the television's Home no longer takes the remote away (`BUG-091`).** It waits while the
   remote is on its buttons, and filling a heart no longer jumps back to the first title.
+- **Changing channel from Favourites or Search stays on channels (`BUG-092`).** On the television, up and
+  down went on into the films and series in the same list.
 
 ## 0.37.0
 

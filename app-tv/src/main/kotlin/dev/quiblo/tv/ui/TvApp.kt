@@ -597,7 +597,7 @@ private fun TvOverlayScreen(
 private fun overlayFor(items: List<Channel>, index: Int, origin: WatchOrigin): TvOverlay? {
     val channel = items.getOrNull(index) ?: return null
     return when (channel.kind) {
-        MediaKind.LIVE -> TvOverlay.Playing(TvPlaybackRequest.Live(channel, items, index))
+        MediaKind.LIVE -> TvOverlay.Playing(TvPlaybackRequest.Live.chosenFrom(items, index))
         MediaKind.VOD -> TvOverlay.Movie(channel, origin)
         MediaKind.SERIES -> TvOverlay.Series(channel, origin = origin)
     }

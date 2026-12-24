@@ -142,6 +142,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   list behind it, and closing it left the channel.
 - **The bar shows that it has the remote when Home opens (`BUG-125`).** Back from any tab landed on
   Home with nothing marked.
+- **Settings and the playlists open with the remote on something (`BUG-126`).** The first press used
+  to be lost, and Back from the playlists landed on the wrong half of Settings.
 
 ### Added
 

@@ -55,7 +55,7 @@ import dev.quiblo.feature.sources.SourcesViewModel
 import dev.quiblo.tv.R
 import dev.quiblo.tv.setup.SetupForm
 import dev.quiblo.tv.ui.common.TvFocusRow
-import dev.quiblo.tv.ui.common.tryRequestFocus
+import dev.quiblo.tv.ui.common.insistOnFocus
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -99,16 +99,11 @@ fun TvSourcesScreen(
     // new branch has to claim focus itself. Without this the viewer is left holding a remote
     // that does nothing until they find their way back to the tab bar.
     //
-    // **Not on the first composition, though.** Selecting this tab composes the screen, and
-    // grabbing focus then pulls the remote out of the tab bar the instant the viewer lands
-    // on Sources — so they can no longer continue along the bar to the settings icon, which
-    // sits past the last tab. Focus belongs to the bar until the viewer presses down into
-    // the content; only a change *after* that — the form opening, a refresh finishing — is
-    // this screen's to claim.
+    // The first one too. It was left out while this was a tab, where taking the remote would have pulled it off
+    // the bar. It is opened from Settings now, with nothing else on the screen to have it (`BUG-126`).
     val focusRequester = remember { FocusRequester() }
-    var hasComposed by remember { mutableStateOf(false) }
     LaunchedEffect(showForm, showPhone, editingUsername, addState is AddSourceState.Working) {
-        if (hasComposed) focusRequester.tryRequestFocus() else hasComposed = true
+        focusRequester.insistOnFocus()
     }
 
     // Explicitly disabled while the form is open rather than relying on which handler was

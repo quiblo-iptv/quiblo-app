@@ -446,7 +446,7 @@ private fun TvContent(
                      * is going away is a write that sometimes happens.
                      */
                     onExit = onExit,
-                    onOpenSettings = { backStack.add(TvOverlay.Settings) },
+                    onOpenSettings = { backStack.add(TvOverlay.Settings()) },
                     onOpen = { items, index, origin -> overlayFor(items, index, origin)?.let(backStack::add) },
                     onOpenChannel = { channel -> backStack.add(detailFor(channel)) },
                     // The same sign-out Settings offers, one press closer. Both land on the chooser,
@@ -480,6 +480,9 @@ private fun TvContent(
  */
 private fun SnapshotStateList<TvOverlay>.popRestoringCursor() {
     val leaving = removeLastOrNull() ?: return
+    if (leaving is TvOverlay.Sources && lastOrNull() is TvOverlay.Settings) {
+        this[lastIndex] = TvOverlay.Settings(cameFromSources = true)
+    }
     val episode = (leaving as? TvOverlay.Playing)?.request as? TvPlaybackRequest.Episode ?: return
     val beneath = lastOrNull() as? TvOverlay.Series ?: return
     this[lastIndex] = beneath.copy(focusEpisodeId = episode.episodeId)
@@ -572,9 +575,10 @@ private fun TvOverlayScreen(
             modifier = Modifier.padding(SCREEN_PADDING),
         )
 
-        TvOverlay.Settings -> TvSettingsScreen(
+        is TvOverlay.Settings -> TvSettingsScreen(
             onBack = onPop,
             onOpenSources = { onPush(TvOverlay.Sources) },
+            cameFromSources = overlay.cameFromSources,
             activeProfileName = activeProfileName,
             // Straight back to the chooser: there is nothing to confirm, and whatever was on
             // screen belonged to the profile being left.
@@ -648,7 +652,9 @@ private sealed interface TvOverlay {
     ) : TvOverlay
 
     data class Movie(val channel: Channel, val origin: WatchOrigin = WatchOrigin.ROW) : TvOverlay
-    data object Settings : TvOverlay
+
+    /** @param cameFromSources whether the playlists were open over it, so the remote goes back to what opened them. */
+    data class Settings(val cameFromSources: Boolean = false) : TvOverlay
     data object Sources : TvOverlay
 }
 

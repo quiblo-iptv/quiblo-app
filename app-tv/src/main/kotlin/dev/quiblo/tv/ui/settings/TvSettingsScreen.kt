@@ -110,6 +110,7 @@ import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvTextField
 import dev.quiblo.tv.ui.common.downLandsOn
+import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.profiles.TvEditProfile
 import org.koin.androidx.compose.koinViewModel
@@ -147,6 +148,8 @@ fun TvSettingsScreen(
     activeProfileName: String?,
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the viewer is coming back from the playlists, and should find the remote on what opened them. */
+    cameFromSources: Boolean = false,
     viewModel: SettingsViewModel = koinViewModel(key = "tv-settings"),
 ) {
     val playerSettings by viewModel.playerSettings.collectAsStateWithLifecycle()
@@ -181,7 +184,13 @@ fun TvSettingsScreen(
      * `rememberSaveable`, so opening a document picker for a backup and coming back does not land
      * the viewer on the other half.
      */
-    var section by rememberSaveable { mutableStateOf(TvSettingsSection.PROFILE) }
+    var section by rememberSaveable {
+        mutableStateOf(if (cameFromSources) TvSettingsSection.APP else TvSettingsSection.PROFILE)
+    }
+
+    // Nothing here had the remote until the first press, and that press went on finding something (`BUG-126`).
+    val landing = remember { FocusRequester() }
+    LaunchedEffect(Unit) { landing.insistOnFocus() }
 
     // Collapsed by default: twelve components are an obligation to make available, not
     // twelve rows to walk past on the way to anything else.
@@ -246,6 +255,7 @@ fun TvSettingsScreen(
             SectionTabs(
                 selected = section,
                 onSelect = { section = it },
+                landing = landing.takeUnless { cameFromSources },
             )
         }
 
@@ -457,6 +467,7 @@ fun TvSettingsScreen(
                     description = stringResource(R.string.tv_settings_sources_detail),
                     action = stringResource(R.string.tv_settings_sources_manage),
                     onClick = onOpenSources,
+                    landing = landing.takeIf { cameFromSources },
                 )
             }
 
@@ -541,7 +552,11 @@ internal enum class TvSettingsSection(@param:StringRes val labelRes: Int) {
  * anything else, and pressing down enters whichever one is showing.
  */
 @Composable
-private fun SectionTabs(selected: TvSettingsSection, onSelect: (TvSettingsSection) -> Unit) {
+private fun SectionTabs(
+    selected: TvSettingsSection,
+    onSelect: (TvSettingsSection) -> Unit,
+    landing: FocusRequester?,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(bottom = 6.dp),
@@ -551,6 +566,7 @@ private fun SectionTabs(selected: TvSettingsSection, onSelect: (TvSettingsSectio
                 label = stringResource(entry.labelRes),
                 isSelected = entry == selected,
                 onClick = { onSelect(entry) },
+                modifier = if (landing != null && entry == selected) Modifier.focusRequester(landing) else Modifier,
             )
         }
     }
@@ -1629,7 +1645,13 @@ private fun TitleScript.labelRes(): Int = when (this) {
  * remote, rather than as two kinds of thing that happen to share a screen.
  */
 @Composable
-private fun ActionRow(label: String, description: String, action: String, onClick: () -> Unit) {
+private fun ActionRow(
+    label: String,
+    description: String,
+    action: String,
+    onClick: () -> Unit,
+    landing: FocusRequester? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1649,7 +1671,12 @@ private fun ActionRow(label: String, description: String, action: String, onClic
 
         Spacer(modifier = Modifier.width(COLUMN_GAP))
 
-        TvChip(label = action, isSelected = false, onClick = onClick)
+        TvChip(
+            label = action,
+            isSelected = false,
+            onClick = onClick,
+            modifier = if (landing != null) Modifier.focusRequester(landing) else Modifier,
+        )
     }
 }
 

@@ -75,6 +75,8 @@ internal fun GuideSheet(
     val openedAt = remember(channel.stableKey) { System.currentTimeMillis() }
     val timeline = remember(listing, openedAt) { guideTimeline(listing, openedAt) }
 
+    val leading = remember(programmes) { nowAndNext(programmes, System.currentTimeMillis()) }
+
     var selected: Programme? by remember(channel.stableKey) { mutableStateOf(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -98,13 +100,11 @@ internal fun GuideSheet(
                 )
             } else {
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    programmes.take(2).forEachIndexed { index, programme ->
+                    leading.forEach { (programme, isNow) ->
                         ProgrammeBlock(
                             programme = programme,
-                            label = stringResource(
-                                if (index == 0) R.string.browse_now else R.string.browse_next,
-                            ),
-                            showProgress = index == 0,
+                            label = stringResource(if (isNow) R.string.browse_now else R.string.browse_next),
+                            showProgress = isNow,
                         )
                     }
                 }
@@ -112,7 +112,7 @@ internal fun GuideSheet(
 
             // Only once there is more to show than the two entries above it. A strip holding
             // the same programmes twice is a wider way of saying nothing.
-            if (!timeline.isEmpty && listing.size > programmes.take(2).size) {
+            if (!timeline.isEmpty && listing.size > leading.size) {
                 Text(
                     text = stringResource(R.string.browse_guide_full),
                     style = MaterialTheme.typography.labelLarge,
@@ -137,6 +137,22 @@ internal fun GuideSheet(
             }
         }
     }
+}
+
+/** One of the two programmes the sheet leads with, and whether it is the one on now. */
+internal data class LeadingProgramme(val programme: Programme, val isNow: Boolean)
+
+/**
+ * Now and next, or only next when nothing is on.
+ *
+ * What arrives is the first two that have not ended, and between two programmes a guide can have a hole.
+ * The first was called *Now* whatever its time was, with a progress bar at nothing, over a time printed
+ * beside it that had not come (`BUG-112`).
+ */
+internal fun nowAndNext(programmes: List<Programme>, nowEpochMillis: Long): List<LeadingProgramme> {
+    val first = programmes.firstOrNull() ?: return emptyList()
+    val isOn = first.isLiveAt(nowEpochMillis)
+    return programmes.take(if (isOn) 2 else 1).map { LeadingProgramme(it, isNow = isOn && it === first) }
 }
 
 /**

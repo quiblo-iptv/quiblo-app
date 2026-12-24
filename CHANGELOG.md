@@ -53,6 +53,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   number alone, so with duplicates merged every second season became one title, and liking one liked them
   all. Titles in capitals lost their first word, so *BAD BOYS* and *THE BOYS* shared a poster. Channels
   are no longer merged at all: only films and series have a screen that offers the other copies.
+- **Films with a year or an accent in their name are shown and found (`BUG-082`).** *1917* had no title on
+  its tile, *Blade Runner 2049* lost its number and its poster, and *Amélie* was looked up as *Am lie*.
 
 ## 0.37.0
 

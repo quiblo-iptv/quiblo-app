@@ -142,13 +142,17 @@ fun String.isInHiddenScript(hidden: Set<TitleScript>): Boolean =
  *
  * Similar to TMDB cleanup but safe for UI: removes "(مترجم)", "(YEAR)", and common
  * quality markers like "4K" or "UHD" that often clutter provider titles.
+ *
+ * **Never the whole title** (`BUG-082`). `1917` is a year and `Cam` is a marker, and each is a film
+ * whose tile had nothing written on it. What would leave nothing is left alone.
  */
-fun String.cleanedForDisplay(): String =
-    replace(ANY_BRACKETED, " ")
-        .replace(YEAR, " ")
-        .replace(DISPLAY_CLEANUP, " ")
-        .replace(WHITESPACE, " ")
-        .trim()
+fun String.cleanedForDisplay(): String = withoutReleaseYear()
+    .replace(DISPLAY_CLEANUP, " ")
+    .replace(DISPLAY_LANGUAGE, " ")
+    .replace(WHITESPACE, " ")
+    .trim()
+    .ifBlank { replace(ANY_BRACKETED, " ").trim() }
+    .ifBlank { trim() }
 
 /**
  * This title with any trailing bracketed groups removed — `[…]`, `(…)` and `{…}`, repeatedly.
@@ -170,16 +174,14 @@ fun String.withoutTrailingTags(): String {
 /** One bracketed group at the very end, of any of the three kinds a provider uses. */
 private val TRAILING_TAG = Regex("""\s*[\[({][^\[\](){}]*[])}]\s*$""")
 
-/** Any bracketed group anywhere in the string. */
-private val ANY_BRACKETED = Regex("""[\[({][^\[\](){}]*[])}]""")
-
 /** Common fillers in provider titles that are noise for a UI slider. */
 private val DISPLAY_CLEANUP = Regex(
     "(?i)(\\b(4k|uhd|fhd|hd|sd|hq|hevc|h26[45]|x26[45]|av1|10bit|1080p|720p|" +
-        "2160p|bluray|multi|dual|dubbed|subbed|sub|ar|en|fr|vo|vf|web|webdl|cam|ts)\\b|مترجم|مدبلج)",
+        "2160p|bluray|multi|dual|dubbed|subbed|sub|vo|vf|web|webdl|cam|ts)\\b|مترجم|مدبلج)",
 )
 
-private val YEAR = Regex("""\b(19\d{2}|20\d{2})\b""")
+/** Languages, in capitals as a provider writes them: `en` is a word in French and in Spanish. */
+private val DISPLAY_LANGUAGE = Regex("""\b(AR|EN|FR)\b""")
 private val WHITESPACE = Regex("""\s+""")
 
 private fun Character.UnicodeScript.toTitleScript(): TitleScript? = when (this) {

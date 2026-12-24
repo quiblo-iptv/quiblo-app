@@ -184,6 +184,20 @@ class TitleScriptTest {
         assertEquals("Movie", "EN Movie [4K]".cleanedForDisplay())
     }
 
+    /** `BUG-082`: these were blank, or short of a word. */
+    @Test
+    fun `cleanedForDisplay never takes the title with the decoration`() {
+        assertEquals("1917", "1917 (2019) 4K".cleanedForDisplay())
+        assertEquals("2012", "2012".cleanedForDisplay())
+        assertEquals("Cam", "Cam (2018)".cleanedForDisplay())
+        assertEquals("Blade Runner 2049", "Blade Runner 2049 (2017) HD".cleanedForDisplay())
+        assertEquals("Blade Runner 2049", "Blade Runner 2049".cleanedForDisplay())
+        assertEquals("2001: A Space Odyssey", "2001: A Space Odyssey 1968".cleanedForDisplay())
+        assertEquals("Wonder Woman 1984", "Wonder Woman 1984 (2020)".cleanedForDisplay())
+        assertEquals("Retour en force", "FR Retour en force".cleanedForDisplay())
+        assertEquals("(2019)", "(2019)".cleanedForDisplay())
+    }
+
     @Test
     fun `an emoji before the title does not decide it`() {
         assertEquals(TitleScript.Arabic, "🎬 مسلسل".firstStrongScript())

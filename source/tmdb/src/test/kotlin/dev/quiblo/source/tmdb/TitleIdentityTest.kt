@@ -143,12 +143,12 @@ class TitleIdentityTest {
     }
 
     @Test
-    @DisplayName("a number in a title is not a release date, but it may be read as one")
+    @DisplayName("a number in a title is not a release date")
     fun `keeps a numbered sequel apart from its original`() {
-        // `yearInTitle` reads 2049 out of "Blade Runner 2049" and always has — that predates
-        // #024 and is already what narrows the search. What matters here is only that the two
-        // films stay apart, which they do: one carries the number, the other does not.
+        // `yearInTitle` used to read 2049 out of "Blade Runner 2049" (`BUG-082`). It is a number in
+        // a name now, so all three are apart and the dated one is found under its own year.
         assertNotEquals("Blade Runner".titleIdentity(), "Blade Runner 2049".titleIdentity())
+        assertEquals(TitleIdentity("blade runner 2049", 2017), "Blade Runner 2049 (2017)".titleIdentity())
     }
 
     /**

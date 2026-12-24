@@ -89,6 +89,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   the top, a merged catalogue lost the remote's place, and the next tab could pull the remote off the bar.
 - **Editing a field on the television starts at its end (`BUG-098`).** The cursor was in front of the first
   letter, so correcting an address meant walking past all of it.
+- **A favourite series opens on the phone (`BUG-099`).** Pressing one in Favourites went straight to the
+  player, which had nothing to play and showed an error.
 
 ## 0.37.0
 

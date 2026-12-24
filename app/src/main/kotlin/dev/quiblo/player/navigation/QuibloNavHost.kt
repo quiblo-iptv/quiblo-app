@@ -117,14 +117,15 @@ fun QuibloNavHost(
                 onBack = { navController.popBackStack() },
                 // Replaces rather than stacks, for the reason the film screen's does.
                 onOpenVersion = { versionId ->
-                    navController.navigate(SeriesDetailRoute(versionId)) {
-                        popUpTo(SeriesDetailRoute(route.channelId)) { inclusive = true }
+                    navController.navigate(route.copy(channelId = versionId)) {
+                        popUpTo(route) { inclusive = true }
                     }
                 },
                 onEpisodeClick = { episode, seriesChannel, startMillis ->
                     navController.navigate(
                         PlayerRoute(
                             channelId = seriesChannel.id,
+                            origin = route.origin,
                             streamUrl = episode.streamUrl,
                             title = "${seriesChannel.name} - ${episode.title}",
                             startPositionMillis = startMillis,
@@ -136,13 +137,7 @@ fun QuibloNavHost(
             )
         }
         composable<FavoritesRoute> {
-            // Opening something out of favourites is a choice made twice, and the scorer weighs it
-            // that way. Everything else on this screen goes through `play`, which is the row case.
-            FavoritesScreen(
-                onItemClick = { channel ->
-                    navController.navigate(PlayerRoute(channel.id, origin = WatchOrigin.FAVOURITE.name))
-                },
-            )
+            FavoritesScreen(onItemClick = { channel -> navController.navigate(favouriteDestination(channel)) })
         }
         composable<SourcesRoute> { SourcesScreen() }
         composable<SettingsRoute> { SettingsScreen() }

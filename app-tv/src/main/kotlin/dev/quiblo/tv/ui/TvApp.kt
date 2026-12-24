@@ -241,6 +241,14 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
     val profiles: ProfileRepository = koinInject()
     val activeProfile by profiles.activeProfile.collectAsStateWithLifecycle()
 
+    // Leaving a profile is a suspending write, and the screen it is triggered from is about
+    // to stop existing — so it runs on a scope that outlives that screen.
+    //
+    // **Above the return below, and that is `BUG-096`.** It was made after it, so it belonged to the
+    // very part of this function the write removes: the moment the profile was gone the scope was
+    // cancelled, sometimes before the choice was cleared and usually before the app was closed.
+    val scope = rememberCoroutineScope()
+
     if (activeProfile == null) {
         // The update offer over the chooser too (`BUG-061`): 0.27.0 could not get past it while a
         // large catalogue upgraded, and the release that fixed that was only ever offered behind it.
@@ -265,9 +273,6 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
     val warmup: CatalogueWarmup = koinInject()
     LaunchedEffect(activeProfile?.id) { warmup.warm() }
 
-    // Leaving a profile is a suspending write, and the screen it is triggered from is about
-    // to stop existing — so it runs on a scope that outlives the composition.
-    val scope = rememberCoroutineScope()
     val profileSwitch = { scope.launch { profiles.signOut() } }
 
     // Opens on Home (formerly For You), which is the default landing page.

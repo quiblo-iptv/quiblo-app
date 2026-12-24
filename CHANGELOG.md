@@ -83,6 +83,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   happened after coming back from an episode of any season but the first.
 - **A search is no longer left on screen for the next profile (`BUG-095`).** Its words, filters and the
   "include hidden" switch stayed until the app was closed.
+- **Leaving the television app always closes it (`BUG-096`).** It could stop at the profile chooser
+  instead, with the app still open.
 
 ## 0.37.0
 

@@ -52,9 +52,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -245,9 +247,17 @@ private fun EditingField(
     // asking for the keyboard the viewer just asked for.
     LaunchedEffect(Unit) { editor.tryRequestFocus() }
 
+    // After the last letter, which is where somebody correcting an address or adding to it wants to
+    // be. Handed a plain string the field starts before the first one, and there is no finger here to
+    // move it: every letter of the address had to be walked past first (`BUG-098`).
+    var edited by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = edited.copy(text = value),
+        onValueChange = {
+            edited = it
+            if (it.text != value) onValueChange(it.text)
+        },
         singleLine = true,
         textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = TEXT_SIZE),
         cursorBrush = SolidColor(Color.White),

@@ -87,6 +87,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   instead, with the app still open.
 - **Coming back from a channel lands on it (`BUG-097`).** The television's channel list started again from
   the top, a merged catalogue lost the remote's place, and the next tab could pull the remote off the bar.
+- **Editing a field on the television starts at its end (`BUG-098`).** The cursor was in front of the first
+  letter, so correcting an address meant walking past all of it.
 
 ## 0.37.0
 

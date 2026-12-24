@@ -151,6 +151,8 @@ fun String.cleanedForDisplay(): String = withoutReleaseYear()
     .replace(DISPLAY_LANGUAGE, " ")
     .replace(WHITESPACE, " ")
     .trim()
+    .replace(PARTING_BEFORE, "")
+    .replace(PARTING_AFTER, "")
     .ifBlank { replace(ANY_BRACKETED, " ").trim() }
     .ifBlank { trim() }
 
@@ -177,8 +179,17 @@ private val TRAILING_TAG = Regex("""\s*[\[({][^\[\](){}]*[])}]\s*$""")
 /** Common fillers in provider titles that are noise for a UI slider. */
 private val DISPLAY_CLEANUP = Regex(
     "(?i)(\\b(4k|uhd|fhd|hd|sd|hq|hevc|h26[45]|x26[45]|av1|10bit|1080p|720p|" +
-        "2160p|bluray|multi|dual|dubbed|subbed|sub|vo|vf|web|webdl|cam|ts)\\b|مترجم|مدبلج)",
+        "2160p|bluray|multi|dual|dubbed|subbed|sub|vo|vf|web-?dl|web|cam|ts)\\b|مترجم|مدبلج)",
 )
+
+/**
+ * What parted the decoration from the title, once the decoration is gone (`BUG-127`): the bar in `EN | The Matrix`.
+ *
+ * Only at the two ends, and a dash or a colon only with a space on the side of the title: `-30-` is a film. A bar
+ * that is still half of a tag stays with the other half: `|DE| Dark`.
+ */
+private val PARTING_BEFORE = Regex("""^(?:\|(?!\s?[A-Z]{2,3}\s?\|)\s*|[:–—-]\s+)+""")
+private val PARTING_AFTER = Regex("""(?:\s*(?<!\|\s?[A-Z]{2,3}\s?)\||\s+[:–—-])+$""")
 
 /** Languages, in capitals as a provider writes them: `en` is a word in French and in Spanish. */
 private val DISPLAY_LANGUAGE = Regex("""\b(AR|EN|FR)\b""")

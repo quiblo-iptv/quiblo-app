@@ -144,6 +144,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   Home with nothing marked.
 - **Settings and the playlists open with the remote on something (`BUG-126`).** The first press used
   to be lost, and Back from the playlists landed on the wrong half of Settings.
+- **Titles no longer start with a loose bar or dash (`BUG-127`).** `EN | The Matrix` was shown as `|
+  The Matrix`.
 
 ### Added
 

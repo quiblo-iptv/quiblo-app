@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useListener, useRemote } from './hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
-import { focus, move, TEXT_EVENT } from './remote'
+import { focus, move, TEXT_EVENT, TYPED_EVENT } from './remote'
 import { t } from './strings'
 
 /** The controls every screen is made of. Each is the television app's composable of the same name, less its `Tv`. */
@@ -61,6 +61,9 @@ export function IconButton({ icon, label, onPress, first, class: name = '', size
   )
 }
 
+/** A letter can be two of JavaScript's characters. */
+const withoutLast = (text: string) => Array.from(text).slice(0, -1).join('')
+
 export interface TextFieldProps {
   readonly value: string
   readonly onChange: (value: string) => void
@@ -110,6 +113,28 @@ export function TextField({ value, onChange, label, type = 'text', first, last, 
       onChange(latest.current + text)
       setEditing(true)
     }
+  })
+  // Quiblo Remote types here as a keyboard would: what it sends goes in where the next letter does.
+  useLayoutEffect(() => {
+    const whole = box.current
+    const typed = (event: Event) => {
+      event.preventDefault()
+      const text = (event as CustomEvent<string | null>).detail
+      const field = input.current
+      if (field) {
+        const to = field.selectionEnd ?? field.value.length
+        const from = field.selectionStart ?? to
+        const start = text === null && from === to ? withoutLast(field.value.slice(0, to)).length : from
+        field.setRangeText(text ?? '', start, to, 'end')
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      } else {
+        latest.current = text === null ? withoutLast(latest.current) : latest.current + text
+        onChange(latest.current)
+        setEditing(true)
+      }
+    }
+    whole?.addEventListener(TYPED_EVENT, typed)
+    return () => whole?.removeEventListener(TYPED_EVENT, typed)
   })
   const stop = () => {
     setEditing(false)

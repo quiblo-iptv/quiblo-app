@@ -51,6 +51,9 @@ export interface Platform {
 
   /** A phone as a remote and a keyboard, by a QR code (FEAT-046). Absent where nothing can listen for one. */
   readonly phone?: PhoneLink
+
+  /** The phone app Quiblo Remote, over Bluetooth (FEAT-052). Absent where nothing here can be found by it. */
+  readonly remote?: RemoteLink
 }
 
 export type WindowSize = 'normal' | 'maximized' | 'full'
@@ -115,6 +118,37 @@ export interface PhoneLink {
    */
   start(purpose: 'setup' | 'remote', handlers: PhoneHandlers): Promise<string>
   stop(): void
+}
+
+/** A phone that may be the remote, and the key only it and this Quiblo have. */
+export interface KnownPhone {
+  readonly name: string
+  readonly key: readonly number[]
+}
+
+/** A phone that wants to be the remote. It shows [number] too, if it is the one it says it is. */
+export interface RemoteQuestion {
+  readonly phone: string
+  readonly number: string
+}
+
+/** Key presses arrive as key presses of their own. */
+export interface RemoteHandlers {
+  onState(state: { readonly question: RemoteQuestion | null; readonly connected: readonly string[] }): void
+  /** What comes next in the field with the focus. */
+  onText(text: string): void
+  onErase(): void
+}
+
+export interface RemoteLink {
+  /** Can be found by phones from now on, unless Bluetooth is off or there is none. [id] is this Quiblo's own. */
+  open(id: readonly number[], phones: readonly KnownPhone[], handlers: RemoteHandlers): Promise<'on' | 'off' | 'none'>
+  close(): Promise<void>
+  /** Whether a phone that is not known may ask. */
+  wait(isWaiting: boolean): Promise<void>
+  /** Answers the question. Gives the phone to remember. */
+  answer(isYes: boolean): Promise<KnownPhone | null>
+  forget(phone: KnownPhone): Promise<void>
 }
 
 export interface PhoneDoor {

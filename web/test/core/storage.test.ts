@@ -95,13 +95,15 @@ describe('the secrets', () => {
     const secrets = await createSecrets(storage)
     await secrets.setCredentials(1, ACCOUNT)
     await secrets.setTmdbKey('film-key')
+    await secrets.setRemote({ id: [1], phones: [{ name: 'my-phone', key: [2] }] })
     const again = await createSecrets(await openStorage())
     expect(await again.credentials(1)).toEqual(ACCOUNT)
     expect(await again.tmdbKey()).toBe('film-key')
+    expect(await again.remote()).toEqual({ id: [1], phones: [{ name: 'my-phone', key: [2] }] })
     expect(await again.credentials(2)).toBeNull()
     expect(await storage.keys('secrets/source/')).toEqual(['secrets/source/1'])
     const written = await everything(storage)
-    for (const secret of ['somebody', 'ssword', 'film-key']) expect(written).not.toContain(secret)
+    for (const secret of ['somebody', 'ssword', 'film-key', 'my-phone']) expect(written).not.toContain(secret)
   })
 
   it('are sealed with a key that cannot be read out', async () => {

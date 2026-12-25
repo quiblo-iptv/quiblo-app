@@ -20,7 +20,8 @@ const own = {
   web_phone_remote_stop: 'Stop using the phone',
   web_phone_remote_bluetooth: 'This television cannot answer a phone’s browser. The Quiblo app for Android phones can be its Bluetooth keyboard and remote: open Settings there, then Phone as a remote.',
   web_phone_remote_kept: 'Your phone is the remote. It stops when you close Quiblo.',
-  web_phone_remote_open: 'Open',
+  web_remote_app_off: 'Bluetooth is off on this computer. Turn it on in Windows, and this screen carries on by itself.',
+  web_remote_app_none: 'This computer has no Bluetooth that a phone can find. Use your phone as the remote, in Settings, works over Wi-Fi instead.',
   web_phone_no_network: 'This computer is not on a home network your phone can reach. Connect it to your Wi-Fi or router, then try again.',
   web_phone_door: 'Windows keeps phones away from this computer until you say yes. Press Allow, and then Yes when Windows asks.',
   web_phone_door_detail: 'It is for Quiblo alone, and only for devices on your own network.',
@@ -38,7 +39,6 @@ const own = {
   web_settings_category_whose: 'Hiding, renaming and reordering are yours alone. Everyone else here keeps their own list.',
   web_settings_update_on_launch_detail: 'Nothing tells you when a newer Quiblo exists. On, the app asks its own releases page once each time it opens. Off makes no request at all.',
   web_tmdb_key_held: 'A key is saved.',
-  web_settings_remote: 'Remote',
   web_gpl_text: 'The licence in full is the file LICENSE at github.com/quiblo-iptv/quiblo-app, and at www.gnu.org/licenses/gpl-3.0.',
 } as const
 

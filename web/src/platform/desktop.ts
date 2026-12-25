@@ -8,11 +8,15 @@ import { HtmlEngine } from '../player/html-engine'
 import { screenLock } from './browser'
 import { deskKey } from './keys'
 import {
+  type KnownPhone,
   type PhoneHandlers,
   type PhoneLink,
   type PhoneSetup,
   type Platform,
+  type RemoteHandlers,
   type RemoteKey,
+  type RemoteLink,
+  type RemoteQuestion,
   type Request,
   RequestError,
   type Response,
@@ -36,7 +40,15 @@ declare global {
 type PhoneEvent =
   | { readonly type: 'connected' }
   | { readonly type: 'setup'; readonly form: PhoneSetup }
-  | { readonly type: 'key'; readonly key: RemoteKey; readonly state: 'down' | 'repeat' | 'up' }
+  | { readonly type: 'key'; readonly key: RemoteKey; readonly state: KeyState }
+  | { readonly type: 'text'; readonly text: string }
+
+type KeyState = 'down' | 'repeat' | 'up'
+
+/** `RemoteEvent` in `web/desktop/src-tauri/bridge/src/remote.rs`. */
+type RemoteEvent =
+  | { readonly type: 'state'; readonly question: RemoteQuestion | null; readonly connected: readonly string[] }
+  | { readonly type: 'key'; readonly key: RemoteKey | 'erase'; readonly state: KeyState }
   | { readonly type: 'text'; readonly text: string }
 
 /** The program round the web app: `web/desktop`. */
@@ -44,6 +56,7 @@ export async function createDesktopPlatform(tauri: Tauri = window.__TAURI_INTERN
   const relays = (await tauri.invoke('relays')) as readonly string[]
   const relay = (url: string) => relayed(relays, url)
   const size = (await tauri.invoke('window_size')) as WindowSize | null
+  const hasRemote = (await tauri.invoke('has_remote')) === true
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'F11') return
     event.preventDefault()
@@ -64,6 +77,7 @@ export async function createDesktopPlatform(tauri: Tauri = window.__TAURI_INTERN
     },
     ...(size && { frame: windowFrame(tauri) }),
     phone: await phoneLink(tauri),
+    ...(hasRemote && { remote: await remoteLink(tauri) }),
   }
 }
 
@@ -176,13 +190,14 @@ export const PHONE_KEYS: Partial<Record<RemoteKey, string>> = {
   channelDown: 'ChannelDown',
 }
 
+/** What the program tells of its own accord. */
+const hear = (tauri: Tauri, event: string, onEvent: (payload: unknown) => void) => tauri.invoke('plugin:event|listen', {
+  event, target: { kind: 'Any' }, handler: tauri.transformCallback(({ payload }) => onEvent(payload)),
+})
+
 async function phoneLink(tauri: Tauri): Promise<PhoneLink> {
   let handlers: PhoneHandlers | null = null
-  await tauri.invoke('plugin:event|listen', {
-    event: 'phone',
-    target: { kind: 'Any' },
-    handler: tauri.transformCallback(({ payload }) => handlers && tell(handlers, payload as PhoneEvent)),
-  })
+  await hear(tauri, 'phone', (event) => handlers && tell(handlers, event as PhoneEvent))
   // A stop that overtook the start before it would leave a port open that nobody knows of.
   let queue: Promise<unknown> = Promise.resolve()
   const inTurn = (command: string, args?: Record<string, unknown>) => {
@@ -218,8 +233,33 @@ function tell(handlers: PhoneHandlers, event: PhoneEvent): void {
   else if (event.state !== 'up') handlers.onKey(event.key)
 }
 
+async function remoteLink(tauri: Tauri): Promise<RemoteLink> {
+  let handlers: RemoteHandlers | null = null
+  await hear(tauri, 'remote', (payload) => {
+    const event = payload as RemoteEvent
+    if (!handlers) return
+    if (event.type === 'state') handlers.onState(event)
+    else if (event.type === 'text') handlers.onText(event.text)
+    else if (event.key !== 'erase') press(event.key, event.state)
+    else if (event.state !== 'up') handlers.onErase()
+  })
+  return {
+    open: async (id, phones, wanted) => {
+      handlers = wanted
+      return (await tauri.invoke('open_remote', { id, phones })) as 'on' | 'off' | 'none'
+    },
+    close: async () => {
+      handlers = null
+      await tauri.invoke('close_remote')
+    },
+    wait: async (isWaiting) => void await tauri.invoke('wait_for_phone', { isWaiting }),
+    answer: async (isYes) => ((await tauri.invoke('answer_phone', { isYes })) ?? null) as KnownPhone | null,
+    forget: async ({ key }) => void await tauri.invoke('forget_phone', { key }),
+  }
+}
+
 /** A press as a keyboard's own, with its beginning and its end, so that one held on the phone is held here. */
-function press(key: RemoteKey, state: 'down' | 'repeat' | 'up'): void {
+function press(key: RemoteKey, state: KeyState): void {
   const name = PHONE_KEYS[key]
   const target = document.activeElement ?? document.body
   target.dispatchEvent(new KeyboardEvent(state === 'up' ? 'keyup' : 'keydown', {

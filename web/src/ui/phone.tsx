@@ -163,10 +163,10 @@ export function PhoneSetup({ onForm, onTypeInstead }: { onForm: (form: SetupForm
   )
 }
 
-function Code({ url, children }: { url: string | null; children: ComponentChildren }) {
+export function Code({ url, instead, children }: { url: string | null; instead?: string; children: ComponentChildren }) {
   return (
     <div class="phone-setup">
-      <div class={`qr ${url ? 'ready' : ''}`}>{url && <QrCode text={url} />}</div>
+      <div class={`qr ${url ? 'ready' : ''}`}>{url ? <QrCode text={url} /> : instead && <strong>{instead}</strong>}</div>
       <div class="phone-text">{children}</div>
     </div>
   )

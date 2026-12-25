@@ -134,4 +134,8 @@ export const DESKTOP_LICENCES: readonly Licence[] = [
     'windows-registry', 'windows-registry', EITHER, 'https://github.com/microsoft/windows-rs',
     'Reads whether the firewall of Windows lets a phone in.',
   ),
+  crate(
+    'windows', 'windows', EITHER, 'https://github.com/microsoft/windows-rs',
+    'Lets Quiblo Remote find this computer over Bluetooth.',
+  ),
 ]

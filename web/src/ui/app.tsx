@@ -22,6 +22,7 @@ import { PhoneRemoteScreen } from './phone'
 import { PlayerScreen } from './player'
 import { ProfileScreen } from './profiles'
 import { focus, focusFirst, listen } from './remote'
+import { RemoteAppScreen } from './remote-app'
 import { SeriesScreen } from './series'
 import { SettingsScreen } from './settings'
 import { Shell } from './shell'
@@ -30,7 +31,7 @@ import { UpdatePrompt } from './update'
 
 /** The app: splash, terms, who is watching, and then the tabs with whatever is open on top of them (`TvApp.kt`). */
 export function App(services: AppServices) {
-  const { library, platform, storage } = services
+  const { library, platform, storage, receiver } = services
   const [isOpen, setOpen] = useState(false)
   const [asksConsent, setAsksConsent] = useState(false)
   const [hasSplash, setSplash] = useState(true)
@@ -39,6 +40,8 @@ export function App(services: AppServices) {
       setAsksConsent(needed)
       setOpen(true)
     })
+    // Before anybody is chosen: the remote is how somebody is.
+    void receiver?.start()
     return listen((event) => platform.remoteKey(event), () => {})
   }, [])
   return (
@@ -130,6 +133,7 @@ function OverlayScreen({ overlay }: { overlay: Overlay }) {
     case 'settings': return <SettingsScreen />
     case 'sources': return <SourcesScreen />
     case 'phone': return <PhoneRemoteScreen />
+    case 'remote-app': return <RemoteAppScreen />
   }
 }
 

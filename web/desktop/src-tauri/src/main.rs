@@ -11,15 +11,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod bluetooth;
+#[cfg(not(windows))]
+#[path = "no_bluetooth.rs"]
+mod bluetooth;
+#[cfg(windows)]
 mod firewall;
 
+use bluetooth::{Radio, Silence};
 use quiblo_bridge::phone::{PhoneServer, Purpose};
 use quiblo_bridge::relay::Relay;
+use quiblo_bridge::remote::{KnownPhone, Receiver};
 use quiblo_bridge::request::{Fetcher, Reason, Request};
 use quiblo_bridge::{api_client, home_address, stream_client};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
-use tauri::async_runtime::{Mutex, block_on};
+use tauri::async_runtime::{Mutex, block_on, spawn_blocking};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State, Url, WebviewWindow, WebviewWindowBuilder};
 
@@ -37,9 +44,16 @@ const NO_WEB_VIEW: &str = "https://github.com/quiblo-iptv/quiblo-app/blob/main/w
 /// Told to the page for each thing a phone sends.
 const PHONE_EVENT: &str = "phone";
 
+/// And for each thing that comes from Quiblo Remote.
+const REMOTE_EVENT: &str = "remote";
+
 /// The one phone there is a code for.
 #[derive(Default)]
 struct Phone(Mutex<Option<PhoneServer>>);
+
+/// Quiblo Remote's way in, while there is a phone it is open for.
+#[derive(Default)]
+struct Remote(Mutex<Option<Radio>>);
 
 #[tauri::command]
 fn relays(relay: State<Relay>) -> Vec<String> {
@@ -74,7 +88,7 @@ async fn phone_can_come() -> bool {
     // Without a home network there is something else to say first.
     #[cfg(windows)]
     if listening_address().is_some_and(|it| !it.is_loopback()) {
-        return tauri::async_runtime::spawn_blocking(firewall::is_open).await.unwrap_or(true);
+        return spawn_blocking(firewall::is_open).await.unwrap_or(true);
     }
     true
 }
@@ -83,7 +97,7 @@ async fn phone_can_come() -> bool {
 #[tauri::command]
 async fn let_phone_come() -> bool {
     #[cfg(windows)]
-    return tauri::async_runtime::spawn_blocking(firewall::ask).await.unwrap_or(false);
+    return spawn_blocking(firewall::ask).await.unwrap_or(false);
     #[cfg(not(windows))]
     true
 }
@@ -120,6 +134,80 @@ fn listening_address() -> Option<Ipv4Addr> {
 async fn stop_phone(phone: State<'_, Phone>) -> Result<(), ()> {
     if let Some(server) = phone.0.lock().await.take() {
         server.stop().await;
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum RemoteState {
+    On,
+    Off,
+    None,
+}
+
+/// Whether there is a radio to ask at all. Elsewhere the page has no place for it.
+#[tauri::command]
+fn has_remote() -> bool {
+    cfg!(windows)
+}
+
+/// Lets a phone with Quiblo Remote find this computer. [id] and [phones] are what the page has kept.
+#[tauri::command]
+async fn open_remote(
+    app: AppHandle,
+    remote: State<'_, Remote>,
+    id: [u8; 8],
+    phones: Vec<KnownPhone>,
+) -> Result<RemoteState, ()> {
+    let mut current = remote.0.lock().await;
+    if current.is_some() {
+        return Ok(RemoteState::On);
+    }
+    let receiver = Receiver::new(id, &computer_name(), phones, move |event| {
+        let _ = app.emit(REMOTE_EVENT, event);
+    });
+    match spawn_blocking(|| Radio::start(receiver)).await {
+        Ok(Ok(radio)) => {
+            *current = Some(radio);
+            Ok(RemoteState::On)
+        }
+        Ok(Err(Silence::Off)) => Ok(RemoteState::Off),
+        Ok(Err(Silence::None)) | Err(_) => Ok(RemoteState::None),
+    }
+}
+
+/// What the phone shows this computer as.
+fn computer_name() -> String {
+    let name = ["COMPUTERNAME", "HOSTNAME"].iter().find_map(|it| std::env::var(it).ok());
+    name.unwrap_or_else(|| "Quiblo".to_owned())
+}
+
+#[tauri::command]
+async fn close_remote(remote: State<'_, Remote>) -> Result<(), ()> {
+    *remote.0.lock().await = None;
+    Ok(())
+}
+
+/// Whether the screen that asks for a new phone is open.
+#[tauri::command]
+async fn wait_for_phone(remote: State<'_, Remote>, is_waiting: bool) -> Result<(), ()> {
+    if let Some(radio) = remote.0.lock().await.as_ref() {
+        radio.wait_for_new(is_waiting);
+    }
+    Ok(())
+}
+
+/// Whether the number is the same. Gives the phone to remember.
+#[tauri::command]
+async fn answer_phone(remote: State<'_, Remote>, is_yes: bool) -> Result<Option<KnownPhone>, ()> {
+    Ok(remote.0.lock().await.as_ref().and_then(|radio| radio.answer(is_yes)))
+}
+
+#[tauri::command]
+async fn forget_phone(remote: State<'_, Remote>, key: [u8; 32]) -> Result<(), ()> {
+    if let Some(radio) = remote.0.lock().await.as_ref() {
+        radio.forget(&key);
     }
     Ok(())
 }
@@ -197,6 +285,7 @@ fn main() {
         .manage(relay)
         .manage(Fetcher::new(api_client()))
         .manage(Phone::default())
+        .manage(Remote::default())
         .invoke_handler(tauri::generate_handler![
             relays,
             request,
@@ -205,6 +294,12 @@ fn main() {
             let_phone_come,
             start_phone,
             stop_phone,
+            has_remote,
+            open_remote,
+            close_remote,
+            wait_for_phone,
+            answer_phone,
+            forget_phone,
             open_outside,
             toggle_full_screen,
             window_size,

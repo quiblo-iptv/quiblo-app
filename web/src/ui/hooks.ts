@@ -7,6 +7,7 @@ import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Library, Storage, Topic } from '../core/library'
 import type { Platform, RemoteKey } from '../platform/platform'
+import type { Receiver } from './receiver'
 import { LONG_PRESS_EVENT, REMOTE_EVENT } from './remote'
 
 export interface App {
@@ -14,6 +15,8 @@ export interface App {
   readonly platform: Platform
   /** For what belongs to this installation and to nobody's profile: that the terms were accepted. */
   readonly storage: Storage
+  /** Quiblo Remote's way in, where there is one. */
+  readonly receiver?: Receiver
 }
 
 export const AppContext = createContext<App>(null as unknown as App)

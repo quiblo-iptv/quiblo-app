@@ -2480,6 +2480,7 @@ dependencies = [
  "hyper-util",
  "netdev",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -2498,6 +2499,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "windows",
  "windows-registry",
 ]
 

@@ -194,6 +194,24 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_settings_sources_label">Playlists and accounts</string>
     <string name="tv_settings_sources_detail">Add, refresh or remove the sources this app plays from.</string>
     <string name="tv_settings_sources_manage">Manage</string>
+
+    <!-- Quiblo Remote, the phone app: its row in the settings and the screen behind it. -->
+    <string name="tv_settings_remote">Remote</string>
+    <string name="tv_remote_app">Quiblo Remote</string>
+    <string name="tv_remote_app_detail">An app for your Android phone, with the arrows and a keyboard in any language. It talks to Quiblo over Bluetooth and needs no Wi-Fi.</string>
+    <string name="tv_remote_open">Open</string>
+    <string name="tv_remote_step_install">1. Install Quiblo Remote on your Android phone. The code opens the page it is on.</string>
+    <string name="tv_remote_step_find">2. Open it near this screen, and tap this Quiblo when it is found.</string>
+    <string name="tv_remote_step_number">3. A number comes up here and on the phone. If it is the same one, say yes on both.</string>
+    <string name="tv_remote_private">Only the phones you say yes to can press anything here. After the first time they connect by themselves.</string>
+    <string name="tv_remote_starting">Getting Bluetooth ready…</string>
+    <string name="tv_remote_question">%1$s wants to be the remote. Does it show this number?</string>
+    <string name="tv_remote_question_detail">Say no if you are not holding that phone, or if its number is another one.</string>
+    <string name="tv_remote_yes">Yes, the same number</string>
+    <string name="tv_remote_no">No</string>
+    <string name="tv_remote_is_on">It is the remote now.</string>
+    <string name="tv_remote_is_away">It is not connected.</string>
+    <string name="tv_remote_forget">Forget</string>
     <string name="tv_settings_playback">Playback</string>
     <string name="tv_settings_artwork">Artwork</string>
     <string name="tv_settings_seek_interval">Skip forward and back by</string>

@@ -144,7 +144,7 @@ describe('what belongs to the app', () => {
   it('leads to the playlists and to the phone', async () => {
     await openApp({}, fakePlatform({ phone: fakePhone().link }))
     await choose(t('tv_settings_sources_manage'))
-    await choose(t('web_phone_remote_open'))
+    await choose(t('tv_remote_open'))
     expect(vi.mocked(screen.navigation.push).mock.calls).toEqual([[{ kind: 'sources' }], [{ kind: 'phone' }]])
   })
 

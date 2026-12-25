@@ -9,10 +9,13 @@ import { act } from 'preact/test-utils'
 import { vi } from 'vitest'
 import type { Library, RefreshOutcome, Storage, Topic } from '../../src/core/library'
 import type { Category, Channel, MediaKind, Profile, Settings, Source } from '../../src/core/model'
-import type { PhoneHandlers, PhoneLink, Platform, RemoteKey } from '../../src/platform/platform'
+import type {
+  KnownPhone, PhoneHandlers, PhoneLink, Platform, RemoteHandlers, RemoteKey, RemoteLink,
+} from '../../src/platform/platform'
 import { AppContext } from '../../src/ui/hooks'
 import type { Navigation } from '../../src/ui/navigation'
 import { NavigationContext } from '../../src/ui/navigation'
+import type { Receiver } from '../../src/ui/receiver'
 import { focused, press } from '../../src/ui/remote'
 
 /** What the screens are tested on: a library in memory, a machine that does nothing, and a remote. */
@@ -219,6 +222,36 @@ export function fakePhone(url = 'http://example.invalid:49152/#0123') {
   return phone
 }
 
+/** The radio's side of Quiblo Remote: what was asked of it, and a way to be a phone. */
+export function fakeRemote(radio: 'on' | 'off' | 'none' = 'on') {
+  const paired: KnownPhone = { name: 'Pixel', key: [1] }
+  const remote = {
+    radio: radio as Awaited<ReturnType<RemoteLink['open']>>,
+    asked: [] as string[],
+    id: null as readonly number[] | null,
+    handlers: null as RemoteHandlers | null,
+    /** What answering yes gives. */
+    paired,
+  }
+  const link: RemoteLink = {
+    open: async (id, phones, handlers) => {
+      remote.asked.push(`open ${phones.length}`)
+      remote.id = id
+      remote.handlers = handlers
+      return remote.radio
+    },
+    close: async () => { remote.asked.push('close') },
+    wait: async (isWaiting) => { remote.asked.push(`wait ${isWaiting}`) },
+    answer: async (isYes) => {
+      remote.asked.push(`answer ${isYes}`)
+      remote.handlers?.onState({ question: null, connected: isYes ? [paired.name] : [] })
+      return isYes ? paired : null
+    },
+    forget: async (phone) => { remote.asked.push(`forget ${phone.name}`) },
+  }
+  return Object.assign(remote, { link })
+}
+
 // --- The screen ------------------------------------------------------------------------------------------------
 
 /**
@@ -248,14 +281,15 @@ export interface Screen {
 /** Draws [children] as the only layer there is, with the parts of the app around them. */
 export async function show(
   children: ComponentChildren,
-  { library = fakeLibrary(), platform = fakePlatform(), storage = memoryStorage() }: Partial<Pick<Screen, 'library' | 'platform' | 'storage'>> = {},
+  { library = fakeLibrary(), platform = fakePlatform(), storage = memoryStorage(), receiver }:
+    Partial<Pick<Screen, 'library' | 'platform' | 'storage'>> & { receiver?: Receiver } = {},
 ): Promise<Screen> {
   const root = document.createElement('div')
   root.setAttribute('data-layer', '')
   document.body.append(root)
   const navigation = { push: vi.fn(), pop: vi.fn(), replaceTop: vi.fn(), open: vi.fn() } as unknown as Navigation
   const tree = h(AppContext.Provider, {
-    value: { library, platform, storage },
+    value: { library, platform, storage, ...(receiver && { receiver }) },
     children: h(NavigationContext.Provider, { value: navigation, children }),
   })
   await act(async () => { render(tree, root) })

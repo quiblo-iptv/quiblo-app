@@ -17,6 +17,7 @@ export type Overlay =
   | { readonly kind: 'settings' }
   | { readonly kind: 'sources' }
   | { readonly kind: 'phone' }
+  | { readonly kind: 'remote-app' }
 
 export interface Navigation {
   push(overlay: Overlay): void

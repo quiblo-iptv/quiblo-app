@@ -91,9 +91,6 @@ class PlayerViewModel(
     private val diagnoser: PlaybackDiagnoser,
 ) : ViewModel() {
 
-    /** Where the viewer was when they chose what is playing. Set by [load]. */
-    private var chosenFrom: WatchOrigin = WatchOrigin.ROW
-
     /** Whether this sitting has already been written down. See [recordOccasion]. */
     private var recorded = false
 
@@ -234,6 +231,8 @@ class PlayerViewModel(
         val seriesStableKey: String? = null,
         val seasonNumber: Int? = null,
         val episodeNumber: Int? = null,
+        /** Where the viewer was when they chose it. */
+        val chosenFrom: WatchOrigin = WatchOrigin.ROW,
     )
 
     fun cycleAspectRatio() {
@@ -295,10 +294,14 @@ class PlayerViewModel(
     ) {
         val request = LoadRequest(channelId, customUrl, startPositionMillis)
         if (loadedRequest == request) return
+        // One title straight after another, as the next episode is: nothing stops in between, so this is
+        // where the one before is written down (`BUG-134`).
+        if (loadedRequest != null) {
+            rememberPosition()
+            recordOccasion()
+        }
         loadedRequest = request
         stoppedLive = false
-        chosenFrom = origin
-        recorded = false
         _offeredSubtitles.value = emptyList()
 
         // The newest choice is the only one that may play. Two channels pressed in quick
@@ -312,7 +315,7 @@ class PlayerViewModel(
             val playUrl = channelRepository.playbackUrl(channel.sourceId, customUrl ?: channel.streamUrl)
             val playTitle = customTitle ?: channel.name
             val isEpisode = customUrl != null && channel.kind == MediaKind.SERIES
-            playing = PlayingItem(
+            val opening = PlayingItem(
                 sourceId = channel.sourceId,
                 kind = channel.kind,
                 // The series' name, not the episode's: history lists titles, and the
@@ -322,6 +325,7 @@ class PlayerViewModel(
                 seriesStableKey = channel.stableKey.takeIf { isEpisode },
                 seasonNumber = seasonNumber.takeIf { isEpisode },
                 episodeNumber = episodeNumber.takeIf { isEpisode },
+                chosenFrom = origin,
             )
             val playbackKey = customUrl ?: channel.stableKey
             // Beside the opening rather than before it (`BUG-072`): this is a request to the panel, and
@@ -339,6 +343,7 @@ class PlayerViewModel(
                     subtitles = subtitleRepository.forTitle(channel.sourceId, playbackKey),
                 ),
                 sitting,
+                opening,
             )
         }
     }
@@ -538,10 +543,18 @@ class PlayerViewModel(
      *
      * Checked after the wait rather than before it, since leaving is one of the things that can
      * happen while waiting.
+     *
+     * @param opening what [item] is, when it is another title than the one before. It becomes what is
+     *   [playing] here and not a line sooner: until now the engine has the one before, and its place
+     *   would be written down under this one's name (`BUG-134`).
      */
-    private suspend fun prepare(item: PlayableItem, startedIn: Int) {
+    private suspend fun prepare(item: PlayableItem, startedIn: Int, opening: PlayingItem? = null) {
         inForeground.first { it }
         if (startedIn != sitting) return
+        if (opening != null) {
+            playing = opening
+            recorded = false
+        }
         prepared = item
         controller.prepare(item)
     }
@@ -698,7 +711,7 @@ class PlayerViewModel(
                 kind = playing.kind,
                 title = playing.title,
                 fraction = fraction,
-                origin = chosenFrom,
+                origin = playing.chosenFrom,
             )
         }
     }

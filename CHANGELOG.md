@@ -157,6 +157,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   when a film was left stood over the next one.
 - **Moving a category to the top of the list no longer shuts the list (`BUG-133`),** and one that is
   moved past the edge of the box stays in sight.
+- **An episode that runs into the next one is counted as watched (`BUG-134`),** and its place is no
+  longer written down under the next one's name.
 
 ### Added
 

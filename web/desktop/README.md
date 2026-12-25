@@ -71,4 +71,4 @@ browser instead of a window.
 
 ## What has been tried
 
-Windows 11. The macOS and Linux builds have not been made or opened yet.
+Windows 11. The macOS and Linux builds are made by the same workflow, and nobody has opened one yet.

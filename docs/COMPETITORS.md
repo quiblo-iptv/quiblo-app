@@ -7,6 +7,12 @@ honestly: **why would somebody choose Quiblo, and where would they be right not 
 competitor is ahead, that is written down as being ahead. The numbers are what the repositories
 said on the date above and go stale — re-read them before quoting them.
 
+**Quiblo's own column has moved since.** As of 0.39.0, on 2026-12-25, it also runs on Windows, macOS,
+Linux, LG webOS from version 5 and Samsung Tizen from version 5.5, all as previews
+([`PLAN-WEB.md`](PLAN-WEB.md)). The Android apps were not rebuilt for it, which is what the last section
+warns against: the other platforms have a web app of their own. The rest of this page is as it was read on
+2026-08-17.
+
 | | **Quiblo** | **Extreme-InfiniTV** | **IPTVnator** | **ZUI IPTV Player** |
 |---|---|---|---|---|
 | Platforms | Android phone + Android TV | Windows, macOS, Linux, Android (phone/tablet/TV), web | Windows, macOS, Linux (Electron), PWA, Docker | LG webOS only |

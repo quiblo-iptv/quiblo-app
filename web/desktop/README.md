@@ -37,7 +37,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 In a debug build `QUIBLO_PHONE_ADDRESS=127.0.0.1` serves the phone's page to this computer alone. Otherwise it is
-served on the home network, and Windows asks whether to allow that the first time.
+served on the home network. Windows keeps phones away from it until a rule in its firewall lets them in, so the program
+asks for that rule before it shows the first code: it starts itself once more as an administrator, with
+`--let-phones-in`, adds a rule for itself and for devices on the same network, and ends. A copy in another folder is
+another program to Windows and asks again. To take the rule away:
+`netsh advfirewall firewall delete rule name=Quiblo`, as an administrator.
 
 ## It does not open
 

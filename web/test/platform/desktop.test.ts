@@ -115,6 +115,13 @@ describe('the phone', () => {
     return { ...program, phone, started: phone.start('remote', handlers) }
   }
 
+  it('is let in by the program, and an answer that is none is no', async () => {
+    const { platform, last } = await desktop({ phone_can_come: () => false, let_phone_come: () => undefined })
+    expect(await platform.phone?.door?.isOpen()).toBe(false)
+    expect(await platform.phone?.door?.open()).toBe(false)
+    expect(last()?.[0]).toBe('let_phone_come')
+  })
+
   it('gets a link, and what it sends is told', async () => {
     const heard: unknown[] = []
     const form = { name: '', url: 'https://example.invalid', username: '', password: '', tmdbKey: '' }

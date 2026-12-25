@@ -198,7 +198,8 @@ Nothing else: file access goes through the system
 document picker, so no storage permission is needed.
 
 On a computer, the program listens on the home network only while the code for a phone is on the screen or a phone is
-the remote. What the phone sends is sealed with a key that is only in that code.
+the remote. What the phone sends is sealed with a key that is only in that code. On Windows it asks you first, once,
+and adds one rule to the firewall: for Quiblo alone, and for devices on your own network.
 
 Xtream credentials are stored encrypted on-device and are never written to logs, export
 files, or crash traces.

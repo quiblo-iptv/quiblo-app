@@ -763,3 +763,23 @@ permission cannot open a playlist on the computer beside it, which v1.0 could al
 
 **What this amends.** **AC-NFR-04**. It is asked for when a source at such an address is about to load, or when the
 television shows its QR code, and never otherwise. A viewer whose playlists are on the internet does not see it.
+
+### Amendment 18 — the desktop program may ask to open Windows' firewall for itself (2026-12-25)
+
+**Ships in.** The next release.
+**Release class.** Minor (`FEAT-050`).
+
+**Decision.** On Windows the program may start itself once as an administrator, to add one rule to the firewall. It does
+so only when somebody presses *Allow* where the QR code would be, and Windows asks them again.
+
+**Rationale.** Amendments 14 and 16 give the desktop a page for a phone, and Windows keeps the phone out. Its own
+question is easy to miss, is asked once, and turns into a no when it is closed. The other way is to send people into
+the firewall's settings, where the easy thing to do is to turn all of it off.
+
+**What this amends.** Amendment 15, under which the program had no use for an administrator. The rule is for Quiblo
+alone, for TCP, and for devices on the same network.
+
+**What does not change.** The program listens only while a code is on the screen or a phone is the remote. It never runs
+as an administrator: what does is a second start that adds the rule and ends.
+
+AC-REMOTE-07 is added to `ACCEPTANCE.md`.

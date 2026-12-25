@@ -7,6 +7,8 @@
     "allow-relays",
     "allow-request",
     "allow-cancel-request",
+    "allow-phone-can-come",
+    "allow-let-phone-come",
     "allow-start-phone",
     "allow-stop-phone",
     "allow-open-outside",

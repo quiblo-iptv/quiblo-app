@@ -90,6 +90,8 @@ export interface PhoneSetup {
 }
 
 export interface PhoneLink {
+  /** What may keep a phone out before it has said a word: the firewall. Absent where nothing does. */
+  readonly door?: PhoneDoor
   /**
    * Starts listening and gives the link for the QR code.
    *
@@ -97,6 +99,12 @@ export interface PhoneLink {
    */
   start(purpose: 'setup' | 'remote', handlers: PhoneHandlers): Promise<string>
   stop(): void
+}
+
+export interface PhoneDoor {
+  isOpen(): Promise<boolean>
+  /** Has the system ask its owner, and gives how it is afterwards. */
+  open(): Promise<boolean>
 }
 
 export interface PhoneHandlers {

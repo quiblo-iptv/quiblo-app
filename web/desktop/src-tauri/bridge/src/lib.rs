@@ -8,8 +8,10 @@
 //! - [`request`] asks a provider for something, past the rules a web view has about other hosts.
 //! - [`relay`] hands streams and pictures to the program's own window, and to nobody else.
 //! - [`phone`] is the page a phone opens from a QR code, while the code is wanted.
+//! - [`firewall`] tells whether Windows would let that phone in.
 
 mod client;
+pub mod firewall;
 mod home;
 mod key;
 pub mod phone;

@@ -163,6 +163,10 @@ async function phoneLink(tauri: Tauri): Promise<PhoneLink> {
     return answer
   }
   return {
+    door: {
+      isOpen: async () => (await tauri.invoke('phone_can_come')) !== false,
+      open: async () => (await tauri.invoke('let_phone_come')) === true,
+    },
     start: async (purpose, wanted) => {
       handlers = wanted
       const link = await inTurn('start_phone', { purpose }).catch(() => {

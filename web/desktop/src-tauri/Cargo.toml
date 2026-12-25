@@ -45,6 +45,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.13", features = [] }
 
+[target.'cfg(windows)'.dependencies]
+runas = "1.2"
+windows-registry = "0.101"
+
 [profile.release]
 codegen-units = 1
 lto = true

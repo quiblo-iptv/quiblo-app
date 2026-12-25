@@ -126,4 +126,12 @@ export const DESKTOP_LICENCES: readonly Licence[] = [
   ),
   crate('netdev', 'netdev', MIT, 'https://github.com/shellrow/netdev', 'Finds this computer on the home network.'),
   crate('Serde', 'serde, serde_json', EITHER, 'https://serde.rs', 'Reads and writes JSON.'),
+  crate(
+    'runas', 'runas', 'Apache License 2.0', 'https://github.com/mitsuhiko/rust-runas',
+    'Has Windows ask you before a phone is let in.',
+  ),
+  crate(
+    'windows-registry', 'windows-registry', EITHER, 'https://github.com/microsoft/windows-rs',
+    'Reads whether the firewall of Windows lets a phone in.',
+  ),
 ]

@@ -10,6 +10,9 @@
 // No console behind the window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod firewall;
+
 use quiblo_bridge::phone::{PhoneServer, Purpose};
 use quiblo_bridge::relay::Relay;
 use quiblo_bridge::request::{Fetcher, Reason, Request};
@@ -63,6 +66,26 @@ async fn request(fetcher: State<'_, Fetcher>, id: u32, request: Request) -> Resu
 #[tauri::command]
 fn cancel_request(fetcher: State<Fetcher>, id: u32) {
     fetcher.cancel(id);
+}
+
+/// Whether the system's firewall lets a phone in. Only Windows keeps one out without a question that can be answered.
+#[tauri::command]
+async fn phone_can_come() -> bool {
+    // Without a home network there is something else to say first.
+    #[cfg(windows)]
+    if listening_address().is_some_and(|it| !it.is_loopback()) {
+        return tauri::async_runtime::spawn_blocking(firewall::is_open).await.unwrap_or(true);
+    }
+    true
+}
+
+/// Has the system ask its owner to let phones in. Gives the answer when there is one.
+#[tauri::command]
+async fn let_phone_come() -> bool {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(firewall::ask).await.unwrap_or(false);
+    #[cfg(not(windows))]
+    true
 }
 
 /// Gives the link for the QR code, and none when this computer is on no network a phone could be on.
@@ -120,6 +143,10 @@ fn exit(app: AppHandle) {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some(firewall::ARGUMENT) {
+        std::process::exit(firewall::add_rule());
+    }
     // There is no window to say it in, so without this the program would be opened and nothing would happen.
     if let Err(error) = tauri::webview_version() {
         eprintln!("No web view: {error}");
@@ -135,6 +162,8 @@ fn main() {
             relays,
             request,
             cancel_request,
+            phone_can_come,
+            let_phone_come,
             start_phone,
             stop_phone,
             open_outside,

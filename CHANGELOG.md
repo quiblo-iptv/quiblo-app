@@ -15,6 +15,13 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Added
+
+- **On Windows, one *Allow* inside Quiblo lets your phone in (`FEAT-050`).** The firewall of Windows
+  used to keep phones away from the QR code's page without saying so. Quiblo now looks first, and
+  when it would, the screen has an *Allow* button. Press it, say Yes to Windows, and the code
+  appears. It is for Quiblo alone and for devices on your own network.
+
 ## 0.38.0
 
 ### Fixed

@@ -6,8 +6,18 @@
 use tauri_build::{AppManifest, Attributes};
 
 /// Named here, so that the page may call these and `capabilities/main.json` has to say so.
-const COMMANDS: &[&str] =
-    &["relays", "request", "cancel_request", "start_phone", "stop_phone", "open_outside", "toggle_full_screen", "exit"];
+const COMMANDS: &[&str] = &[
+    "relays",
+    "request",
+    "cancel_request",
+    "phone_can_come",
+    "let_phone_come",
+    "start_phone",
+    "stop_phone",
+    "open_outside",
+    "toggle_full_screen",
+    "exit",
+];
 
 fn main() {
     // `tauri.conf.json` takes the version from it.

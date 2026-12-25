@@ -158,6 +158,7 @@ apply to these apps wherever `PLAN-WEB.md` §6 does not take the thing they desc
 | AC-REMOTE-04 | The phone app offers itself to a television as a Bluetooth keyboard, reconnects to one it knows, and types a whole address into the field that has the focus. |
 | AC-REMOTE-05 | Bluetooth permissions are asked for when the remote is opened and at no other time. Refusing them costs the remote and nothing else. |
 | AC-REMOTE-06 | Leaving the remote's screen lets go of the television. |
+| AC-REMOTE-07 | On Windows, where the firewall would keep a phone out, *Allow* in the program and Yes in Windows' question are all it takes. Nothing listens before that, a No is said on the screen, and the rule is for Quiblo and the same network only. |
 
 ## AC-META — Film and series information
 

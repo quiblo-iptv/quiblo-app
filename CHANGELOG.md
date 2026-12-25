@@ -176,6 +176,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Quiblo for Windows, macOS and Linux (`FEAT-047`).** Installed like any other program, with
   nothing to host. Scan the QR code on its screen and your phone fills in your account, or becomes
   its remote, in the phone's own browser with nothing to install.
+- **A package for LG televisions (`FEAT-048`), as a preview.** An `.ipk` for sets from 2020 on, on
+  the releases page. It is installed in LG's developer mode, and `web/webos/README.md` has the
+  steps.
 
 ## 0.37.0
 

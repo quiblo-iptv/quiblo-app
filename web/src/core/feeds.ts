@@ -92,13 +92,18 @@ export function createFeeds(
   /** Every title the provider has under one of [titles]' names, and of two the one from the same year. */
   async function carried(kind: MediaKind, titles: readonly PopularTitle[]): Promise<(Channel | null)[]> {
     const names = titles.map((it) => cleanedForSearch(it.title).toLowerCase())
-    const found = new Map<string, Channel[]>(names.filter(Boolean).map((name) => [name, []]))
+    // `Wonder Woman 1984`, in a catalogue that does not say when it was made, has had its name read as a date (BUG-135).
+    const dated = titles.map((it) => titleIdentity(it.title))
+    const found = new Map<string, Channel[]>([...names, ...dated.map((it) => it.searchTitle)].filter(Boolean).map((name) => [name, []]))
     for (const channel of catalogue.shelves()[kind].channels) {
       if (channel.searchTitle && catalogue.isReadable(channel)) found.get(channel.searchTitle)?.push(channel)
     }
     return titles.map(({ year }, index) => {
       const copies = found.get(names[index] ?? '') ?? []
-      return copies.find((channel) => channel.identityYear === year) ?? copies[0] ?? null
+      const named = dated[index]
+      const namesakes = named?.year ? found.get(named.searchTitle) ?? [] : []
+      return copies.find((channel) => channel.identityYear === year) ?? copies[0] ??
+        namesakes.find((channel) => channel.identityYear === named?.year) ?? null
     })
   }
 

@@ -213,7 +213,7 @@ describe('what is popular', () => {
     library.titles.feed(id).map((it) => [it.position, it.rank, it.title, it.channel?.name ?? null])
 
   async function ranked(films: () => string | number, series: () => string | number = () => ranking()) {
-    const made = await watching({ ...listed('VOD', ['Dune (1984)', 'Dune (2021) [4K]', 'Heat']), ...listed('SERIES', ['Severance']) })
+    const made = await watching({ ...listed('VOD', ['Dune (1984)', 'Dune (2021) [4K]', 'Heat', 'Wonder Woman', 'Wonder Woman 1984 4K', 'Death Race']), ...listed('SERIES', ['Severance']) })
     popular(made, films, series)
     await settled(made.library.titles.saveKey('key'))
     await settled(made.library.titles.refreshFeeds())
@@ -232,6 +232,11 @@ describe('what is popular', () => {
     const again = await made.reopened()
     await again.profiles.select(1)
     expect(again.titles.feed('POPULAR_MOVIES')).toHaveLength(2)
+  })
+
+  it('finds a film that is named after a year, and not the one without it (BUG-135)', async () => {
+    const made = await ranked(() => ranking('Wonder Woman 1984', 'Death Race 2000'))
+    expect(row(made)).toEqual([[0, 1, 'Wonder Woman 1984', 'Wonder Woman 1984 4K'], [1, 2, 'Death Race 2000', null]])
   })
 
   it('is ten of each kind', async () => {

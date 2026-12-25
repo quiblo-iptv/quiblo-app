@@ -159,6 +159,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   moved past the edge of the box stays in sight.
 - **An episode that runs into the next one is counted as watched (`BUG-134`),** and its place is no
   longer written down under the next one's name.
+- **A popular film named after a year, such as *Wonder Woman 1984*, is found in the catalogue
+  (`BUG-135`).**
 
 ### Added
 

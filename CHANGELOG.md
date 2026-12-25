@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.38.0
+
 ### Fixed
 
 - **A slow provider no longer empties your films (`BUG-071`).** Every launch asks your provider what

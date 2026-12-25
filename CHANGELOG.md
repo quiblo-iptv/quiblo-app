@@ -169,6 +169,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   that takes a Bluetooth keyboard. Type a long address on the phone and it lands in the field on the
   television. Nothing is installed on the television. New in this release and not yet tried on many
   sets, so tell us about yours.
+- **Quiblo for computers, LG and Samsung televisions (`FEAT-045`).** The television app again, with
+  the same screens, built for everything that is not Android and driven with four arrows, OK and
+  Back. **These are previews.** Nobody on this project owns an LG or a Samsung, so neither has run
+  on a real one yet: if you have one, we would like to hear.
 
 ## 0.37.0
 

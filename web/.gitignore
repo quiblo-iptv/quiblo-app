@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.ipk
+*.wgt
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+.media/
+.media-new/

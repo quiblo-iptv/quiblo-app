@@ -25,6 +25,9 @@ import java.security.KeyPair
 class KnownQuiblo(val id: ByteArray, val name: String, val key: SharedKey)
 
 sealed interface PhoneEvent {
+    /** Quiblo is there and the two do not know each other. Whoever holds the phone may want to change that. */
+    data class Met(val name: String) : PhoneEvent
+
     /** [number] is on both screens, and both ask whether it is the same. The answer here is [PhoneSide.confirm]. */
     data class Compare(val number: String) : PhoneEvent
 
@@ -48,6 +51,8 @@ sealed interface PhoneEvent {
 class PhoneSide(
     private val phoneName: String,
     private val known: (quibloId: ByteArray) -> KnownQuiblo?,
+    /** Whether this Quiblo was chosen on the phone. One that only happens to be near is asked nothing but its name. */
+    private val mayPair: Boolean = true,
     private val chance: Chance = Chance.SYSTEM,
 ) {
     private var quiblo: QuibloCard? = null
@@ -73,7 +78,7 @@ class PhoneSide(
             Message.Kind.NO -> Heard(event = PhoneEvent.Refused, isOver = true)
             Message.Kind.OPENED -> opened(message)
             // Forgotten over there, so it is as the first time.
-            Message.Kind.UNKNOWN -> Heard(pair())
+            Message.Kind.UNKNOWN -> pairOrLeave()
             Message.Kind.CLOSED -> Heard(event = PhoneEvent.NotWaiting, isOver = true)
             Message.Kind.BYE -> Heard(isOver = true)
             else -> throw NoSense()
@@ -117,8 +122,11 @@ class PhoneSide(
         val all = (high shl Byte.SIZE_BITS) or low
         val buttons = RemoteButton.entries.filter { all shr it.ordinal and 1 == 1 }.toSet()
         quiblo = QuibloCard(id, String(message.rest()), buttons)
-        return Heard(known(id)?.let { open(it.key) } ?: pair())
+        return known(id)?.let { Heard(open(it.key)) } ?: pairOrLeave()
     }
+
+    private fun pairOrLeave(): Heard<PhoneEvent> =
+        if (mayPair) Heard(pair()) else Heard(event = PhoneEvent.Met(quiblo?.name.orEmpty()), isOver = true)
 
     private fun pair(): ByteArray {
         val mine = Pairing(chance.keyPair(), chance.nonce())

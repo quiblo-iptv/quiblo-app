@@ -64,16 +64,23 @@ class TvSettingsOpensWithTheRemoteTest {
 
     @Test
     fun `settings open with the remote on the half that is showing`() {
-        showSettings(cameFromSources = false)
+        showSettings()
 
         compose.onNodeWithText(PROFILE).assertIsFocused()
     }
 
     @Test
     fun `back from the playlists, the remote is on what opened them`() {
-        showSettings(cameFromSources = true)
+        showSettings(cameFrom = TvSettingsDoor.SOURCES)
 
         compose.onNodeWithText(MANAGE).assertIsFocused()
+    }
+
+    @Test
+    fun `back from Quiblo Remote, the remote is on what opened it`() {
+        showSettings(cameFrom = TvSettingsDoor.REMOTE)
+
+        compose.onNodeWithText(OPEN).assertIsFocused()
     }
 
     @Test
@@ -91,7 +98,7 @@ class TvSettingsOpensWithTheRemoteTest {
     /** `BUG-129`: this row said *Vod*, which is what the code calls a film. */
     @Test
     fun `the categories of films are offered as Movies`() {
-        showSettings(cameFromSources = false)
+        showSettings()
 
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(CATEGORIES_FOR))
 
@@ -100,7 +107,7 @@ class TvSettingsOpensWithTheRemoteTest {
     }
 
     /** With the app's own graph, because the screen asks it for four ViewModels. */
-    private fun showSettings(cameFromSources: Boolean) {
+    private fun showSettings(cameFrom: TvSettingsDoor? = null) {
         startKoin {
             androidContext(ApplicationProvider.getApplicationContext())
             modules(tvModules)
@@ -111,7 +118,7 @@ class TvSettingsOpensWithTheRemoteTest {
                 onOpenSources = {},
                 activeProfileName = null,
                 onSwitchProfile = {},
-                cameFromSources = cameFromSources,
+                cameFrom = cameFrom,
             )
         }
         compose.waitForIdle()
@@ -126,6 +133,9 @@ class TvSettingsOpensWithTheRemoteTest {
 
         /** From `tv_settings_sources_manage`. */
         const val MANAGE = "Manage"
+
+        /** From `tv_remote_open`. */
+        const val OPEN = "Open"
 
         /** From `tv_sources_add_phone`. */
         const val FROM_PHONE = "Add one from your phone"

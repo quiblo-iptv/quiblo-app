@@ -205,6 +205,11 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_remote_step_number">3. A number comes up here and on the phone. If it is the same one, say yes on both.</string>
     <string name="tv_remote_private">Only the phones you say yes to can press anything here. After the first time they connect by themselves.</string>
     <string name="tv_remote_starting">Getting Bluetooth ready…</string>
+    <string name="tv_remote_ask">Android asks before a phone may find this television. Press Allow, and say yes to Nearby devices.</string>
+    <string name="tv_remote_ask_detail">If nothing is asked, allow Nearby devices for Quiblo in the television’s own settings.</string>
+    <string name="tv_remote_allow">Allow</string>
+    <string name="tv_remote_off">Bluetooth is off on this television. Turn it on in the television’s own settings, and this screen carries on by itself.</string>
+    <string name="tv_remote_none">This television has no Bluetooth that a phone can find.</string>
     <string name="tv_remote_question">%1$s wants to be the remote. Does it show this number?</string>
     <string name="tv_remote_question_detail">Say no if you are not holding that phone, or if its number is another one.</string>
     <string name="tv_remote_yes">Yes, the same number</string>

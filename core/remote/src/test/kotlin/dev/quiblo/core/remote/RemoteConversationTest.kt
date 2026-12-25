@@ -40,8 +40,8 @@ class RemoteConversationTest {
         isWaitingForNew = { isWaitingForNew },
     )
 
-    private fun phone(name: String = "A phone") =
-        PhoneSide(name, known = { id -> quiblos.firstOrNull { it.id.contentEquals(id) } })
+    private fun phone(name: String = "A phone", mayPair: Boolean = true) =
+        PhoneSide(name, known = { id -> quiblos.firstOrNull { it.id.contentEquals(id) } }, mayPair = mayPair)
 
     /** Carries what each side answers to the other until one of them has nothing to say. */
     private fun carry(
@@ -102,6 +102,20 @@ class RemoteConversationTest {
             PhoneEvent.Connected("Quiblo on the wall", setOf(RemoteButton.UP, RemoteButton.MUTE)),
             connectedHere.single(),
         )
+    }
+
+    @Test
+    fun `a Quiblo that only happens to be near is asked nothing but its name`() {
+        val near = quiblo()
+        val (there, here) = phone(mayPair = false).let { carry(it.start(), near, it) }
+        assertTrue(there.isEmpty())
+        assertEquals(PhoneEvent.Met("Quiblo on the wall"), here.single())
+
+        // And one that has forgotten this phone is only near again.
+        pair(quiblo(), phone())
+        phones.clear()
+        val (_, again) = phone(mayPair = false).let { carry(it.start(), near, it) }
+        assertEquals(PhoneEvent.Met("Quiblo on the wall"), again.single())
     }
 
     @Test

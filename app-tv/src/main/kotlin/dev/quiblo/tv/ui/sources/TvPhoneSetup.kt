@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -104,8 +105,8 @@ internal fun TvPhoneSetup(
     val link = rememberPhoneLink(attempt, address, onForm)
 
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-        QrPanel(link)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.width(TEXT_WIDTH)) {
+        QrPanel((link as? PhoneLink.Ready)?.link)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.width(QR_TEXT_WIDTH)) {
             when (link) {
                 PhoneLink.NoNetwork -> Line(stringResource(R.string.tv_setup_no_network))
                 PhoneLink.NotAllowed -> Line(stringResource(R.string.tv_setup_not_allowed))
@@ -180,25 +181,28 @@ private fun rememberPhoneLink(
     return link
 }
 
+/** The code for [text], or [instead] in its place while there is none. */
 @Composable
-private fun QrPanel(link: PhoneLink) {
+internal fun QrPanel(text: String?, instead: String? = null) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(QR_SIZE)
             .background(
-                color = if (link is PhoneLink.Ready) Color.White else Color.White.copy(alpha = 0.06f),
+                color = if (text != null) Color.White else Color.White.copy(alpha = 0.06f),
                 shape = RoundedCornerShape(12.dp),
             ),
     ) {
-        if (link is PhoneLink.Ready) {
+        if (text != null) {
             val description = stringResource(R.string.tv_setup_code_description)
             QrCode(
-                text = link.link,
+                text = text,
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics { contentDescription = description },
             )
+        } else if (instead != null) {
+            Text(text = instead, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -228,7 +232,7 @@ private fun QrCode(text: String, modifier: Modifier = Modifier) {
 internal fun qrModules(text: String): ByteMatrix = Encoder.encode(text, ErrorCorrectionLevel.M).matrix
 
 @Composable
-private fun Line(text: String, isQuiet: Boolean = false) {
+internal fun Line(text: String, isQuiet: Boolean = false) {
     Text(
         text = text,
         color = Color.White.copy(alpha = if (isQuiet) 0.5f else 0.8f),
@@ -239,4 +243,4 @@ private fun Line(text: String, isQuiet: Boolean = false) {
 
 private const val QUIET_MODULES = 4
 private val QR_SIZE = 264.dp
-private val TEXT_WIDTH = 424.dp
+internal val QR_TEXT_WIDTH = 424.dp

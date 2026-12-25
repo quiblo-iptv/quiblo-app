@@ -40,8 +40,8 @@ import org.koin.core.module.Module
  * are the assembly points and neither may depend on the other — and where the lists genuinely
  * diverge, that divergence is visible here rather than hidden behind a flag in a common module.
  *
- * [tvUpdateModule] is the one divergence: checking for a newer APK is something a television
- * needs and a phone with a store does not.
+ * [tvUpdateModule] is one divergence: checking for a newer APK is something a television
+ * needs and a phone with a store does not. [tvRemoteModule] is the other: only a television has a remote.
  */
 val tvModules: List<Module> = listOf(
     databaseModule,
@@ -57,4 +57,5 @@ val tvModules: List<Module> = listOf(
     vodModule,
     syncModule,
     tvUpdateModule,
+    tvRemoteModule,
 )

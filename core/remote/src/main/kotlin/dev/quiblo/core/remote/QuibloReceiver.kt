@@ -99,6 +99,9 @@ class QuibloReceiver(
         return its.map { (link, it) -> Outgoing(link, it.side.goodbye()) }.onEach { gone(it.link) }
     }
 
+    /** Nobody is to press anything any more, and whatever is held down is let go of. */
+    fun close() = links.keys.toList().forEach(::gone)
+
     private fun ask(link: String?) {
         asking = link
         if (link == null) show(state.copy(question = null))

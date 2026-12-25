@@ -108,8 +108,10 @@ import dev.quiblo.tv.ui.live.TvLiveScreen
 import dev.quiblo.tv.ui.player.TvPlaybackRequest
 import dev.quiblo.tv.ui.player.TvPlayerScreen
 import dev.quiblo.tv.ui.profiles.TvProfileScreen
+import dev.quiblo.tv.ui.remote.TvRemoteScreen
 import dev.quiblo.tv.ui.search.TvSearchScreen
 import dev.quiblo.tv.ui.series.TvSeriesScreen
+import dev.quiblo.tv.ui.settings.TvSettingsDoor
 import dev.quiblo.tv.ui.settings.TvSettingsScreen
 import dev.quiblo.tv.ui.settings.TvUpdatePrompt
 import dev.quiblo.tv.ui.sources.TvSourcesScreen
@@ -480,9 +482,12 @@ private fun TvContent(
  */
 private fun SnapshotStateList<TvOverlay>.popRestoringCursor() {
     val leaving = removeLastOrNull() ?: return
-    if (leaving is TvOverlay.Sources && lastOrNull() is TvOverlay.Settings) {
-        this[lastIndex] = TvOverlay.Settings(cameFromSources = true)
+    val door = when (leaving) {
+        TvOverlay.Sources -> TvSettingsDoor.SOURCES
+        TvOverlay.Remote -> TvSettingsDoor.REMOTE
+        else -> null
     }
+    if (door != null && lastOrNull() is TvOverlay.Settings) this[lastIndex] = TvOverlay.Settings(cameFrom = door)
     val episode = (leaving as? TvOverlay.Playing)?.request as? TvPlaybackRequest.Episode ?: return
     val beneath = lastOrNull() as? TvOverlay.Series ?: return
     this[lastIndex] = beneath.copy(focusEpisodeId = episode.episodeId)
@@ -578,7 +583,8 @@ private fun TvOverlayScreen(
         is TvOverlay.Settings -> TvSettingsScreen(
             onBack = onPop,
             onOpenSources = { onPush(TvOverlay.Sources) },
-            cameFromSources = overlay.cameFromSources,
+            onOpenRemote = { onPush(TvOverlay.Remote) },
+            cameFrom = overlay.cameFrom,
             activeProfileName = activeProfileName,
             // Straight back to the chooser: there is nothing to confirm, and whatever was on
             // screen belonged to the profile being left.
@@ -591,6 +597,11 @@ private fun TvOverlayScreen(
         // name for itself. It used to name it, and that was the only reason the two-step
         // journey worked anywhere in this app.
         TvOverlay.Sources -> TvSourcesScreen(
+            onBack = onPop,
+            modifier = Modifier.padding(SCREEN_PADDING),
+        )
+
+        TvOverlay.Remote -> TvRemoteScreen(
             onBack = onPop,
             modifier = Modifier.padding(SCREEN_PADDING),
         )
@@ -653,9 +664,10 @@ private sealed interface TvOverlay {
 
     data class Movie(val channel: Channel, val origin: WatchOrigin = WatchOrigin.ROW) : TvOverlay
 
-    /** @param cameFromSources whether the playlists were open over it, so the remote goes back to what opened them. */
-    data class Settings(val cameFromSources: Boolean = false) : TvOverlay
+    /** @param cameFrom what was open over it, so the remote goes back to what opened that. */
+    data class Settings(val cameFrom: TvSettingsDoor? = null) : TvOverlay
     data object Sources : TvOverlay
+    data object Remote : TvOverlay
 }
 
 /** The tab bar and whichever catalogue is selected beneath it. */

@@ -63,9 +63,9 @@ class XtreamCategoryFailureTest {
     private class FakeBlockStore : PanelBlockStore {
         private var blockedUntil = 0L
 
-        override suspend fun blockedUntil(): Long = blockedUntil
+        override suspend fun blockedUntil(panel: String): Long = blockedUntil
 
-        override suspend fun setBlockedUntil(epochMillis: Long) {
+        override suspend fun setBlockedUntil(panel: String, epochMillis: Long) {
             blockedUntil = epochMillis
         }
     }

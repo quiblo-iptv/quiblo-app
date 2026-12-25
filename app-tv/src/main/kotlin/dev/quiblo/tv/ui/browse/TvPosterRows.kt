@@ -22,6 +22,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -72,7 +73,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
@@ -111,6 +114,7 @@ import dev.quiblo.tv.ui.common.TvFocusSlideHost
 import dev.quiblo.tv.ui.common.focusFrame
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.rememberArtworkChain
+import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -173,20 +177,21 @@ fun TvPosterRows(
  * above them, and a heading over a grid of everything would say "everything".
  */
 @Composable
-private fun TvMergedGrid(
+internal fun TvMergedGrid(
     kind: MediaKind,
     onPlay: (List<Channel>, Int) -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val viewModel: BrowseViewModel = koinViewModel(
+    viewModel: BrowseViewModel = koinViewModel(
         // Its own key, because it is its own feed: the shelves' ViewModel is built with a scope
         // that caps per category, and sharing the key would hand this screen that answer.
         // not display text: a Koin scope key, never rendered.
         key = "tv-merged-${kind.name}",
         parameters = { browseParams(kind) },
-    )
+    ),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val items = viewModel.pagedItems.collectAsLazyPagingItems()
+    val cursor = rememberReturnCursor(hasRows = items.itemCount > 0)
 
     /*
      * The grid's own loading state, read from Paging rather than from the screen state (`030` #1).
@@ -255,7 +260,11 @@ private fun TvMergedGrid(
                             tile = TvTile(channel),
                             rating = state.ratings[channel.stableKey],
                             fallbackArtworkUrl = state.posters[channel.stableKey],
-                            onClick = { onPlay(items.itemSnapshotList.items, index) },
+                            onClick = {
+                                cursor.open(channel.id)
+                                onPlay(items.itemSnapshotList.items, index)
+                            },
+                            focusRequester = cursor.requesterFor(channel.id),
                             // Matches the cell the grid measured. A tile wider than its column is a tile
                             // clipped down one side, and a focused one is clipped further.
                             posterWidth = GRID_POSTER_WIDTH,
@@ -818,7 +827,16 @@ private fun CategoryRow(
         // No content padding, and no spacing beyond what the items carry themselves. Both
         // used to live here; both now live inside the poster. See `Poster`.
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoRowBringIntoView) {
-            LazyRow(state = rowState) {
+            LazyRow(
+                state = rowState,
+                // Left and right walk the row and stop at its ends. Past the last of two search results there was
+                // room beside it, and Right took the remote to *Advanced*, up by the field (`BUG-128`).
+                modifier = Modifier
+                    .focusProperties {
+                        onExit = { if (requestedFocusDirection in ALONG_THE_ROW) cancelFocusChange() }
+                    }
+                    .focusGroup(),
+            ) {
                 itemsIndexed(items = items, key = { _, item -> item.tile.key }) { index, item ->
                     // Per poster on screen, not per category: a category row can hold hundreds
                     // of films, and only the handful the remote has actually reached are
@@ -1386,6 +1404,9 @@ private val HEADING_LINE_HEIGHT = 24.dp
 
 /** The tile's title line at 14sp, plus the 8dp above it. */
 private val TILE_TITLE_HEIGHT = 26.dp
+
+/** The two presses that stay in a row. */
+private val ALONG_THE_ROW = setOf(FocusDirection.Left, FocusDirection.Right)
 
 /** Air above the heading, and the one number in [ROW_CHROME_HEIGHT] that is spent on nothing. */
 private val HEADING_TOP_PADDING = 8.dp

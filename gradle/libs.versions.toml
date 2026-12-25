@@ -32,6 +32,8 @@ coil = "3.6.3"
 # Pinned rather than left to Ktor's transitive choice: :core:media now names OkHttp
 # directly, and the player and the API client must share one connection pool.
 okhttp = "5.5.1"
+# The encoder half only: it draws the QR code that sets a television up from a phone.
+zxing = "3.6.0"
 
 # Quality
 detekt = "1.23.8"
@@ -113,6 +115,9 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 
 # --- Images ---
+# --- QR code ---
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 

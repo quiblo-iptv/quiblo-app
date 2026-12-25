@@ -1,0 +1,9 @@
+{
+  "name": "quiblo-webos-tools",
+  "private": true,
+  "description": "LG's own packager, for web/scripts/package-webos.mjs.",
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6"
+  }
+}

@@ -59,10 +59,10 @@ class ProviderSubtitleFetchTest {
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ) = SubtitleRepository(
         dao = object : PickedSubtitleDao {
-            override suspend fun forTitle(stableKey: String): PickedSubtitleEntity? = null
+            override suspend fun forTitle(sourceId: Long, stableKey: String): PickedSubtitleEntity? = null
             override suspend fun all(): List<PickedSubtitleEntity> = emptyList()
             override suspend fun upsert(subtitle: PickedSubtitleEntity) = Unit
-            override suspend fun delete(stableKey: String) = Unit
+            override suspend fun delete(sourceId: Long, stableKey: String) = Unit
         },
         files = object : PickedSubtitleFiles {
             override fun nameOf(uri: String): String? = null

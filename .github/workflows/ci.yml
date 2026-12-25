@@ -49,6 +49,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
+      android: ${{ steps.classify.outputs.android }}
+      web: ${{ steps.classify.outputs.web }}
 
     steps:
       - name: Check out
@@ -71,7 +73,7 @@ jobs:
           # gate: see release-on-main.yml.
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "Not a pull request. Everything runs."
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            printf '%s\n' docs_only=false android=true web=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -90,23 +92,38 @@ jobs:
           # `docs/LICENSES.md` is deliberately **not** in this list even though it is a markdown
           # file in docs/. It is generated from the release runtime classpath and `licenceCheck`
           # compares the two, so editing it by hand is precisely the change that needs the build
-          # that would catch it.
+          # that would catch it. `docs/LICENSES-DESKTOP.md` is the same for the desktop program.
           #
           # `.github/**` is not here either. A workflow change is not user-facing and not app
           # code, and it is the one kind of change whose whole risk is that it does not work —
           # this file's own history has an entry where a broken block scalar published nothing
           # and looked like success.
-          ALLOWED='^(docs/(?!LICENSES\.md)[^/]*\.md|agile/.*\.md|[^/]*\.md|LICENSE)$'
+          ALLOWED='^(docs/(?!LICENSES(-DESKTOP)?\.md)[^/]*\.md|agile/.*\.md|[^/]*\.md|LICENSE)$'
 
           OUTSIDE=$(echo "$CHANGED" | grep -vP "$ALLOWED" || true)
 
           if [ -z "$OUTSIDE" ]; then
-            echo "::notice::Prose only — the Android build is skipped and the guards still run."
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Prose only — nothing is built and the guards still run."
+            printf '%s\n' docs_only=true android=false web=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Not prose only. These need a build:"
+          echo "$OUTSIDE" | sed 's/^/  /'
+          echo "docs_only=false" >> "$GITHUB_OUTPUT"
+
+          # Two codebases, and no Kotlin reads anything in `web/` or the desktop's inventory. The
+          # other way round it is not so: the web app copies its words out of the Android
+          # resources, the desktop program serves the television's page, and the version is shared.
+          if echo "$OUTSIDE" | grep -qvE '^(web/|docs/LICENSES-DESKTOP\.md$)'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Not prose only. These need the full build:"
-            echo "$OUTSIDE" | sed 's/^/  /'
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only the web app — the Android build is skipped."
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$OUTSIDE" | grep -qE '^(web/|docs/LICENSES-DESKTOP\.md$|\.github/|app/build\.gradle\.kts$|[^:]*/src/main/res/)'; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
           fi
 
   # The checks that are seconds rather than minutes, and that a prose change can still fail.
@@ -148,7 +165,7 @@ jobs:
 
       # AC-LEGAL-02. The sweep listed this as "re-checked on every CI run" while it was
       # in fact only ever run by hand, which is how a new module joins without headers.
-      - name: GPLv3 header on every Kotlin source file
+      - name: GPLv3 header on every source file
         run: |
           set -euo pipefail
           MISSING=0
@@ -157,12 +174,12 @@ jobs:
               echo "::error file=$f::Missing the GPLv3 header. See AC-LEGAL-02."
               MISSING=$((MISSING + 1))
             fi
-          done < <(git ls-files '*.kt')
+          done < <(git ls-files '*.kt' 'web/*.ts' 'web/*.tsx' 'web/*.mjs' 'web/*.css' 'web/*.html' 'web/*.rs')
           if [ "$MISSING" -gt 0 ]; then
-            echo "::error::$MISSING Kotlin file(s) have no GPLv3 header."
+            echo "::error::$MISSING source file(s) have no GPLv3 header."
             exit 1
           fi
-          echo "All tracked Kotlin files carry the GPLv3 header."
+          echo "All tracked source files carry the GPLv3 header."
 
       # AC-NFR-08 forbids user-facing strings outside strings.xml, and a domain enum's name is
       # one with extra steps. `MediaKind.VOD` reached the favourites rows as "VOD" and
@@ -280,7 +297,7 @@ jobs:
   build:
     name: Build, test and analyse
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
+    if: needs.scope.outputs.android != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -324,7 +341,9 @@ jobs:
       - name: Permissions in the merged manifests (AC-NFR-04)
         run: |
           set -euo pipefail
-          ALLOWED='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|WAKE_LOCK|FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED)|dev\.quiblo\.(player|tv)(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
+          ALLOWED='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_LOCAL_NETWORK|WAKE_LOCK|FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED)|dev\.quiblo\.(player|tv)(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
+          # The phone as a television's Bluetooth remote (FREEZE.md Amendment 16).
+          PHONE_ONLY='^android\.permission\.BLUETOOTH(_CONNECT|_ADVERTISE|_ADMIN)?$'
           TV_ONLY='^android\.permission\.REQUEST_INSTALL_PACKAGES$'
           # Test variants are excluded deliberately, not for convenience: the unit-test
           # manifest merges REORDER_TASKS from the test runner, and nothing in it is packaged
@@ -339,12 +358,11 @@ jobs:
           for m in $MANIFESTS; do
             while IFS= read -r p; do
               [ -z "$p" ] && continue
-              # The television's own list is the shared one plus the installer permission. The
-              # phone's is the shared one alone, which is what makes "television only" a fact
-              # rather than a sentence in a document.
+              # Each app's own list is the shared one plus what is its alone, which is what makes
+              # "television only" and "phone only" facts rather than sentences in a document.
               case "$m" in
                 app-tv/*) PERMITTED="$ALLOWED|$TV_ONLY" ;;
-                *) PERMITTED="$ALLOWED" ;;
+                *) PERMITTED="$ALLOWED|$PHONE_ONLY" ;;
               esac
               if ! printf '%s' "$p" | grep -qE "$PERMITTED"; then
                 echo "::error file=$m::Unexpected permission '$p'. AC-NFR-04 names every permitted permission; anything else needs examining and naming in FREEZE.md."
@@ -393,6 +411,58 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The app for the desktop, LG and Samsung (`FREEZE.md` Amendment 15). Minutes, and no Android.
+  #
+  # The window of the desktop program is not compiled here. It wants a web view's headers and a
+  # few minutes more, and what can go wrong in it is a hundred lines: `desktop.yml` builds it.
+  # Everything it does over a network is in `bridge`, which needs none of that.
+  web:
+    name: Web app and packages
+    needs: scope
+    if: needs.scope.outputs.web != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            web/webos/package-lock.json
+
+      - name: Types, tests and build
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check
+
+      - name: Television packages (AC-WEB-07)
+        working-directory: web
+        run: |
+          set -euo pipefail
+          (cd webos && npm ci --ignore-scripts)
+          npm run package:webos
+          npm run package:tizen
+
+      - name: The desktop program's requests, relay and phone page
+        working-directory: web/desktop/src-tauri
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo clippy --locked -p quiblo-bridge --all-targets -- -D warnings
+          cargo test --locked -p quiblo-bridge
+
+      - name: Licence attribution of the desktop program (AC-LEGAL-03)
+        working-directory: web
+        run: npm run crates -- --check
+
   # One name that always reports, whatever the run decided to do.
   #
   # This is the job a branch rule should require, and the reason it exists is the trap this whole
@@ -405,7 +475,7 @@ jobs:
   # must not. That distinction is the entire job.
   gate:
     name: Gate
-    needs: [scope, guards, build]
+    needs: [scope, guards, build, web]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -416,13 +486,14 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           GUARDS: ${{ needs.guards.result }}
           BUILD: ${{ needs.build.result }}
+          WEB: ${{ needs.web.result }}
           DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
         run: |
           set -euo pipefail
-          echo "scope=$SCOPE guards=$GUARDS build=$BUILD docs_only=${DOCS_ONLY:-unknown}"
+          echo "scope=$SCOPE guards=$GUARDS build=$BUILD web=$WEB docs_only=${DOCS_ONLY:-unknown}"
 
           FAILED=0
-          for result in "$SCOPE" "$GUARDS" "$BUILD"; do
+          for result in "$SCOPE" "$GUARDS" "$BUILD" "$WEB"; do
             case "$result" in
               success|skipped) ;;
               *) FAILED=1 ;;
@@ -435,6 +506,6 @@ jobs:
           fi
 
           if [ "${DOCS_ONLY:-}" = "true" ]; then
-            echo "::notice::Prose only. The guards passed and the Android build was not run — see the scope job for what was read."
+            echo "::notice::Prose only. The guards passed and nothing was built — see the scope job for what was read."
           fi
           echo "Gate green."

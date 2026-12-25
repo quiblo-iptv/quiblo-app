@@ -36,6 +36,7 @@ dependencies {
     implementation(projects.core.data)
     implementation(projects.core.model)
     implementation(projects.core.media)
+    implementation(projects.feature.designsystem)
 
     // The player's top bar is drawn at a phone's width under Robolectric. See `PlayerTopBarTest`.
     testImplementation(platform(libs.compose.bom))

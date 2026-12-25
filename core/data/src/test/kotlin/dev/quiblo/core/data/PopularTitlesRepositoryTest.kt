@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -81,7 +82,7 @@ class PopularTitlesRepositoryTest {
     @Test
     @DisplayName("two requests, and only when the held answer is forty hours old")
     fun `a fresh list is not refetched`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW - THIRTY_HOURS
+        coEvery { dao.fetchedAt(any()) } returns NOW - THIRTY_HOURS
         coEvery { dao.all() } returns emptyList()
 
         repository.popular(SOURCE_ID)
@@ -91,7 +92,7 @@ class PopularTitlesRepositoryTest {
 
     @Test
     fun `a stale list is refetched, once per catalogue`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW - FIFTY_HOURS
+        coEvery { dao.fetchedAt(any()) } returns NOW - FIFTY_HOURS
         coEvery { client.popular(any(), any()) } returns TmdbPopular.Titles(listOf(popular(1, "Dune")))
         coEvery { dao.all() } returns emptyList()
 
@@ -110,7 +111,7 @@ class PopularTitlesRepositoryTest {
     @Test
     @DisplayName("a refused week leaves last week's answer standing")
     fun `a refusal is never written down`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW - FIFTY_HOURS
+        coEvery { dao.fetchedAt(any()) } returns NOW - FIFTY_HOURS
         coEvery { client.popular(any(), any()) } returns
             TmdbPopular.Refused(TmdbAnswer.Refused(TmdbRefusal.RATE_LIMITED))
         coEvery { dao.all() } returns listOf(entity(kind = MediaKind.VOD, rank = 1, title = "Dune"))
@@ -123,6 +124,24 @@ class PopularTitlesRepositoryTest {
         assertEquals(listOf(7L), row.map { it.channelId })
     }
 
+    /** Films answered and series refused, on a new phone, left *Popular Series* missing for forty hours. */
+    @Test
+    @DisplayName("a list that was refused is asked for again, and the one that was answered is not")
+    fun `each list is as old as itself`() = runTest {
+        coEvery { dao.fetchedAt(MediaKind.VOD.name) } returns NOW
+        coEvery { dao.fetchedAt(MediaKind.SERIES.name) } returns null
+        coEvery { client.popular(any(), TmdbKind.SERIES) } returns
+            TmdbPopular.Refused(TmdbAnswer.Refused(TmdbRefusal.RATE_LIMITED)) andThen
+            TmdbPopular.Titles(listOf(popular(1, "Severance")))
+
+        assertFalse(repository.refreshIfStale())
+        assertTrue(repository.refreshIfStale())
+
+        coVerify(exactly = 2) { client.popular(any(), TmdbKind.SERIES) }
+        coVerify(exactly = 0) { client.popular(any(), TmdbKind.MOVIE) }
+        coVerify(exactly = 1) { dao.replaceKind(MediaKind.SERIES.name, any()) }
+    }
+
     /**
      * `023`: a title the provider does not carry keeps its place and says so.
      *
@@ -132,7 +151,7 @@ class PopularTitlesRepositoryTest {
     @Test
     @DisplayName("a title this provider does not carry keeps its place, without a channel")
     fun `titles the catalogue does not have are kept and marked`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW
+        coEvery { dao.fetchedAt(any()) } returns NOW
         coEvery { dao.all() } returns listOf(
             entity(kind = MediaKind.VOD, rank = 1, title = "Nothing Here"),
             entity(kind = MediaKind.VOD, rank = 2, title = "Dune"),
@@ -159,7 +178,7 @@ class PopularTitlesRepositoryTest {
      */
     @Test
     fun `ten of each are kept, counted by rank rather than by what matched`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW
+        coEvery { dao.fetchedAt(any()) } returns NOW
         coEvery { dao.all() } returns
             (1..20).map { entity(MediaKind.VOD, it, "Film $it") } +
             (1..20).map { entity(MediaKind.SERIES, it, "Show $it") }
@@ -190,7 +209,7 @@ class PopularTitlesRepositoryTest {
     @Test
     @DisplayName("a provider carrying none of it still gets the ranking, all of it unavailable")
     fun `nothing matched is still a row`() = runTest {
-        coEvery { dao.oldestFetchedAt() } returns NOW
+        coEvery { dao.fetchedAt(any()) } returns NOW
         coEvery { dao.all() } returns listOf(entity(MediaKind.VOD, 1, "Dune"))
         coEvery { channelDao.titlesForMetadata(SOURCE_ID, any(), any()) } returns emptyList()
 

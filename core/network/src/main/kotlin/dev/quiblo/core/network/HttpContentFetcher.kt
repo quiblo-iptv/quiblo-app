@@ -32,6 +32,7 @@ import io.ktor.http.charset
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -77,15 +78,22 @@ class HttpContentFetcher(
         return try {
             client.prepareGet(location.trim()).execute { response ->
                 when {
-                    response.status.isSuccess() -> FetchResult.Success(
-                        read(
+                    response.status.isSuccess() -> {
+                        val body = response.bodyAsChannel()
+                        val value = read(
                             FetchedBody(
                                 contentType = response.headers[HttpHeaders.ContentType],
-                                stream = response.bodyAsChannel().toInputStream(),
+                                stream = body.toInputStream(),
                                 charset = response.contentType()?.charset() ?: Charsets.UTF_8,
                             ),
-                        ),
-                    )
+                        )
+                        // A line that drops while the reader is behind it looks, from the stream,
+                        // exactly like the end of the file (`BUG-071`): what was read is a playlist
+                        // with its second half missing, and storing it deletes that half. Only the
+                        // channel knows which of the two happened.
+                        body.closedCause?.let { throw it }
+                        FetchResult.Success(value)
+                    }
 
                     response.status == HttpStatusCode.NotFound ->
                         FetchResult.Failure(SourceError.NotFound)
@@ -103,6 +111,9 @@ class HttpContentFetcher(
             FetchResult.Failure(SourceError.UnreachableHost)
         } catch (_: IOException) {
             FetchResult.Failure(SourceError.UnreachableHost)
+        } catch (cancellation: CancellationException) {
+            // Not a failure of the request: this coroutine was told to stop, and has to (`BUG-089`).
+            throw cancellation
         } catch (error: Exception) {
             // Deliberately opaque: the detail is for logs, never for the screen, and must
             // never carry a host or credential.

@@ -84,4 +84,27 @@ class XtreamUrlTest {
         assertEquals("$base/movie/user/pass/42.mkv", XtreamUrl.vodStream(base, "user", "pass", "42", "mkv"))
         assertEquals("$base/series/user/pass/42.mp4", XtreamUrl.seriesStream(base, "user", "pass", "42", ""))
     }
+
+    /** `BUG-083`: the account signed in, and nothing it listed played. */
+    @Test
+    fun `a password with a symbol in it stays one part of the path`() {
+        val base = "http://panel.example.invalid:8080"
+        val user = "some one"
+        val password = "a/b#c?d%e\\é"
+
+        val expected = "some%20one/a%2Fb%23c%3Fd%25e%5C%C3%A9"
+        assertEquals("$base/live/$expected/42.ts", XtreamUrl.liveStream(base, user, password, "42"))
+        assertEquals("$base/movie/$expected/42.mkv", XtreamUrl.vodStream(base, user, password, "42", "mkv"))
+        assertEquals("$base/series/$expected/42.mp4", XtreamUrl.seriesStream(base, user, password, "42", ""))
+        assertEquals("$base/live/$expected/42.ts", XtreamUrl.resolve(base, user, password, "xtream:live/42"))
+        assertEquals("$base/movie/$expected/42.mkv", XtreamUrl.resolve(base, user, password, "xtream:movie/42.mkv"))
+    }
+
+    @Test
+    fun `a password a path can hold is left as it was typed`() {
+        val base = "http://panel.example.invalid"
+        val password = "P4ss-w.o_r~d!$&'()*+,;=:@"
+
+        assertEquals("$base/live/user/$password/42.ts", XtreamUrl.liveStream(base, "user", password, "42"))
+    }
 }

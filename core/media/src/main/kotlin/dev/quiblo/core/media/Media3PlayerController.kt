@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -165,12 +166,28 @@ class Media3PlayerController(
     private var lastEngineCode: String? = null
 
     /**
+     * The error the last failed subtitle load ended with (`BUG-079`).
+     *
+     * A failure the player reports does not say which file it was about, and it carries this very
+     * object when it was about a subtitle. Written on the engine's playback thread.
+     */
+    @Volatile
+    private var subtitleLoadError: IOException? = null
+
+    /**
      * Rejoins of the live edge since this item last played (`BUG-036`).
      *
      * Not counted as retries — falling behind a live window is not the stream failing — but
      * bounded, so a server whose window is broken cannot keep the player rejoining forever.
      */
     private var liveEdgeRejoins = 0
+
+    /**
+     * When this channel last began to play, in uptime, and how many times running it has ended soon after
+     * (`BUG-104`). See [reconnectEndedChannel].
+     */
+    private var playingSinceMillis = 0L
+    private var quickEnds = 0
 
     /** Whether this item has already been tried again as HLS (`BUG-044`). Once is enough. */
     private var triedAsHls = false
@@ -217,9 +234,9 @@ class Media3PlayerController(
     /**
      * The last cues the engine produced.
      *
-     * Held so that a view built mid-line shows that line rather than waiting for the next one,
-     * and so an engine rebuild does not blank the screen for however long the current cue had
-     * left to run.
+     * Held so that a view built mid-line shows that line rather than waiting for the next one.
+     * They go with the engine that produced them: a released one does not say that its line has
+     * ended, and it stood over whatever was played next (`BUG-132`).
      */
     private var latestCues: List<Cue> = emptyList()
 
@@ -287,6 +304,9 @@ class Media3PlayerController(
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build(),
         )
+        // Headphones pulled out, or a Bluetooth pair switched off: pause, and not carry on out loud
+        // (`BUG-111`). Every player on the platform does, and the engine only does when it is told.
+        .setHandleAudioBecomingNoisy(true)
         .build()
         .apply {
             // handleAudioFocus = true is what satisfies AC-PLAY-08: an incoming call or
@@ -330,9 +350,25 @@ class Media3PlayerController(
      * have absorbed by retrying the same byte range. Because `STATE_READY` resets the
      * attempt counter, that loop never escalated to an error and never stopped: it just
      * stalled for a second or two, every few seconds, forever. That is the stutter.
+     *
+     * It is also the one place told *which* file a load was for, so a subtitle's is noted on the
+     * way past. See [subtitleLoadError].
      */
-    private fun loadErrorPolicy(isLive: Boolean): LoadErrorHandlingPolicy =
-        if (isLive) DefaultLoadErrorHandlingPolicy(LIVE_ENGINE_LOAD_RETRIES) else DefaultLoadErrorHandlingPolicy()
+    private fun loadErrorPolicy(isLive: Boolean): LoadErrorHandlingPolicy {
+        val policy =
+            if (isLive) DefaultLoadErrorHandlingPolicy(LIVE_ENGINE_LOAD_RETRIES) else DefaultLoadErrorHandlingPolicy()
+        return object : LoadErrorHandlingPolicy by policy {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                if (loadErrorInfo.isForSubtitle()) subtitleLoadError = loadErrorInfo.exception
+                return policy.getRetryDelayMsFor(loadErrorInfo)
+            }
+        }
+    }
+
+    /** Whether the load was for a subtitle: a track of its own in the stream, or a file beside it. */
+    private fun LoadErrorHandlingPolicy.LoadErrorInfo.isForSubtitle(): Boolean =
+        mediaLoadData.trackType == C.TRACK_TYPE_TEXT ||
+            _state.value.item?.subtitles.orEmpty().any { it.uri == loadEventInfo.dataSpec.uri.toString() }
 
     /**
      * Swaps in an engine built for [wanted].
@@ -346,6 +382,7 @@ class Media3PlayerController(
         progressJob?.cancel()
         frameWatchJob?.cancel()
         player.release()
+        showCues(emptyList())
         player = buildPlayer(wanted)
         builtWith = wanted
         engineItems = 0
@@ -359,6 +396,7 @@ class Media3PlayerController(
         progressJob?.cancel()
         frameWatchJob?.cancel()
         player.release()
+        showCues(emptyList())
         // Built now rather than on the next prepare, so nothing here is ever left holding a
         // released engine. An idle one has no decoder and no connection: it costs nothing.
         player = buildPlayer(builtWith)
@@ -371,6 +409,8 @@ class Media3PlayerController(
     override fun prepare(item: PlayableItem) {
         retryJob?.cancel()
         hasEverBeenReady = false
+        quickEnds = 0
+        playingSinceMillis = 0L
         lastFailure = null
         triedAsHls = false
         stallReloads = 0
@@ -386,7 +426,7 @@ class Media3PlayerController(
         rebuildIfNeeded(EngineProfile(settings.bufferMode, item.isLive))
         engineItems++
         val previous = _state.value.item
-        _state.value = PlaybackState(status = PlaybackStatus.BUFFERING, item = item)
+        _state.value = PlaybackState(status = PlaybackStatus.BUFFERING, item = item, wantsToPlay = true)
         startWatchdog()
 
         // Close the old live connection before opening the new one (`BUG-037`). Replacing the item
@@ -408,6 +448,9 @@ class Media3PlayerController(
     }
 
     override fun play() {
+        // An engine that has reached the end has nothing to play and does nothing when asked, so the
+        // button was dead on a film that had finished (`BUG-104`).
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
         player.play()
     }
 
@@ -420,6 +463,11 @@ class Media3PlayerController(
         watchdogJob?.cancel()
         frameWatchJob?.cancel()
         player.stop()
+        // Said here, because the engine's own word for it is not listened to while something is being
+        // waited for. See [PlayerListener.onPlaybackStateChanged].
+        if (_state.value.status != PlaybackStatus.ERROR) {
+            _state.value = _state.value.copy(status = PlaybackStatus.IDLE)
+        }
     }
 
     override fun seekTo(positionMillis: Long) {
@@ -428,12 +476,18 @@ class Media3PlayerController(
             val isLive = _state.value.item?.isLive == true
             player.setSeekParameters(seekLandingFor(player.currentPosition, positionMillis, isLive).toSeekParameters())
             player.seekTo(positionMillis)
+            // Said at once rather than at the next half-second's look at the engine (`BUG-102`). A skip
+            // is worked out from the position this reports, so three quick presses started from the
+            // same place and moved the film by one.
+            val end = _state.value.durationMillis.takeIf { it > 0L } ?: Long.MAX_VALUE
+            _state.value = _state.value.copy(positionMillis = positionMillis.coerceIn(0L, end))
         }
     }
 
     override fun retry() {
         retryJob?.cancel()
         hasEverBeenReady = false
+        quickEnds = 0
         lastFailure = null
         triedAsHls = false
         stallReloads = 0
@@ -455,11 +509,18 @@ class Media3PlayerController(
             retryAttempt = 0,
             failure = null,
         )
+        // Asked for by a viewer, or by a screen coming back into view: either way, play.
+        player.playWhenReady = true
         restart()
     }
 
     /**
      * Prepares the current item again, at the live edge when it is live (`BUG-036`).
+     *
+     * **It does not start it (`BUG-101`).** Whether the item plays is the viewer's, and the engine keeps
+     * it through a stop and a prepare. This used to say *play* as well, so a film paused by hand, or
+     * by leaving the app, began again by itself when its connection dropped and was mended, with
+     * nobody in front of it to stop it.
      *
      * A live stream restarted where it stopped asks the server for a moment its playlist no longer
      * holds: the engine fails with `BEHIND_LIVE_WINDOW`, and every retry repeated the same request
@@ -467,6 +528,7 @@ class Media3PlayerController(
      * *to* but now.
      */
     private fun restart() {
+        playingSinceMillis = 0L
         if (_state.value.item?.isLive == true) {
             player.seekToDefaultPosition()
         } else {
@@ -475,7 +537,6 @@ class Media3PlayerController(
             snapStartToKeyframe = player.currentPosition > 0L
         }
         player.prepare()
-        player.playWhenReady = true
     }
 
     override fun selectAudioTrack(trackId: String?) = selectTrack(C.TRACK_TYPE_AUDIO, trackId)
@@ -507,6 +568,11 @@ class Media3PlayerController(
             it.setCues(latestCues)
             subtitleView = it
         }
+
+    private fun showCues(cues: List<Cue>) {
+        latestCues = cues
+        subtitleView?.setCues(cues)
+    }
 
     /**
      * Starts from the system's own caption style and overrides it only when asked.
@@ -864,6 +930,28 @@ class Media3PlayerController(
     }
 
     /**
+     * A channel does not end (`BUG-104`).
+     *
+     * What ends is the connection: a server that restarts, or that closes a stream after so many minutes,
+     * closes it politely, and the engine reports the end of the media and no error. Nothing here
+     * listened for that, so the picture stood still, with no word and no reconnection, until the
+     * viewer changed the channel. It is the same loss as a dropped one and is mended the same way.
+     *
+     * **Bounded by how long it played.** Playing at all resets the count of retries, so a server that
+     * sends two seconds and closes would be asked for a new stream every few seconds for as long as
+     * the television is on. Ends that come one soon after another are counted as attempts instead,
+     * and the last one is reported.
+     */
+    private fun reconnectEndedChannel() {
+        val playedMillis = SystemClock.uptimeMillis() - playingSinceMillis
+        if (playedMillis >= STEADY_PLAY_MILLIS) quickEnds = 0
+        player.stop()
+        _state.value = _state.value.copy(retryAttempt = quickEnds)
+        quickEnds++
+        scheduleRetry(PlaybackError.NETWORK)
+    }
+
+    /**
      * Prepares the current item again as HLS, when the failure suggests it was one (`BUG-044`).
      *
      * Inside the same watchdog budget as everything else on the initial load: the watchdog is not
@@ -889,11 +977,13 @@ class Media3PlayerController(
      * fatal error for the whole item — so a subtitle that would not load stopped the film, and a
      * retry, with the same track still selected, stopped it again. Provider subtitles are fetched
      * before they reach the engine now; this is the net under whatever still gets through. Once
-     * per item: a stream that fails again without subtitles is failing for its own reasons.
+     * per item: a stream that fails again without subtitles is failing for its own reasons. What
+     * counts as a subtitle's failure is [dropsSubtitles]' to say.
      */
-    private fun dropSubtitles(): Boolean {
+    private fun dropSubtitles(failure: EngineFailure): Boolean {
         val current = _state.value
-        if (current.subtitleDropped || current.textTracks.none { it.isSelected }) return false
+        val showing = current.textTracks.any { it.isSelected }
+        if (!dropsSubtitles(failure, showing, alreadyDropped = current.subtitleDropped)) return false
 
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -946,12 +1036,15 @@ class Media3PlayerController(
          * to land. Selecting a subtitle track and seeing nothing was the whole symptom.
          */
         override fun onCues(cueGroup: CueGroup) {
-            latestCues = cueGroup.cues
-            subtitleView?.setCues(latestCues)
+            showCues(cueGroup.cues)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val current = _state.value
+            if (playbackState == Player.STATE_ENDED && current.item?.isLive == true) {
+                reconnectEndedChannel()
+                return
+            }
             _state.value = when (playbackState) {
                 // Buffering after the first frame is a stall the user sees. Counted so the
                 // acceptance sweep can measure smoothness instead of arguing about it.
@@ -963,6 +1056,7 @@ class Media3PlayerController(
                 Player.STATE_READY -> {
                     val firstReady = !hasEverBeenReady
                     hasEverBeenReady = true
+                    if (playingSinceMillis == 0L) playingSinceMillis = SystemClock.uptimeMillis()
                     liveEdgeRejoins = 0
                     watchdogJob?.cancel()
                     current.copy(
@@ -985,13 +1079,19 @@ class Media3PlayerController(
 
                 // ExoPlayer drops to STATE_IDLE immediately after reporting an error.
                 // Letting that through would overwrite the error we just recorded and
-                // leave the user staring at a blank frame with no message at all.
-                else -> if (current.status == PlaybackStatus.ERROR) {
+                // leave the user staring at a blank frame with no message at all. The same goes
+                // for a retry that is waiting its turn: this arrives after it was announced, and
+                // took *Reconnecting* off the screen for as long as the wait lasted (`BUG-108`).
+                else -> if (current.status in KEPT_WHEN_THE_ENGINE_STOPS) {
                     current
                 } else {
                     current.copy(status = PlaybackStatus.IDLE)
                 }
             }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _state.value = _state.value.copy(wantsToPlay = playWhenReady)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1035,7 +1135,10 @@ class Media3PlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val failure = error.toEngineFailure().copy(receivedData = bytesReceived.get() > 0L)
+            val failure = error.toEngineFailure().copy(
+                receivedData = bytesReceived.get() > 0L,
+                fromSubtitle = error.isCausedBy(subtitleLoadError),
+            )
             if (recoversInPlace(failure)) return
             lastEngineFailure = failure
             lastEngineCode = error.errorCodeName
@@ -1056,7 +1159,7 @@ class Media3PlayerController(
             player.prepare()
             return true
         }
-        return recoverDecoder(failure) || dropSubtitles() || tryAsHls(failure)
+        return recoverDecoder(failure) || dropSubtitles(failure) || tryAsHls(failure)
     }
 
     /**
@@ -1137,6 +1240,12 @@ class Media3PlayerController(
 
         const val PROGRESS_INTERVAL_MILLIS = 500L
 
+        /** What the screen goes on saying when the engine stops underneath it. */
+        val KEPT_WHEN_THE_ENGINE_STOPS = setOf(PlaybackStatus.ERROR, PlaybackStatus.BUFFERING)
+
+        /** A channel that played this long was working, whatever ended it. */
+        const val STEADY_PLAY_MILLIS = 30_000L
+
         /** Once a second: often enough to watch a stutter happen, rarely enough to cost nothing. */
         const val DIAGNOSTICS_INTERVAL_MILLIS = 1_000L
     }
@@ -1180,6 +1289,3 @@ internal fun PlaybackException.toEngineFailure(): EngineFailure {
         },
     )
 }
-
-/** Far enough to reach any real cause, and a stop for a chain that loops back on itself. */
-private const val MAX_CAUSE_DEPTH = 16

@@ -36,7 +36,10 @@ import dev.quiblo.source.api.SourceResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
@@ -60,7 +63,11 @@ class SourceEditTest {
 
     private val sourceDao: SourceDao = mockk<SourceDao>(relaxed = true).apply {
         coEvery { findById(7L) } answers { row }
-        coEvery { update(any()) } answers { row = firstArg() }
+        coEvery { update(any()) } coAnswers {
+            // As Room's does, and a cancelled caller gets no further than this.
+            yield()
+            row = firstArg()
+        }
     }
 
     private class Store(var value: Credentials?) : CredentialStore {
@@ -90,9 +97,11 @@ class SourceEditTest {
         }
     }
 
+    private val channelDao: ChannelDao = mockk(relaxed = true)
+
     private fun repository(panel: MediaSource) = SourceRepository(
         sourceDao = sourceDao,
-        channelDao = mockk<ChannelDao>(relaxed = true),
+        channelDao = channelDao,
         feedRowDao = mockk<FeedRowDao>(relaxed = true),
         mediaSources = mapOf(SourceKind.XTREAM to panel),
         credentialStore = store,
@@ -133,6 +142,35 @@ class SourceEditTest {
         assertEquals(Credentials("someone", "old-pass"), store.value)
     }
 
+    /**
+     * `BUG-089`: leaving the screen while the change was being checked kept it, right or wrong.
+     *
+     * Nobody was told whether the panel took it, and a typo was found at the next refresh.
+     */
+    @Test
+    fun `leaving before the panel has answered puts everything back as it was`() = runTest {
+        val before = row
+        val asked = mutableListOf<String>()
+        val panel = object : MediaSource {
+            override val kind = SourceKind.XTREAM
+            override suspend fun load(request: SourceRequest): SourceResult {
+                asked += request.location
+                awaitCancellation()
+            }
+        }
+
+        val leaving = launch {
+            repository(panel).editSource(7L, "Renamed", "http://typo.example.invalid", "someone", "wrong")
+        }
+        testScheduler.runCurrent()
+        assertEquals(listOf("http://typo.example.invalid"), asked)
+        leaving.cancel()
+        leaving.join()
+
+        assertEquals(before, row)
+        assertEquals(Credentials("someone", "old-pass"), store.value)
+    }
+
     @Test
     fun `the source is never deleted, so nothing keyed to it cascades away`() = runTest {
         val panel = Panel(acceptsHost = "new.example.invalid", acceptsPassword = "new-pass")
@@ -165,6 +203,24 @@ class SourceEditTest {
         repository(panel).editSource(7L, "Panel", row.url, "someone", "", LiveFormat.HLS)
 
         assertEquals("HLS", row.liveFormat)
+    }
+
+    @Test
+    fun `kinds the panel did not answer about are left as they are stored (BUG-071)`() = runTest {
+        val panel = object : MediaSource {
+            override val kind = SourceKind.XTREAM
+            override suspend fun load(request: SourceRequest): SourceResult = SourceResult.Success(
+                channels = listOf(CHANNEL),
+                report = SourceReport(parsedEntries = 1, skippedEntries = 0),
+                unread = setOf(MediaKind.VOD),
+            )
+        }
+
+        repository(panel).refresh(7L)
+        repository(panel).refresh(7L, merge = true)
+
+        coVerify(exactly = 1) { channelDao.replaceForSource(7L, any(), setOf("VOD")) }
+        coVerify(exactly = 1) { channelDao.mergeForSource(7L, any(), any(), setOf("VOD")) }
     }
 
     private companion object {

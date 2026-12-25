@@ -32,8 +32,11 @@ import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.PlayerSettings
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,8 +91,9 @@ class PlayerResumeWriteTest {
         every { controller.state } returns playbackState
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
         coEvery { channelRepository.findById(CHANNEL.id) } returns CHANNEL
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
-        coEvery { historyRepository.resumePosition(any()) } returns 0L
+        coEvery { channelRepository.findById(NEXT.id) } returns NEXT
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
+        coEvery { historyRepository.resumePosition(any(), any()) } returns 0L
         coEvery { historyRepository.saveProgress(capture(saved)) } returns Unit
     }
 
@@ -166,6 +170,67 @@ class PlayerResumeWriteTest {
         assertTrue(saved.isEmpty())
     }
 
+    /** The next episode opens over the one before: nothing stops, so nothing else would write it down (`BUG-134`). */
+    @Test
+    fun `the title before is written down when another is opened over it`() = runTest {
+        val viewModel = viewModelPlaying()
+        playbackState.value = playbackState.value.copy(positionMillis = FOUR_MINUTES, durationMillis = FIFTY_MINUTES)
+
+        viewModel.load(channelId = NEXT.id)
+
+        assertEquals("Dune" to FOUR_MINUTES, saved.last().let { it.title to it.positionMillis })
+        coVerify(exactly = 1) { watchEvents.record(any(), CHANNEL.stableKey, any(), "Dune", any(), any()) }
+    }
+
+    /** Until the next one is with the engine, the place the engine tells is still the last one's. */
+    @Test
+    fun `a place is never written down under the name of the title that is still opening`() = runTest {
+        val viewModel = viewModelPlaying()
+        playbackState.value = playbackState.value.copy(positionMillis = FOUR_MINUTES)
+        val isRead = CompletableDeferred<Unit>()
+        coEvery { subtitleRepository.forTitle(any(), NEXT.stableKey) } coAnswers {
+            isRead.await()
+            emptyList()
+        }
+        viewModel.load(channelId = NEXT.id)
+        advanceUntilIdle()
+
+        viewModel.onStopped()
+
+        assertEquals(setOf(CHANNEL.stableKey to "Dune"), saved.map { it.stableKey to it.title }.toSet())
+    }
+
+    /** The system closed the app in the background and is putting its player back (`BUG-100`). */
+    @Test
+    fun `a player put back carries on from where the viewer was`() = runTest {
+        coEvery { historyRepository.resumePosition(any(), any()) } returns FIFTY_MINUTES
+
+        assertEquals(FIFTY_MINUTES, startedAt(asked = FOUR_MINUTES, isRestored = true))
+    }
+
+    @Test
+    fun `a player put back with nothing saved starts where it was asked to`() = runTest {
+        assertEquals(FOUR_MINUTES, startedAt(asked = FOUR_MINUTES, isRestored = true))
+    }
+
+    /** The other half: this is what "Start from beginning" is, on a title with a place saved. */
+    @Test
+    fun `a new press of play starts where it was asked to`() = runTest {
+        coEvery { historyRepository.resumePosition(any(), any()) } returns FIFTY_MINUTES
+
+        assertEquals(0L, startedAt(asked = 0L, isRestored = false))
+    }
+
+    private fun TestScope.startedAt(asked: Long, isRestored: Boolean): Long {
+        val prepared = slot<PlayableItem>()
+        every { controller.prepare(capture(prepared)) } returns Unit
+
+        viewModel().load(CHANNEL.id, startPositionMillis = asked, isRestored = isRestored)
+        advanceUntilIdle()
+
+        return prepared.captured.startPositionMillis
+    }
+
     /**
      * The regression test for a crash on every press of Play, found on the panel and caused here.
      *
@@ -183,16 +248,7 @@ class PlayerResumeWriteTest {
     fun `constructing the ViewModel on a main thread that runs launches immediately does not crash`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
 
-        val viewModel = PlayerViewModel(
-            controller = controller,
-            channelRepository = channelRepository,
-            historyRepository = historyRepository,
-            subtitleRepository = subtitleRepository,
-            settingsRepository = settingsRepository,
-            applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
-            watchEvents = watchEvents,
-            diagnoser = mockk(relaxed = true),
-        )
+        val viewModel = viewModel()
 
         // Reaching this line is the assertion. The state is read as well, because a constructor
         // that survives by never touching the property would pass a test that only checked it ran.
@@ -204,18 +260,7 @@ class PlayerResumeWriteTest {
         val channel = if (isLive) CHANNEL.copy(kind = MediaKind.LIVE) else CHANNEL
         coEvery { channelRepository.findById(channel.id) } returns channel
 
-        val viewModel = PlayerViewModel(
-            controller = controller,
-            channelRepository = channelRepository,
-            historyRepository = historyRepository,
-            subtitleRepository = subtitleRepository,
-            settingsRepository = settingsRepository,
-            // The real one is backed by Dispatchers.IO and outlives everything. Here it is
-            // unconfined, which is what makes it distinguishable from the screen's own scope.
-            applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
-            watchEvents = watchEvents,
-            diagnoser = mockk(relaxed = true),
-        )
+        val viewModel = viewModel()
         viewModel.load(channelId = channel.id)
         advanceUntilIdle()
         playbackState.value = PlaybackState(
@@ -223,6 +268,19 @@ class PlayerResumeWriteTest {
         )
         return viewModel
     }
+
+    private fun viewModel() = PlayerViewModel(
+        controller = controller,
+        channelRepository = channelRepository,
+        historyRepository = historyRepository,
+        subtitleRepository = subtitleRepository,
+        settingsRepository = settingsRepository,
+        // The real one is backed by Dispatchers.IO and outlives everything. Here it is
+        // unconfined, which is what makes it distinguishable from the screen's own scope.
+        applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
+        watchEvents = watchEvents,
+        diagnoser = mockk(relaxed = true),
+    )
 
     private companion object {
         val CHANNEL = Channel(
@@ -232,7 +290,9 @@ class PlayerResumeWriteTest {
             streamUrl = "https://example.invalid/dune",
             kind = MediaKind.VOD,
         )
+        val NEXT = CHANNEL.copy(id = 13L, name = "Heat", streamUrl = "https://example.invalid/heat")
 
         const val FOUR_MINUTES = 240_000L
+        const val FIFTY_MINUTES = 3_000_000L
     }
 }

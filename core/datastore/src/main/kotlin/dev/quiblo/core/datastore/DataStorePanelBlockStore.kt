@@ -41,18 +41,26 @@ private val Context.panelBlockDataStore: DataStore<Preferences> by preferencesDa
  * A deadline is stored rather than a "blocked" flag, so a stale value expires on its own.
  * A flag written by an app that was killed before it could clear it would leave the user
  * permanently unable to refresh, with nothing on screen explaining why.
+ *
+ * One deadline for each panel (`BUG-078`). Writing one clears the ones that have passed, so the file
+ * never lists more than the panels refusing this device now — nor, before long, the single deadline
+ * older versions kept for all of them.
  */
-class DataStorePanelBlockStore(context: Context) : PanelBlockStore {
+class DataStorePanelBlockStore(
+    context: Context,
+    private val now: () -> Long = System::currentTimeMillis,
+) : PanelBlockStore {
 
     private val dataStore = context.applicationContext.panelBlockDataStore
 
-    override suspend fun blockedUntil(): Long = dataStore.data.first()[BLOCKED_UNTIL] ?: 0L
+    override suspend fun blockedUntil(panel: String): Long = dataStore.data.first()[keyFor(panel)] ?: 0L
 
-    override suspend fun setBlockedUntil(epochMillis: Long) {
-        dataStore.edit { it[BLOCKED_UNTIL] = epochMillis }
+    override suspend fun setBlockedUntil(panel: String, epochMillis: Long) {
+        dataStore.edit { stored ->
+            stored.asMap().filterValues { (it as? Long ?: 0L) < now() }.keys.forEach { stored -= it }
+            stored[keyFor(panel)] = epochMillis
+        }
     }
 
-    private companion object {
-        val BLOCKED_UNTIL = longPreferencesKey("blocked_until_epoch_millis")
-    }
+    private fun keyFor(panel: String) = longPreferencesKey("blocked_until_epoch_millis:$panel")
 }

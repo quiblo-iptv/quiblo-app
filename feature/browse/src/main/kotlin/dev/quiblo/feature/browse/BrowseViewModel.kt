@@ -20,6 +20,8 @@ package dev.quiblo.feature.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import dev.quiblo.core.data.CategoryRepository
@@ -32,6 +34,7 @@ import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularEntry
 import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.PreviewOutcome
+import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecommendationRepository
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.Suggestion
@@ -43,10 +46,13 @@ import dev.quiblo.core.model.FeedRowEntry
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.Programme
 import dev.quiblo.core.model.TitleMetadata
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +63,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -347,6 +354,7 @@ class BrowseViewModel(
     private val recommendations: RecommendationRepository,
     private val feedRowCache: FeedRowCacheRepository,
     private val playerSettings: PlayerSettingsRepository,
+    private val profileRepository: ProfileRepository,
     /** Injected like every repository's, rather than read off the wall clock inline. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -380,6 +388,10 @@ class BrowseViewModel(
     private val ratings = MutableStateFlow<Map<String, Double>>(emptyMap())
     private val posters = MutableStateFlow<Map<String, String>>(emptyMap())
     private val heroItems = MutableStateFlow<List<HeroItem>>(emptyList())
+    private var heroJob: Job? = null
+
+    /** Whose choices this holds. See [startAgainFor]. */
+    private var viewer: Long = profileRepository.activeProfileId
 
     init {
         // Reads the stored key once, so the first posters on screen already know whether
@@ -394,7 +406,6 @@ class BrowseViewModel(
 
     val currentQuery: StateFlow<String> = query.asStateFlow()
 
-    /** M3 browses the first configured source. Multi-source selection is post-v1. */
     /**
      * Which source is active, wrapped so "not asked yet" is not indistinguishable from
      * "there are none". A nullable id cannot express the difference, and that is exactly
@@ -406,11 +417,16 @@ class BrowseViewModel(
     }
 
     private val activeSourceId: StateFlow<ActiveSource> = sourceRepository.observeSources()
-        .map { sources -> ActiveSource.Resolved(sources.firstOrNull()?.id) }
+        .map { sources -> ActiveSource.Resolved(sources.active()?.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ActiveSource.Unknown)
 
-    val uiState: StateFlow<BrowseUiState> = activeSourceId
-        .flatMapLatest { active ->
+    val uiState: StateFlow<BrowseUiState> = combine(
+        activeSourceId,
+        profileRepository.activeProfile.map { it?.id ?: Profile.NONE_ID }.distinctUntilChanged(),
+        ::Pair,
+    )
+        .flatMapLatest { (active, profileId) ->
+            startAgainFor(profileId)
             val sourceId = (active as? ActiveSource.Resolved)?.id
             when {
                 active is ActiveSource.Unknown -> flowOf(BrowseUiState(isLoading = true))
@@ -425,12 +441,33 @@ class BrowseViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), BrowseUiState())
 
     /**
+     * Forgets what the last viewer chose here, when it is somebody else's turn (`BUG-107`).
+     *
+     * This outlives a change of profile, and so did everything in it: the next person's Movies opened on
+     * the last one's category and search, and Home's slider held five titles picked from what the last
+     * one had watched. The feed itself starts again too, because its suggestions are worked out once.
+     *
+     * Done here, between one viewer's feed and the next, and not from a collector of its own: the old
+     * feed picks a new slider the moment it sees an empty one, and would pick it from its own rows.
+     */
+    private fun startAgainFor(profileId: Long) {
+        if (profileId == viewer) return
+        viewer = profileId
+        heroJob?.cancel()
+        heroItems.value = emptyList()
+        selectedCategory.value = null
+        query.value = ""
+    }
+
+    /**
      * The rows of every scope but the catalogue, as [pagedItems] hands them to the screen (#91).
      *
      * Only when the rows themselves change: a rating or a poster arriving changes [uiState] but
-     * not the list, and a new page for each would make the grid diff the whole list again.
+     * not the list, and a new page for each would make the grid diff the whole list again. Not
+     * while they are still being read, which is a different thing from there being none.
      */
-    internal val listedItems: Flow<List<Channel>> = uiState.map { it.items }.distinctUntilChanged()
+    internal val listedItems: Flow<List<Channel>> =
+        uiState.filterNot { it.isLoading }.map { it.items }.distinctUntilChanged()
 
     /**
      * The catalogue, a page at a time, for the screens that draw it flat.
@@ -453,7 +490,10 @@ class BrowseViewModel(
      */
     val pagedItems: Flow<PagingData<Channel>> =
         if (feed.scope != BrowseScope.CATALOGUE) {
-            listedItems.map { PagingData.from(it) }
+            // With its load states, because a list handed over whole has none of its own and the screen
+            // was left waiting for a first page that had already come. An empty Favourites was a blank
+            // screen, where there is a sentence to say so (`BUG-110`).
+            listedItems.map { PagingData.from(it, sourceLoadStates = ALL_THERE) }
         } else {
             combine(
                 activeSourceId,
@@ -474,7 +514,13 @@ class BrowseViewModel(
         }
 
     private fun feedFor(sourceId: Long) = combine(
-        categoriesFor(sourceId),
+        // A chosen category can go while it is chosen: collapsed or hidden in Settings, or dropped by the
+        // provider. The list stayed filtered by it, and on both apps the control that would have
+        // cleared it had gone with the category (`BUG-107`). Cleared at its one source, because the
+        // paged list reads that and not this.
+        categoriesFor(sourceId).onEach { categories ->
+            selectedCategory.update { chosen -> chosen?.takeIf { categories.any { it.title == chosen } } }
+        },
         selectedCategory,
         // Debounced so a fast typist does not issue a query per keystroke. Short enough
         // to stay well inside the 200ms budget in AC-FAV-05.
@@ -551,6 +597,11 @@ class BrowseViewModel(
      * before it. Reading the favourited keys for the source and re-stamping the five is one small
      * query and the answer arrives as the write lands, which is the feedback that was missing.
      *
+     * Titles of another playlist are left out, for the same reason (`BUG-103`): the choice outlives
+     * the playlist it was made from. Removing one left its films on the slider, where the heart wrote
+     * a favourite for a playlist that no longer existed and took the app down with it. Left out, the
+     * slider is empty, and an empty one is chosen again from what is there now.
+     *
      * Only the Home feed has a slider. Everything else hands its own list straight through rather
      * than paying for a subscription nothing draws.
      */
@@ -559,7 +610,7 @@ class BrowseViewModel(
             heroItems
         } else {
             combine(heroItems, channelRepository.observeFavoriteKeys(sourceId)) { hero, favourites ->
-                hero.map { item ->
+                hero.filter { it.channel.sourceId == sourceId }.map { item ->
                     val isFavourite = item.channel.stableKey in favourites
                     if (isFavourite == item.channel.isFavorite) {
                         item
@@ -876,12 +927,12 @@ class BrowseViewModel(
         if ((feed.scope !in CATALOGUE_SCOPES && feed.scope != BrowseScope.FOR_YOU) || feed.kind == MediaKind.LIVE) {
             flowOf(emptyList())
         } else {
-            val history = if (feed.scope == BrowseScope.FOR_YOU) {
-                historyRepository.observeHistory(sourceId, listOf(MediaKind.VOD, MediaKind.SERIES))
+            val kinds = if (feed.scope == BrowseScope.FOR_YOU) {
+                listOf(MediaKind.VOD, MediaKind.SERIES)
             } else {
-                historyRepository.observeHistory(sourceId, feed.kind)
+                listOf(feed.kind)
             }
-            history.onEach { entries ->
+            historyRepository.observeContinueWatching(sourceId, kinds).onEach { entries ->
                 entries.filter { it.artworkUrl.isNullOrBlank() }
                     .forEach { requestPreview(it.titleKey, it.title, it.kind) }
             }
@@ -1139,9 +1190,9 @@ class BrowseViewModel(
                 // A series tile represents the whole programme collapsed to the episode last watched.
                 // Removing only that episode leaves the row showing the episode before it, which reads
                 // to a viewer as the action failing. So we remove the whole series.
-                historyRepository.removeSeriesFromHistory(seriesStableKey)
+                historyRepository.removeSeriesFromHistory(entry.sourceId, seriesStableKey)
             } else {
-                historyRepository.removeFromHistory(entry.stableKey)
+                historyRepository.removeFromHistory(entry.sourceId, entry.stableKey)
             }
         }
     }
@@ -1152,7 +1203,8 @@ class BrowseViewModel(
     }
 
     private fun refreshHeroItems(recent: List<Channel>, extras: List<FeedRow>) {
-        viewModelScope.launch {
+        heroJob?.cancel()
+        heroJob = viewModelScope.launch {
             val extraChannels = extras.flatMap { it.items }
                 .filterIsInstance<FeedRowItem.Playable>()
                 .map { it.channel }
@@ -1175,6 +1227,13 @@ class BrowseViewModel(
          * television lost its category order the first time this split existed.
          */
         val CATALOGUE_SCOPES = setOf(BrowseScope.CATALOGUE, BrowseScope.CATEGORY_ROWS)
+
+        /** A list that is handed over whole: nothing is on its way, and there is no more of it. */
+        val ALL_THERE = LoadStates(
+            refresh = LoadState.NotLoading(endOfPaginationReached = false),
+            prepend = LoadState.NotLoading(endOfPaginationReached = true),
+            append = LoadState.NotLoading(endOfPaginationReached = true),
+        )
 
         /**
          * How long a feed keeps reading after its screen stops looking (`030` #6).

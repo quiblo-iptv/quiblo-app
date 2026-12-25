@@ -76,6 +76,15 @@ data class Source(
 }
 
 /**
+ * The source on the screens: the first there is. Choosing between several is post-v1.
+ *
+ * The first that has ever loaded, when one has (`BUG-138`). A source whose first load failed is kept, so
+ * that it can be tried again, and there is nothing in it: with a mistyped address in front of the right
+ * one, every screen was empty.
+ */
+fun List<Source>.active(): Source? = firstOrNull { it.lastRefreshedEpochMillis != null } ?: firstOrNull()
+
+/**
  * A grouping of channels, from an M3U `group-title` attribute or an Xtream category.
  *
  * @property title the display name. Entries carrying no group are collected under

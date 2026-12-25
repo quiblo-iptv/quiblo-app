@@ -24,8 +24,11 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -62,6 +65,13 @@ class ChannelNameMatchingTest {
         // whatever else cleaned down to the same, which is an arbitrary logo.
         assertEquals("", iptvOrgMatchKey("HD"))
         assertEquals("", iptvOrgMatchKey("###"))
+    }
+
+    @Test
+    fun `a channel in another script is not known by its number`() {
+        assertTrue(iptvOrgMatchKey("قناة 2") != iptvOrgMatchKey("Первый 2"))
+        assertTrue(iptvOrgMatchKey("قناة 2") != "2")
+        assertEquals(iptvOrgMatchKey("الجزيرة"), iptvOrgMatchKey("AR| الجزيرة HD"))
     }
 }
 
@@ -149,6 +159,23 @@ class IptvOrgClientTest {
 
         // Null for every failure equally: the caller shows the placeholder it already had.
         assertNull(client.fetchLogoIndex())
+    }
+
+    /** `BUG-088`: the caller leaves a failed list alone for a while, and leaving a screen is not one. */
+    @Test
+    fun `a download somebody walked away from is not a failure`() = runTest {
+        val client = IptvOrgClient(HttpClient(MockEngine { awaitCancellation() }), baseUrl = BASE_URL)
+        var answered = false
+
+        val leaving = launch {
+            client.fetchLogoIndex()
+            answered = true
+        }
+        testScheduler.runCurrent()
+        leaving.cancel()
+        leaving.join()
+
+        assertFalse(answered)
     }
 
     private fun clientReturning(channels: String, logos: String): IptvOrgClient {

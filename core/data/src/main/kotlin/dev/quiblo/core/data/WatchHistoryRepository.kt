@@ -25,6 +25,7 @@ import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -100,9 +101,30 @@ class WatchHistoryRepository(
                     .take(limit)
             }
 
-    /** Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03). */
-    suspend fun resumePosition(stableKey: String): Long =
-        resumePositionDao.positionFor(profiles.activeProfileId, stableKey) ?: 0L
+    /**
+     * What there is to carry on with: [observeHistory] without the films that were watched to the end
+     * (`BUG-105`).
+     *
+     * Asked separately because the two are different questions. What somebody finished is exactly what a
+     * suggestion should be drawn from, and exactly what "continue watching" should not offer.
+     *
+     * A series stays, at the episode it was left on. Finishing one is how a viewer comes to want the next.
+     */
+    fun observeContinueWatching(sourceId: Long, kinds: List<MediaKind>): Flow<List<HistoryEntry>> =
+        observeHistory(sourceId, kinds, limit = HISTORY_SCAN_LIMIT)
+            .map { entries -> entries.filterNot { it.isFinished && !it.isEpisode }.take(DEFAULT_HISTORY_LIMIT) }
+
+    /**
+     * Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03).
+     *
+     * Also 0 for one that was watched to the end: playing it again means from the beginning, and what
+     * was written down is a few seconds of credits (`BUG-105`).
+     *
+     * Asked of one source, as everything here is: the key is the provider's own number for a title,
+     * and the next provider uses the same numbers for other titles (`BUG-073`).
+     */
+    suspend fun resumePosition(sourceId: Long, stableKey: String): Long =
+        resumePositionDao.find(profiles.activeProfileId, sourceId, stableKey).resumePoint()
 
     /**
      * The same, as a flow, and this is what a detail screen watches.
@@ -116,32 +138,44 @@ class WatchHistoryRepository(
      * A flow does not order them either. It removes the need to: a write that lands a hundred
      * milliseconds late still lands, and the button changes when it does.
      */
-    fun observeResumePosition(stableKey: String): Flow<Long> =
+    fun observeResumePosition(sourceId: Long, stableKey: String): Flow<Long> =
         profiles.activeProfile.flatMapLatest { profile ->
-            resumePositionDao.observePositionFor(profile?.id ?: Profile.NONE_ID, stableKey)
-        }.map { it ?: 0L }
+            resumePositionDao.observe(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
+        }.map { it.resumePoint() }
+
+    private fun ResumePositionEntity?.resumePoint(): Long =
+        this?.toDomain()?.takeUnless { it.isFinished }?.positionMillis ?: 0L
 
     /**
      * The most recently watched of [stableKeys], with where it stopped.
      *
      * Used to offer "resume" for a container — a series — whose parts are tracked
      * individually. Returns null when none of them has ever been played.
+     *
+     * Asked in batches, because a daily programme has more episodes than one query may name
+     * (`BUG-076`): see [KEYS_PER_QUERY].
      */
-    suspend fun mostRecentlyWatched(stableKeys: List<String>): Pair<String, Long>? {
-        if (stableKeys.isEmpty()) return null
-        val entity = resumePositionDao.mostRecentOf(profiles.activeProfileId, stableKeys) ?: return null
-        return entity.stableKey to entity.positionMillis
-    }
+    suspend fun mostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Pair<String, Long>? =
+        stableKeys.chunked(KEYS_PER_QUERY)
+            .map { resumePositionDao.mostRecentOf(profiles.activeProfileId, sourceId, it) }
+            .latest()
 
     /** The same, as a flow, for the reason [observeResumePosition] is one. */
-    fun observeMostRecentlyWatched(stableKeys: List<String>): Flow<Pair<String, Long>?> =
+    fun observeMostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Flow<Pair<String, Long>?> =
         if (stableKeys.isEmpty()) {
             flowOf(null)
         } else {
             profiles.activeProfile.flatMapLatest { profile ->
-                resumePositionDao.observeMostRecentOf(profile?.id ?: Profile.NONE_ID, stableKeys)
-            }.map { entity -> entity?.let { it.stableKey to it.positionMillis } }
+                val profileId = profile?.id ?: Profile.NONE_ID
+                combine(
+                    stableKeys.chunked(KEYS_PER_QUERY)
+                        .map { resumePositionDao.observeMostRecentOf(profileId, sourceId, it) },
+                ) { batches -> batches.asList().latest() }
+            }
         }
+
+    private fun List<ResumePositionEntity?>.latest(): Pair<String, Long>? =
+        filterNotNull().maxByOrNull { it.updatedAtEpochMillis }?.let { it.stableKey to it.positionMillis }
 
     /**
      * Records where playback stopped, and enough about the item to list it later.
@@ -170,12 +204,12 @@ class WatchHistoryRepository(
     }
 
     /** Forgets one item, resume point and all. */
-    suspend fun removeFromHistory(stableKey: String) =
-        resumePositionDao.delete(profiles.activeProfileId, stableKey)
+    suspend fun removeFromHistory(sourceId: Long, stableKey: String) =
+        resumePositionDao.delete(profiles.activeProfileId, sourceId, stableKey)
 
     /** Forgets every episode of one series — what "remove from history" means on a series. */
-    suspend fun removeSeriesFromHistory(seriesStableKey: String) =
-        resumePositionDao.deleteForSeries(profiles.activeProfileId, seriesStableKey)
+    suspend fun removeSeriesFromHistory(sourceId: Long, seriesStableKey: String) =
+        resumePositionDao.deleteForSeries(profiles.activeProfileId, sourceId, seriesStableKey)
 
     private companion object {
         /** How many titles a "continue watching" row offers before it is just a catalogue. */
@@ -188,5 +222,13 @@ class WatchHistoryRepository(
          * would otherwise see one of them push the other off the end.
          */
         const val HISTORY_SCAN_LIMIT = 200
+
+        /**
+         * How many keys one query names.
+         *
+         * SQLite takes 999 variables in a statement up to Android 11, which is the oldest this app
+         * runs on, and throws on the thousandth. The profile and the source are two of them.
+         */
+        const val KEYS_PER_QUERY = 900
     }
 }

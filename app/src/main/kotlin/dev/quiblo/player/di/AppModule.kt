@@ -25,6 +25,7 @@ import dev.quiblo.core.media.di.mediaModule
 import dev.quiblo.core.network.di.networkModule
 import dev.quiblo.feature.browse.di.browseModule
 import dev.quiblo.feature.player.di.playerModule
+import dev.quiblo.feature.remote.di.remoteModule
 import dev.quiblo.feature.series.di.seriesModule
 import dev.quiblo.feature.settings.di.settingsModule
 import dev.quiblo.feature.sources.di.sourcesModule
@@ -49,6 +50,7 @@ val appModules: List<Module> = listOf(
     seriesModule,
     playerModule,
     settingsModule,
+    remoteModule,
     vodModule,
     syncModule,
     updateModule,

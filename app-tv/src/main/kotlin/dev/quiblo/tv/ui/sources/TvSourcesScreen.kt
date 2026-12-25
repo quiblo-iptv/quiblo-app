@@ -49,11 +49,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Source
 import dev.quiblo.core.model.SourceKind
+import dev.quiblo.feature.settings.SettingsViewModel
 import dev.quiblo.feature.sources.AddSourceState
 import dev.quiblo.feature.sources.SourcesViewModel
 import dev.quiblo.tv.R
+import dev.quiblo.tv.setup.SetupForm
 import dev.quiblo.tv.ui.common.TvFocusRow
-import dev.quiblo.tv.ui.common.tryRequestFocus
+import dev.quiblo.tv.ui.common.insistOnFocus
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -78,11 +80,13 @@ fun TvSourcesScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SourcesViewModel = koinViewModel(key = "tv-sources"),
+    settingsViewModel: SettingsViewModel = koinViewModel(key = "tv-sources-settings"),
 ) {
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val addState by viewModel.addState.collectAsStateWithLifecycle()
 
     var showForm by remember { mutableStateOf(false) }
+    var showPhone by remember { mutableStateOf(false) }
 
     // The source being edited in place (`BUG-042`), and its stored account name once read.
     var editing by remember { mutableStateOf<Source?>(null) }
@@ -95,27 +99,36 @@ fun TvSourcesScreen(
     // new branch has to claim focus itself. Without this the viewer is left holding a remote
     // that does nothing until they find their way back to the tab bar.
     //
-    // **Not on the first composition, though.** Selecting this tab composes the screen, and
-    // grabbing focus then pulls the remote out of the tab bar the instant the viewer lands
-    // on Sources — so they can no longer continue along the bar to the settings icon, which
-    // sits past the last tab. Focus belongs to the bar until the viewer presses down into
-    // the content; only a change *after* that — the form opening, a refresh finishing — is
-    // this screen's to claim.
+    // The first one too. It was left out while this was a tab, where taking the remote would have pulled it off
+    // the bar. It is opened from Settings now, with nothing else on the screen to have it (`BUG-126`).
     val focusRequester = remember { FocusRequester() }
-    var hasComposed by remember { mutableStateOf(false) }
-    LaunchedEffect(showForm, editingUsername, addState is AddSourceState.Working) {
-        if (hasComposed) focusRequester.tryRequestFocus() else hasComposed = true
+    LaunchedEffect(showForm, showPhone, editingUsername, addState is AddSourceState.Working) {
+        focusRequester.insistOnFocus()
     }
 
     // Explicitly disabled while the form is open rather than relying on which handler was
     // composed last: the form's own back — the one that saves whatever has been typed from a
     // stray press — has to win, and "the innermost one wins" is a rule that survives exactly
     // until somebody moves a composable.
-    BackHandler(enabled = !showForm && editing == null, onBack = onBack)
+    BackHandler(enabled = !showForm && !showPhone && editing == null, onBack = onBack)
 
     Column(modifier = modifier.fillMaxSize()) {
         when {
             addState is AddSourceState.Working -> Working()
+
+            showPhone -> FromPhone(
+                focusRequester = focusRequester,
+                onForm = { form ->
+                    showPhone = false
+                    settingsViewModel.saveKeyOf(form)
+                    viewModel.addSourceOf(form)
+                },
+                onTypeInstead = {
+                    showPhone = false
+                    showForm = true
+                },
+                onBack = { showPhone = false },
+            )
 
             showForm -> {
                 // AC-TV-03: back must retreat one step, not leave the app. Without this the
@@ -143,28 +156,20 @@ fun TvSourcesScreen(
             }
 
             editing != null && editingUsername != null -> editing?.let { source ->
-                BackHandler { editing = null }
-                CentredColumn {
-                    TvEditSourceForm(
-                        focusRequester = focusRequester,
-                        initialName = source.name,
-                        initialUrl = source.url,
-                        initialUsername = editingUsername.orEmpty(),
-                        isAccount = source.kind == SourceKind.XTREAM,
-                        initialLiveFormat = source.liveFormat,
-                        onSave = { name, url, user, pass, format ->
-                            viewModel.editSource(source, name, url, user, pass, format).also { if (it) editing = null }
-                        },
-                        onCancel = { editing = null },
-                        modifier = Modifier.width(FORM_WIDTH),
-                    )
-                }
+                EditSource(
+                    source = source,
+                    username = editingUsername.orEmpty(),
+                    focusRequester = focusRequester,
+                    viewModel = viewModel,
+                    onDone = { editing = null },
+                )
             }
 
             else -> SourceList(
                 focusRequester = focusRequester,
                 sources = sources,
                 addState = addState,
+                onAddFromPhone = { showPhone = true },
                 onAdd = { showForm = true },
                 onRefresh = viewModel::refresh,
                 onEdit = { editing = it },
@@ -173,6 +178,56 @@ fun TvSourcesScreen(
             )
         }
     }
+}
+
+/** The form for the source being changed, which closes once the change was taken or given up. */
+@Composable
+private fun EditSource(
+    source: Source,
+    username: String,
+    focusRequester: FocusRequester,
+    viewModel: SourcesViewModel,
+    onDone: () -> Unit,
+) {
+    BackHandler(onBack = onDone)
+    CentredColumn {
+        TvEditSourceForm(
+            focusRequester = focusRequester,
+            initialName = source.name,
+            initialUrl = source.url,
+            initialUsername = username,
+            isAccount = source.kind == SourceKind.XTREAM,
+            initialLiveFormat = source.liveFormat,
+            onSave = { name, url, user, pass, format ->
+                viewModel.editSource(source, name, url, user, pass, format).also { if (it) onDone() }
+            },
+            onCancel = onDone,
+            modifier = Modifier.width(FORM_WIDTH),
+        )
+    }
+}
+
+@Composable
+private fun FromPhone(
+    focusRequester: FocusRequester,
+    onForm: (SetupForm) -> Unit,
+    onTypeInstead: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    CentredColumn {
+        TvPhoneSetup(focusRequester = focusRequester, onForm = onForm, onTypeInstead = onTypeInstead)
+    }
+}
+
+/** The key a phone sent, if it sent one. */
+internal fun SettingsViewModel.saveKeyOf(form: SetupForm) {
+    if (form.tmdbKey.isNotBlank()) saveTmdbKey(form.tmdbKey)
+}
+
+/** The playlist or account a phone sent, if it sent one. */
+internal fun SourcesViewModel.addSourceOf(form: SetupForm) {
+    if (form.hasSource) addSource(form.name, form.url, form.username, form.password)
 }
 
 /**
@@ -212,6 +267,7 @@ private fun SourceList(
     focusRequester: FocusRequester,
     sources: List<Source>,
     addState: AddSourceState,
+    onAddFromPhone: () -> Unit,
     onAdd: () -> Unit,
     onRefresh: (Long) -> Unit,
     onEdit: (Source) -> Unit,
@@ -243,11 +299,19 @@ private fun SourceList(
             // The one control this screen always has, so it is where focus lands when the
             // screen appears or comes back from the form.
             TvFocusRow(
-                label = stringResource(R.string.tv_sources_add),
-                onClick = onAdd,
+                label = stringResource(R.string.tv_sources_add_phone),
+                onClick = onAddFromPhone,
                 modifier = Modifier
                     .width(FORM_WIDTH)
                     .focusRequester(focusRequester),
+            )
+        }
+
+        item {
+            TvFocusRow(
+                label = stringResource(R.string.tv_sources_add),
+                onClick = onAdd,
+                modifier = Modifier.width(FORM_WIDTH),
             )
         }
 

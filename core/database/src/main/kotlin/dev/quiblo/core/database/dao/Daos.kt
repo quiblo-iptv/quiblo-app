@@ -126,6 +126,7 @@ data class TitleFactRow(
 data class ChannelIdentity(
     val id: Long,
     val stableKey: String,
+    val kind: String,
     val addedAtEpochMillis: Long?,
 )
 
@@ -169,7 +170,11 @@ interface ChannelDao {
      * **`mergeDuplicates` is the same shape and the same reasoning, and this is where it is
      * explained for the five other queries that carry it.** A panel listing one film in SD, HD,
      * FHD and 4K sends four rows; with merging on, only the provider's own first listing of each
-     * `(searchTitle, identityYear, kind)` survives, and `TitleVersionsDao` hands the detail
+     * `(searchTitle, identityYear, kind)` survives — the first **of those this query may show**
+     * (`BUG-080`), so the inner query repeats every condition that can be true of one listing and
+     * not of another. Without them a film whose first listing sat in a hidden category was gone, with
+     * its other three in plain sight; so was a favourite that was not the first, and a search for
+     * *4K* found nothing. `TitleVersionsDao` hands the detail
      * screen the rest. It is a predicate rather than a `GROUP BY` because the paged version of
      * this query has to return whole rows and a page that shrinks after SQLite has counted it is
      * a page the pager cannot reason about; and it is in SQL rather than in Kotlin because a
@@ -202,6 +207,14 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:favoritesOnly = 0 OR EXISTS (
+                        SELECT 1 FROM favorites g
+                        WHERE g.profileId = :profileId AND g.sourceId = v.sourceId AND g.stableKey = v.stableKey))
+                  AND (:includeHiddenCategories = 1 OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         """,
@@ -282,6 +295,14 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:favoritesOnly = 0 OR EXISTS (
+                        SELECT 1 FROM favorites g
+                        WHERE g.profileId = :profileId AND g.sourceId = v.sourceId AND g.stableKey = v.stableKey))
+                  AND (:includeHiddenCategories = 1 OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         """,
@@ -342,6 +363,11 @@ interface ChannelDao {
                     SELECT v.id FROM channels v
                     WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                       AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                      AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                      AND v.groupTitle NOT IN (
+                            SELECT o.originalTitle FROM category_overrides o
+                            WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
+                      AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                     ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         )
         WHERE rowInCategory <= :perCategory
@@ -394,21 +420,44 @@ interface ChannelDao {
      * no category list of their own: panels return their categories in one order and their
      * *streams* in another, so inferring category order from the streams is right for live
      * — where the two happen to agree — and wrong for films and series, where they do not.
+     *
+     * Merged, a title is counted once among the categories this profile shows, where the list has
+     * it, and once more among the hidden ones (`BUG-080`). The second is for the screen that hides
+     * them: a category that counted nothing would drop out of it, and could not be shown again.
+     *
+     * [hiddenMask] is as in every list above. A title in a writing system the viewer has hidden is not
+     * in the list, so it is not in the number beside it either (`BUG-137`).
      */
     @Query(
         """
         SELECT groupTitle, COUNT(*) AS itemCount FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = :kind
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND (:mergeDuplicates = 0 OR c.searchTitle = '' OR c.id = (
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
+                  AND (v.groupTitle IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
+                      ) = (c.groupTitle IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         GROUP BY c.groupTitle
         ORDER BY MIN(COALESCE(c.categoryIndex, 2147483647)) ASC, MIN(c.sortIndex) ASC
         """,
     )
-    fun observeCategoriesByKind(sourceId: Long, kind: String, mergeDuplicates: Int): Flow<List<CategoryCount>>
+    @Suppress("LongParameterList")
+    fun observeCategoriesByKind(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
+    ): Flow<List<CategoryCount>>
 
     /**
      * One kind's worth of matches for a search term, capped.
@@ -443,6 +492,11 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND v.name LIKE '%' || :query || '%' ESCAPE '\'
+                  AND (:includeHidden OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         LIMIT :limit
@@ -526,6 +580,11 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND (:includeHidden OR v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1))
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex ASC
         LIMIT :limit
@@ -572,6 +631,7 @@ interface ChannelDao {
           AND c.kind IN ('VOD', 'SERIES')
           AND c.addedAtEpochMillis IS NOT NULL
           AND c.addedAtEpochMillis >= :sinceEpochMillis
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND c.groupTitle NOT IN (
                 SELECT o.originalTitle FROM category_overrides o
                 WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
@@ -579,17 +639,24 @@ interface ChannelDao {
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
+                  AND v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
                 ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.addedAtEpochMillis DESC, c.sortIndex ASC
         LIMIT :limit
         """,
     )
+    @Suppress("LongParameterList")
     fun observeRecentlyAdded(
         profileId: Long,
         sourceId: Long,
         sinceEpochMillis: Long,
         limit: Int,
         mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
     ): Flow<List<ChannelWithFavorite>>
 
     /**
@@ -620,6 +687,9 @@ interface ChannelDao {
      * is the provider's own rather than one this app made up, and the row is titled differently
      * where it is used.
      *
+     * Copies of one title are one place in the row, as they are in the query above (`BUG-118`), and the first
+     * listing is the one that is kept: a fourth quality appended to an old film does not make it new.
+     *
      * One kind per call so the caller can take the tail of each and interleave them. A single
      * query across both would return forty films and no series on any catalogue that lists its
      * films last.
@@ -632,18 +702,32 @@ interface ChannelDao {
               AND f.profileId = :profileId
         WHERE c.sourceId = :sourceId
           AND c.kind = :kind
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND c.groupTitle NOT IN (
                 SELECT o.originalTitle FROM category_overrides o
                 WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (:mergeDuplicates = 0 OR c.searchTitle = '' OR c.id = (
+                SELECT v.id FROM channels v
+                WHERE v.sourceId = c.sourceId AND v.kind = c.kind
+                  AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
+                  AND v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+                ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
         ORDER BY c.sortIndex DESC
         LIMIT :limit
         """,
     )
+    @Suppress("LongParameterList")
     fun observeLastInListOrder(
         profileId: Long,
         sourceId: Long,
         kind: String,
         limit: Int,
+        mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
     ): Flow<List<ChannelWithFavorite>>
 
     /**
@@ -784,8 +868,9 @@ interface ChannelDao {
         stableKeys: List<String>,
     ): List<ChannelWithFavorite>
 
-    @Query("DELETE FROM channels WHERE sourceId = :sourceId")
-    suspend fun deleteForSource(sourceId: Long)
+    /** Every row of a source, except those of [keptKinds]. */
+    @Query("DELETE FROM channels WHERE sourceId = :sourceId AND kind NOT IN (:keptKinds)")
+    suspend fun deleteForSource(sourceId: Long, keptKinds: Set<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(channels: List<ChannelEntity>)
@@ -797,19 +882,29 @@ interface ChannelDao {
      * looking at half a channel list. Inserts are chunked because SQLite binds a limited
      * number of variables per statement and a 20,000-entry playlist exceeds it
      * comfortably (AC-PL-05).
+     *
+     * @param unreadKinds kinds the provider failed to answer about, whose rows stay as they are
+     *   (`BUG-071`). [channels] holds none of them.
      */
     @Transaction
-    suspend fun replaceForSource(sourceId: Long, channels: List<ChannelEntity>) {
-        deleteForSource(sourceId)
+    suspend fun replaceForSource(
+        sourceId: Long,
+        channels: List<ChannelEntity>,
+        unreadKinds: Set<String> = emptySet(),
+    ) {
+        deleteForSource(sourceId, unreadKinds)
         channels.chunked(INSERT_CHUNK_SIZE).forEach { insertAll(it) }
     }
 
     /** Every stable key this source currently holds, with the row id and arrival date behind it. */
-    @Query("SELECT id, stableKey, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId")
+    @Query(
+        "SELECT id, stableKey, kind, addedAtEpochMillis FROM channels WHERE sourceId = :sourceId " +
+            "ORDER BY sortIndex, id",
+    )
     suspend fun identitiesForSource(sourceId: Long): List<ChannelIdentity>
 
-    @Query("DELETE FROM channels WHERE sourceId = :sourceId AND stableKey IN (:stableKeys)")
-    suspend fun deleteByStableKeys(sourceId: Long, stableKeys: List<String>)
+    @Query("DELETE FROM channels WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     /** The stored rows behind [ids], whole, for [mergeForSource] to tell a changed row from an unchanged one. */
     @Query("SELECT * FROM channels WHERE id IN (:ids)")
@@ -839,46 +934,59 @@ interface ChannelDao {
      * row, and one that has added nothing costs none: no write, so nothing on screen is asked to
      * redraw itself.
      *
-     * A stable key the provider lists twice — two qualities of one channel under one guide id is
-     * the ordinary case — has always been folded onto the one row the key resolves to, the later
-     * listing winning. That is unchanged; the earlier listings are skipped rather than written and
-     * then overwritten, because a row written twice a sync is a row that is never "unchanged".
+     * **A stable key the provider lists twice is two rows** (`BUG-075`) — two qualities of one channel
+     * under one guide id is the ordinary case. The first listing of a key takes the first stored row
+     * of it, the second the second. They used to be folded onto one row, the later listing winning,
+     * while the other rows the first load had stored under that key were neither updated nor removed:
+     * on a playlist whose addresses expire, one quality played and the rest were dead.
+     *
+     * **What was here before the first sync has no arrival date, and gets none** (`BUG-118`). Nothing can say when
+     * a title arrived that was there on the first day. It used to be dated on the second, so a playlist without
+     * dates was all of it new the next time the app was opened. A kind that was not here at all, because its list
+     * failed to load, is a first day too.
      *
      * @param now when this sync happened, for the titles the provider does not date.
+     * @param unreadKinds kinds the provider failed to answer about (`BUG-071`). A title missing from
+     *   a list that never arrived has not been dropped, so nothing of these kinds is deleted.
      * @return how many rows were removed or written. Zero is "the provider has nothing new".
      */
     @Transaction
     @Suppress("SpreadOperator")
-    suspend fun mergeForSource(sourceId: Long, channels: List<ChannelEntity>, now: Long): Int {
-        val held = identitiesForSource(sourceId).associateBy { it.stableKey }
-        val lastListing = HashMap<String, Int>(channels.size)
-        channels.forEachIndexed { index, channel -> lastListing[channel.stableKey] = index }
+    suspend fun mergeForSource(
+        sourceId: Long,
+        channels: List<ChannelEntity>,
+        now: Long,
+        unreadKinds: Set<String> = emptySet(),
+    ): Int {
+        val identities = identitiesForSource(sourceId)
+        val held = identities.map { it.stableKey }.numberedByListing().zip(identities).toMap()
+        val listed = channels.map { it.stableKey }.numberedByListing()
 
-        val dropped = held.keys.filterNot { it in lastListing }
-        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByStableKeys(sourceId, it) }
+        val knownKinds = identities.mapTo(HashSet()) { it.kind }
+
+        val carried = listed.toHashSet()
+        val dropped = held.filterNot { (listing, row) -> listing in carried || row.kind in unreadKinds }
+            .map { (_, row) -> row.id }
+        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByIds(it) }
 
         var written = 0
-        var offset = 0
-        channels.chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
-            val stored = rowsByIds(chunk.mapNotNull { held[it.stableKey]?.id }).associateBy { it.id }
-            val changed = chunk.mapIndexedNotNull { index, channel ->
-                val existing = held[channel.stableKey]
+        channels.zip(listed).chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
+            val stored = rowsByIds(chunk.mapNotNull { (_, listing) -> held[listing]?.id }).associateBy { it.id }
+            val changed = chunk.mapNotNull { (channel, listing) ->
+                val existing = held[listing]
                 val merged = channel.copy(
                     // Keeping the id is what lets anything already pointing at this row keep
                     // pointing at it. A new row takes whatever the database gives it.
                     id = existing?.id ?: 0L,
                     // The provider's date wins when it supplies one. Otherwise: the date we first
-                    // saw it, kept if we have one and stamped now if this is the first time.
+                    // saw it, and none if it was there before we were looking.
                     addedAtEpochMillis = channel.addedAtEpochMillis
-                        ?: existing?.addedAtEpochMillis
-                        ?: now,
+                        ?: if (existing == null && channel.kind in knownKinds) now else existing?.addedAtEpochMillis,
                 )
-                val superseded = existing != null && lastListing[channel.stableKey] != offset + index
-                merged.takeUnless { superseded || it == stored[it.id] }
+                merged.takeUnless { it == stored[it.id] }
             }
             if (changed.isNotEmpty()) insertAll(changed)
             written += changed.size
-            offset += chunk.size
         }
         return dropped.size + written
     }
@@ -888,11 +996,29 @@ interface ChannelDao {
     }
 }
 
+/**
+ * Tells the second listing of a key from the first, by numbering every one after it.
+ *
+ * Almost every key is listed once and comes back as itself, so a catalogue of sixty thousand titles
+ * costs no new strings. The separator is a character no provider can have put in a key.
+ */
+private fun List<String>.numberedByListing(): List<String> {
+    val seen = HashMap<String, Int>(size)
+    return map { key ->
+        val earlier = seen.getOrDefault(key, 0)
+        seen[key] = earlier + 1
+        if (earlier == 0) key else "$key\u0000$earlier"
+    }
+}
+
 @Dao
 interface ResumePositionDao {
 
-    @Query("SELECT positionMillis FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    suspend fun positionFor(profileId: Long, stableKey: String): Long?
+    @Query(
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    suspend fun find(profileId: Long, sourceId: Long, stableKey: String): ResumePositionEntity?
 
     /**
      * The same, as a flow.
@@ -907,8 +1033,11 @@ interface ResumePositionDao {
      * A flow removes the ordering question rather than answering it: a write that lands late is
      * still a write, and the button changes when it does.
      */
-    @Query("SELECT positionMillis FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    fun observePositionFor(profileId: Long, stableKey: String): Flow<Long?>
+    @Query(
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    fun observe(profileId: Long, sourceId: Long, stableKey: String): Flow<ResumePositionEntity?>
 
     /**
      * The most recently watched of [stableKeys], for resuming a series where it was left.
@@ -917,17 +1046,19 @@ interface ResumePositionDao {
      * is not the one a viewer was last on.
      */
     @Query(
-        "SELECT * FROM resume_positions WHERE profileId = :profileId AND stableKey IN (:stableKeys) " +
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey IN (:stableKeys) " +
             "ORDER BY updatedAtEpochMillis DESC LIMIT 1",
     )
-    suspend fun mostRecentOf(profileId: Long, stableKeys: List<String>): ResumePositionEntity?
+    suspend fun mostRecentOf(profileId: Long, sourceId: Long, stableKeys: List<String>): ResumePositionEntity?
 
-    /** The same, as a flow, for the same reason [observePositionFor] is one. */
+    /** The same, as a flow, for the same reason [observe] is one. */
     @Query(
-        "SELECT * FROM resume_positions WHERE profileId = :profileId AND stableKey IN (:stableKeys) " +
+        "SELECT * FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey IN (:stableKeys) " +
             "ORDER BY updatedAtEpochMillis DESC LIMIT 1",
     )
-    fun observeMostRecentOf(profileId: Long, stableKeys: List<String>): Flow<ResumePositionEntity?>
+    fun observeMostRecentOf(profileId: Long, sourceId: Long, stableKeys: List<String>): Flow<ResumePositionEntity?>
 
     /**
      * Everything watched of one kind, most recent first.
@@ -970,12 +1101,18 @@ interface ResumePositionDao {
         limit: Int,
     ): Flow<List<ResumePositionEntity>>
 
-    @Query("DELETE FROM resume_positions WHERE profileId = :profileId AND stableKey = :stableKey")
-    suspend fun delete(profileId: Long, stableKey: String)
+    @Query(
+        "DELETE FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    suspend fun delete(profileId: Long, sourceId: Long, stableKey: String)
 
     /** Forgets every episode of one series, which is what "remove from history" means there. */
-    @Query("DELETE FROM resume_positions WHERE profileId = :profileId AND seriesStableKey = :seriesStableKey")
-    suspend fun deleteForSeries(profileId: Long, seriesStableKey: String)
+    @Query(
+        "DELETE FROM resume_positions " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND seriesStableKey = :seriesStableKey",
+    )
+    suspend fun deleteForSeries(profileId: Long, sourceId: Long, seriesStableKey: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(position: ResumePositionEntity)
@@ -1341,8 +1478,11 @@ interface ProfileDao {
 @Dao
 interface SeriesPreferenceDao {
 
-    @Query("SELECT * FROM series_preferences WHERE profileId = :profileId AND seriesKey = :seriesKey")
-    fun observe(profileId: Long, seriesKey: String): Flow<SeriesPreferenceEntity?>
+    @Query(
+        "SELECT * FROM series_preferences " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND seriesKey = :seriesKey",
+    )
+    fun observe(profileId: Long, sourceId: Long, seriesKey: String): Flow<SeriesPreferenceEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(preference: SeriesPreferenceEntity)
@@ -1352,8 +1492,8 @@ interface SeriesPreferenceDao {
 @Dao
 interface PickedSubtitleDao {
 
-    @Query("SELECT * FROM picked_subtitles WHERE stableKey = :stableKey")
-    suspend fun forTitle(stableKey: String): PickedSubtitleEntity?
+    @Query("SELECT * FROM picked_subtitles WHERE sourceId = :sourceId AND stableKey = :stableKey")
+    suspend fun forTitle(sourceId: Long, stableKey: String): PickedSubtitleEntity?
 
     @Query("SELECT * FROM picked_subtitles")
     suspend fun all(): List<PickedSubtitleEntity>
@@ -1361,8 +1501,8 @@ interface PickedSubtitleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(subtitle: PickedSubtitleEntity)
 
-    @Query("DELETE FROM picked_subtitles WHERE stableKey = :stableKey")
-    suspend fun delete(stableKey: String)
+    @Query("DELETE FROM picked_subtitles WHERE sourceId = :sourceId AND stableKey = :stableKey")
+    suspend fun delete(sourceId: Long, stableKey: String)
 }
 
 @Dao
@@ -1379,13 +1519,14 @@ interface PopularTitleDao {
     suspend fun all(): List<PopularTitleEntity>
 
     /**
-     * When the held list was fetched, or null when nothing has been.
+     * When the held list of one kind was fetched, or null when it never has been.
      *
-     * The *oldest* stamp rather than the newest, so a refresh that wrote films and was then
-     * interrupted before the series does not read as a complete week's answer.
+     * One kind at a time (`BUG-114`). The oldest stamp of both was asked for, so that films written just
+     * before an interruption would not read as a complete answer, and a kind with no rows has no
+     * stamp to be the oldest: with films held and series refused, everything read as fresh.
      */
-    @Query("SELECT MIN(fetchedAtEpochMillis) FROM popular_titles")
-    suspend fun oldestFetchedAt(): Long?
+    @Query("SELECT MIN(fetchedAtEpochMillis) FROM popular_titles WHERE kind = :kind")
+    suspend fun fetchedAt(kind: String): Long?
 
     /**
      * Replaces one catalogue's list outright.

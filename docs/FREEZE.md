@@ -22,7 +22,7 @@ These are non-goals. Rejecting them is a decision, not an oversight.
 - **Not a content service.** The project hosts, indexes, bundles, aggregates, and distributes zero streams. It ships with no default playlist, no channel directory, no "discover content" feature, and no built-in provider list.
 - **Not a backend.** There is no server component, no user accounts, no telemetry, no cloud sync, no remote configuration.
 - **Not a DRM client.** No Widevine, no ClearKey, no PlayReady in v1.
-- **Not a TV app in v1** — *amended 2026-08-03, see Amendment 1, and extended by Amendment 4. Android TV and Google TV are now in v1, with the same screens as the phone.* LG webOS, Linux desktop, and Xbox remain phase 2 or later.
+- **Not a TV app in v1** — *amended 2026-08-03, see Amendment 1, and extended by Amendment 4. Android TV and Google TV are now in v1, with the same screens as the phone.* LG webOS, Linux desktop, and Xbox remain phase 2 or later. *(Amendment 15, 2026-12-24: LG webOS, Samsung Tizen and the desktop are in. Xbox is not.)*
 - **Not a downloader/recorder.** No recording, no catch-up, no timeshift in v1.
 
 ## 3. Locked decisions
@@ -30,9 +30,9 @@ These are non-goals. Rejecting them is a decision, not an oversight.
 | Area | Decision |
 |---|---|
 | License | **GPLv3** |
-| Language | **Kotlin** |
-| UI | **Jetpack Compose** (Material 3) |
-| Player | **AndroidX Media3 / ExoPlayer** |
+| Language | **Kotlin**; TypeScript for the web family, Rust for its desktop shell *(Amendment 15)* |
+| UI | **Jetpack Compose** (Material 3); Preact for the web family *(Amendment 15)* |
+| Player | **AndroidX Media3 / ExoPlayer**; the set's own player, hls.js or mpegts.js for the web family *(Amendment 15)* |
 | Platform (v1) | **Android phones**, portrait-first, tablet-tolerant |
 | minSdk | **30** (Android 11) |
 | Sources | **M3U/M3U8** (remote URL + local file) and **Xtream Codes API** |
@@ -40,8 +40,8 @@ These are non-goals. Rejecting them is a decision, not an oversight.
 | Formats | **HLS, DASH, raw MPEG-TS, progressive MP4/MKV.** No DRM. *(DASH added by Amendment 2.)* |
 | Content types | **Live TV, VOD, Series** |
 | Storage | **Local only** (Room), with manual export/import to a file |
-| Distribution | **GitHub Releases (APK)** |
-| Network | Direct client-to-provider. No proxy, no relay, no intermediary. |
+| Distribution | **GitHub Releases (APK)**; `.ipk`, `.wgt` and desktop installers from the same page *(Amendment 15)* |
+| Network | Direct client-to-provider. No proxy, no relay, no intermediary. *(The television answers a phone in the same home while a setup code is on its screen: Amendment 14.)* |
 
 ### Rationale for the non-obvious ones
 
@@ -640,3 +640,126 @@ in the copy is not kept.
 
 **What does not change.** Every non-goal in §2 stands. No telemetry, no account, no server of ours,
 no background schedule, and nothing about the device or the viewer is ever sent.
+
+### Amendment 14 — a television is set up from a phone (2026-12-24)
+
+**Ships in.** The next release.
+**Release class.** Minor — nothing stored changes and no capability is withdrawn.
+
+**Decision.** The television can take a playlist, an account and a metadata key from a phone. It shows
+a QR code. The phone opens it in its own browser, fills in a page, and presses Save. The page is
+served by the television itself, by a server a few kilobytes long, which exists while the code is on
+the screen and at no other time.
+
+**Rationale.** An Xtream account on a television is a server address, a username and a password, typed
+one letter at a time with four arrows, and a metadata key is thirty-two characters more. It is the
+first thing this app asks of anybody and the worst minute it has. Every other player solves it with a
+website: the television shows a number, and the viewer types their password into somebody's server.
+Quiblo has no server and §2 says it never will, so the only machine left to ask is the one in the room.
+
+**What this amends.**
+
+- **§3, Network.** "Direct client-to-provider. No proxy, no relay, no intermediary." That was written
+  about streams and stays true of them. What is new is that the television *answers* a connection,
+  which nothing in this app had done. It does so for one page and one form.
+- **AC-NFR-04** gains `ACCESS_LOCAL_NETWORK`, on the television only. Android 17 blocks every connection
+  to or from the home network for an app built for it until the viewer allows it. It is asked for when
+  somebody asks for the code, and refusing costs only the code.
+
+**What does not change.** §4.6: credentials go from the viewer's phone to the viewer's television, are
+stored encrypted where they always were, and are on no other machine at any time. §4.5: nothing is sent
+anywhere, and there is no server of ours.
+
+**Six constraints, all of them decisions:**
+
+1. **It lives as long as the code is on the screen.** Leaving the page, pressing Home, or receiving one
+   complete form closes it. Nothing schedules it, and only somebody asking for the code starts it again.
+2. **It listens on the home network's own address**, never on every address the device has, and a
+   television without such an address shows no code.
+3. **The form is sealed on the phone**, with ChaCha20-Poly1305 and a key made for that code alone. The
+   key is in the part of the link a browser never sends, so it passes from glass to camera and not over
+   the network. A neighbour on the same Wi-Fi can neither read the password nor add a playlist.
+4. **What that does not stop is said here rather than left to be found.** The page itself arrives over
+   plain HTTP, because no browser accepts a certificate for a television's address. Somebody who
+   controls the router and is changing pages as they pass could change this one.
+5. **The page loads nothing from anywhere**, and says so to the browser as a policy.
+6. **Typing with the remote stays**, on the same screen, for a home whose phone cannot reach the set.
+
+AC-SETUP-01…05 are added to `ACCEPTANCE.md`.
+
+### Amendment 15 — LG webOS, Samsung Tizen and the desktop enter scope (2026-12-24)
+
+**Ships in.** The next release, beside the two Android apps.
+**Release class.** Minor — the Android apps do not change.
+
+**Decision.** §2's "LG webOS, Linux desktop, and Xbox remain phase 2 or later" is withdrawn for LG webOS and the
+desktop, and Samsung Tizen joins them. One web app in `web/` serves the three: an `.ipk` for LG, a `.wgt` for
+Samsung, and a Tauri program for Windows, macOS and Linux. Xbox stays out. Plan: [`PLAN-WEB.md`](PLAN-WEB.md).
+
+**Rationale.** Most televisions sold are Samsungs and LGs, and neither runs Android. Both run web apps. Nobody is
+asked to host one: the desktop program is the web app with a window around it, installed like any other.
+
+**What this amends.**
+
+- **§3, Language, UI and Player.** TypeScript, Preact and each set's own player, for these platforms only, because
+  Kotlin for Android runs on none of them. `PLAN-WEB.md` §2 has the alternatives and why each was refused. No
+  Kotlin is rewritten, and the Kotlin app stays the reference for every rule.
+- **§3, Network.** A web view will not hand a page a stream from another host. The desktop program therefore
+  fetches streams itself and hands them to its own window through a port on **this computer's loopback address**,
+  behind a key made at each launch. The connection to the provider is still direct, from the viewer's machine. It
+  is the same program on both ends of the port, and no other machine can reach it.
+- **§3, Distribution.** The releases page carries more than APKs.
+- **§7.** "On a phone and on a television" is unchanged: v1.0 waits for the Android apps and not for these.
+
+**What does not change.** §2: no server, no accounts, no telemetry, no content. §4.2 to §4.5 hold in TypeScript as
+they do in Kotlin. **§4.6** does too, with what the platform allows: a web app has no Android Keystore, so the
+password is encrypted with a key that the engine keeps and will not hand out, even to the app. Somebody who can
+run code inside the app can still use that key. That is weaker than Android and it is written here so that nobody
+finds it out.
+
+**What this costs.** A second codebase, held to the same rules by its own tests. And three platforms that nobody
+on this project owns yet: **they are published as previews until each has been driven on a real set.**
+
+AC-WEB-01…08 are added to `ACCEPTANCE.md`.
+
+### Amendment 16 — a phone can be the remote (2026-12-24)
+
+**Ships in.** The next release.
+**Release class.** Minor.
+
+**Decision.** Two ways, because no single one works everywhere.
+
+1. **The desktop program shows a QR code**, and the phone that scans it becomes the remote in its own browser. This
+   is Amendment 14's server with a different page, and it goes on until the viewer ends it. Each press is sealed
+   with the key in the code.
+2. **The Android phone app can be a Bluetooth remote and keyboard** for LG, Samsung, Android TV or any other set
+   that takes a Bluetooth keyboard. Nothing is installed on the set and no network is used.
+
+**Rationale.** A QR code opens a link, and an app on an LG or a Samsung cannot answer one. A server of ours in the
+middle would, and §2 stands. A keyboard is something both sets already know how to use, it also does the one thing
+a remote is worst at, and it goes on working outside Quiblo.
+
+**What this amends.**
+
+- **AC-NFR-04**, on the phone only: `BLUETOOTH_CONNECT` and `BLUETOOTH_ADVERTISE`, and on Android 11 alone
+  `BLUETOOTH` and `BLUETOOTH_ADMIN`. They are asked for when somebody opens the remote and never before. There is no
+  scan permission and no location permission: the phone waits to be found, and looks for nothing.
+
+**What does not change.** No key press, name or address of a paired device is stored by the app or sent to anybody
+but the set.
+
+AC-REMOTE-01…06 are added to `ACCEPTANCE.md`.
+
+### Amendment 17 — the phone may ask for the home network too (2026-12-24)
+
+**Ships in.** The next release.
+**Release class.** Patch (it fixes `BUG-115`).
+
+**Decision.** `ACCESS_LOCAL_NETWORK` is on both applications. Amendment 14 put it on the television only.
+
+**Rationale.** Amendment 14 took the permission for the QR code's sake and missed that a playlist in the viewer's
+own home needs it as well. Android 17 refuses both apps that connection and does not say so. A phone without the
+permission cannot open a playlist on the computer beside it, which v1.0 could always do.
+
+**What this amends.** **AC-NFR-04**. It is asked for when a source at such an address is about to load, or when the
+television shows its QR code, and never otherwise. A viewer whose playlists are on the internet does not see it.

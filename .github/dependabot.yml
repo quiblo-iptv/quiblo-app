@@ -77,6 +77,33 @@ updates:
       # raised by hand, deliberately, with the toolchain around it.
       - dependency-name: com.android.tools.build:gradle
 
+  # The web app, and the desktop program's Rust (`web/`). Monthly and in one piece each: every one of
+  # these is a run of CI, and none of it is on a phone.
+  - package-ecosystem: npm
+    directories: [ /web, /web/desktop, /web/webos ]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      web:
+        patterns:
+          - "*"
+  - package-ecosystem: cargo
+    directory: /web/desktop/src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      desktop:
+        patterns:
+          - "*"
+
   # The workflows are a supply chain too, and it is the one people forget: a third-party action
   # runs with whatever the workflow's token can do, and this repository's release lane holds the
   # signing secrets. Pinned by major tag today; this keeps the majors honest.

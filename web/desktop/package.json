@@ -1,0 +1,16 @@
+{
+  "name": "quiblo-desktop-tools",
+  "private": true,
+  "description": "What packaging the desktop program and drawing the icons need. Kept apart from web/package.json, which the televisions share.",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "node ../scripts/icons.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

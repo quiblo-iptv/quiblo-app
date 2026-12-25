@@ -21,6 +21,7 @@ package dev.quiblo.feature.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.quiblo.core.data.PlayerSettingsRepository
+import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.SearchOptions
 import dev.quiblo.core.data.SearchRepository
 import dev.quiblo.core.data.SearchResults
@@ -29,6 +30,7 @@ import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.suggestionKey
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -131,6 +135,7 @@ class SearchViewModel(
     private val searchRepository: SearchRepository,
     private val metadataRepository: TitleMetadataRepository,
     playerSettingsRepository: PlayerSettingsRepository,
+    profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     /**
@@ -170,7 +175,7 @@ class SearchViewModel(
 
     /** The source being searched. Multi-source selection is post-v1, as everywhere else. */
     private val activeSourceId: StateFlow<Long?> = sourceRepository.observeSources()
-        .map { sources -> sources.firstOrNull()?.id }
+        .map { sources -> sources.active()?.id }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
@@ -190,6 +195,25 @@ class SearchViewModel(
                 isDisabled = index.isMetadataDisabled,
                 isLoading = false,
             )
+        }
+
+        /*
+         * One viewer's search is not the next one's (`BUG-095`).
+         *
+         * This view model lives as long as the app is open, and the profile does not: the chooser is
+         * drawn over the same activity. So whoever came next opened Search on the last person's
+         * words, with "look in what is hidden" still on. The first value is who is watching now,
+         * and only a change after it is somebody else.
+         */
+        viewModelScope.launch {
+            profileRepository.activeProfile
+                .map { it?.id }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    clear()
+                    isAdvanced.value = false
+                }
         }
     }
 

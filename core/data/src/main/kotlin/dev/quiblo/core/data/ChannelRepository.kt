@@ -28,6 +28,7 @@ import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.common.isInHiddenScript
 import dev.quiblo.core.common.toMask
 import dev.quiblo.core.database.dao.ChannelDao
+import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.FavoriteDao
 import dev.quiblo.core.database.dao.SourceDao
 import dev.quiblo.core.database.dao.escapeForLike
@@ -182,7 +183,7 @@ class ChannelRepository(
                     // a list somebody built by hand is not the catalogue, and a filter that
                     // removes what they picked is a loss rather than a filter.
                     includeHiddenCategories = if (favoritesOnly) 1 else 0,
-                    mergeDuplicates = if (merge) 1 else 0,
+                    mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                     hiddenMask = hidden.toMask(),
                     unknownMask = SCRIPT_MASK_UNKNOWN,
                 ).map { rows ->
@@ -240,7 +241,7 @@ class ChannelRepository(
                         query = escapeForLike(query.trim()),
                         favoritesOnly = if (favoritesOnly) 1 else 0,
                         includeHiddenCategories = if (favoritesOnly) 1 else 0,
-                        mergeDuplicates = if (merge) 1 else 0,
+                        mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                         hiddenMask = hidden.toMask(),
                         unknownMask = SCRIPT_MASK_UNKNOWN,
                     )
@@ -279,7 +280,7 @@ class ChannelRepository(
                     // merge, so its rows drew four copies of a film under a category count that
                     // had already merged them — the shelf saying "12 items" over twenty tiles,
                     // which is the mismatch the counts were merged to avoid.
-                    mergeDuplicates = if (merge) 1 else 0,
+                    mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                     hiddenMask = hidden.toMask(),
                     unknownMask = SCRIPT_MASK_UNKNOWN,
                 ).map { rows ->
@@ -343,60 +344,64 @@ class ChannelRepository(
      *
      * The script filter applies, exactly as it does to browse: this is a catalogue feed, and a
      * viewer who has hidden a writing system did so to stop meeting titles in it. Favourites
-     * are the one feed that ignores the filter, because those are titles chosen by hand.
+     * are the one feed that ignores the filter, because those are titles chosen by hand. It is
+     * applied by the query, before the cap (`BUG-113`): taken out afterwards, forty new titles in a
+     * hidden script were the whole forty, and the row was empty with new films behind them.
      *
      * @param limit how many to keep. The caller's cap, not a page size — nothing pages this.
      * @param sinceEpochMillis the oldest date that still counts as new. The caller owns the clock.
      */
     fun observeRecentlyAdded(sourceId: Long, limit: Int, sinceEpochMillis: Long): Flow<RecentlyAddedFeed> =
         combine(
-            profiles.activeProfile,
+            combine(profiles.activeProfile, hiddenScripts, mergeDuplicates, ::Ask),
             channelDao.observeHasAddedDates(sourceId).distinctUntilChanged(),
-        ) { profile, hasDates -> (profile?.id ?: Profile.NONE_ID) to hasDates }
-            .flatMapLatest { (profileId, hasDates) ->
+            ::Pair,
+        )
+            .flatMapLatest { (ask, hasDates) ->
                 if (hasDates) {
-                    datedRecents(profileId, sourceId, limit, sinceEpochMillis)
+                    datedRecents(ask, sourceId, limit, sinceEpochMillis)
                 } else {
-                    listOrderRecents(profileId, sourceId, limit)
+                    listOrderRecents(ask, sourceId, limit)
                 }
             }
             .flowOn(browseDispatcher)
 
-    private fun datedRecents(
-        profileId: Long,
-        sourceId: Long,
-        limit: Int,
-        sinceEpochMillis: Long,
-    ): Flow<RecentlyAddedFeed> = mergeDuplicates.flatMapLatest { merge ->
+    private fun datedRecents(ask: Ask, sourceId: Long, limit: Int, sinceEpochMillis: Long): Flow<RecentlyAddedFeed> =
         channelDao.observeRecentlyAdded(
-            profileId = profileId,
+            profileId = ask.profile?.id ?: Profile.NONE_ID,
             sourceId = sourceId,
             sinceEpochMillis = sinceEpochMillis,
             limit = limit,
-            mergeDuplicates = if (merge) 1 else 0,
-        )
-    }.map { rows -> rows.map { it.channel.toDomain(isFavorite = it.isFavorite) } }
-        .hidingUnreadableScripts(hiddenScripts) { it.name }
-        .map { RecentlyAddedFeed(items = it, orderedByDate = true) }
+            mergeDuplicates = if (ask.merge) 1 else 0,
+            hiddenMask = ask.hidden.toMask(),
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        ).map { rows -> RecentlyAddedFeed(items = rows.readableBy(ask), orderedByDate = true) }
 
-    private fun listOrderRecents(profileId: Long, sourceId: Long, limit: Int): Flow<RecentlyAddedFeed> {
+    /** The rows the query could not decide about, decided, and all of them as the app knows them. */
+    private fun List<ChannelWithFavorite>.readableBy(ask: Ask): List<Channel> =
+        hidingUncomputedScripts(ask.hidden, { it.channel.scriptMask }, { it.channel.name })
+            .map { it.channel.toDomain(isFavorite = it.isFavorite) }
+
+    private fun listOrderRecents(ask: Ask, sourceId: Long, limit: Int): Flow<RecentlyAddedFeed> {
         // Half the cap each, so a playlist with both ends up with both. An odd cap gives the
         // extra place to films, which is the larger catalogue on every panel seen so far.
         val perKind = limit - limit / 2
         return combine(
-            tail(profileId, sourceId, MediaKind.VOD, perKind),
-            tail(profileId, sourceId, MediaKind.SERIES, limit / 2),
+            tail(ask, sourceId, MediaKind.VOD, perKind),
+            tail(ask, sourceId, MediaKind.SERIES, limit / 2),
         ) { films, series -> RecentlyAddedFeed(items = interleave(films, series), orderedByDate = false) }
     }
 
-    private fun tail(profileId: Long, sourceId: Long, kind: MediaKind, limit: Int): Flow<List<Channel>> =
+    private fun tail(ask: Ask, sourceId: Long, kind: MediaKind, limit: Int): Flow<List<Channel>> =
         channelDao.observeLastInListOrder(
-            profileId = profileId,
+            profileId = ask.profile?.id ?: Profile.NONE_ID,
             sourceId = sourceId,
             kind = kind.name,
             limit = limit,
-        ).map { rows -> rows.map { it.channel.toDomain(isFavorite = it.isFavorite) } }
-            .hidingUnreadableScripts(hiddenScripts) { it.name }
+            mergeDuplicates = if (ask.merge) 1 else 0,
+            hiddenMask = ask.hidden.toMask(),
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        ).map { rows -> rows.readableBy(ask) }
 
     // Favourites are not filtered, and that is the point — see [hidingUnreadableScripts].
     /** Favourites across every content type (AC-FAV-01). */
@@ -494,7 +499,7 @@ class ChannelRepository(
     }
 
     suspend fun getSeriesDetails(channel: Channel): SeriesDetailsResult =
-        seriesCache[channel.stableKey]?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
+        seriesCache[channel.cacheKey]?.current?.let { SeriesDetailsResult.Success(it) } ?: fetchSeriesDetails(channel)
 
     private suspend fun fetchSeriesDetails(channel: Channel): SeriesDetailsResult {
         val seriesId = channel.providerStreamId ?: return SeriesDetailsResult.Failure(SourceError.NotFound)
@@ -507,7 +512,7 @@ class ChannelRepository(
         return seriesSource.seriesDetails(
             request = SourceRequest(channel.sourceId, source.url),
             seriesId = seriesId,
-        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.stableKey] = it.details }
+        ).also { if (it is SeriesDetailsResult.Success) seriesCache[channel.cacheKey] = Held(it.details, now()) }
     }
 
     /**
@@ -519,7 +524,7 @@ class ChannelRepository(
      */
     suspend fun getVodDetails(channelId: Long): VodDetailsResult {
         val channel = findById(channelId) ?: return VodDetailsResult.Failure(SourceError.NotFound)
-        return vodCache[channel.stableKey]?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
+        return vodCache[channel.cacheKey]?.current?.let { VodDetailsResult.Success(it) } ?: fetchVodDetails(channel)
     }
 
     private suspend fun fetchVodDetails(channel: Channel): VodDetailsResult {
@@ -533,17 +538,21 @@ class ChannelRepository(
         return vodSource.vodDetails(
             request = SourceRequest(channel.sourceId, source.url),
             vodId = vodId,
-        ).also { if (it is VodDetailsResult.Success) vodCache[channel.stableKey] = it.details }
+        ).also { if (it is VodDetailsResult.Success) vodCache[channel.cacheKey] = Held(it.details, now()) }
     }
 
     /**
-     * Details already fetched this session, so re-opening an item costs nothing.
+     * Details fetched in the last [DETAILS_LIFETIME_MILLIS], so re-opening an item costs nothing.
      *
      * Held in memory rather than in the database on purpose. Unlike film metadata, these
      * come from the user's own panel and describe what it is serving *now* — an episode
      * list can gain an episode, and a stale one persisted across weeks would be wrong in a
-     * way nobody could clear. A session is the honest lifetime: long enough that browsing
-     * back and forth is free, short enough that a relaunch re-reads the truth.
+     * way nobody could clear.
+     *
+     * **And for half an hour rather than for the session** (`BUG-074`). A session was meant to be
+     * short, and on a television it is not: the app stays in memory for days, so an episode that
+     * aired yesterday was missing from a series opened the day before, and nothing short of a
+     * restart would show it. Half an hour still makes browsing back and forth free.
      *
      * Failures are deliberately not cached. A blocked panel recovers, and remembering a
      * refusal would keep a working account looking broken until the app was restarted.
@@ -551,12 +560,24 @@ class ChannelRepository(
      * **Keyed by the provider's stable identity, not by row id**, on exactly the rule
      * [findByStableKey] exists to serve: a refresh reinserts every row with a new id. Keyed by id,
      * the whole cache went stale the moment anything was refreshed and then sat there for the rest
-     * of the session — every entry unreachable, and none of them freed.
+     * of the session — every entry unreachable, and none of them freed. The source is the other half
+     * of the key, because series 12 of one account is not series 12 of the next (`BUG-073`).
      */
-    private val seriesCache = ConcurrentHashMap<String, SeriesDetails>()
-    private val vodCache = ConcurrentHashMap<String, VodDetails>()
+    private val seriesCache = ConcurrentHashMap<Pair<Long, String>, Held<SeriesDetails>>()
+    private val vodCache = ConcurrentHashMap<Pair<Long, String>, Held<VodDetails>>()
+
+    private class Held<T>(val details: T, val fetchedAtEpochMillis: Long)
+
+    /** What is held, or null once it is old. A clock set backwards makes it old rather than eternal. */
+    private val <T> Held<T>.current: T?
+        get() = details.takeIf { now() - fetchedAtEpochMillis in 0 until DETAILS_LIFETIME_MILLIS }
+
+    private val Channel.cacheKey: Pair<Long, String> get() = sourceId to stableKey
 
     private companion object {
+        /** How long a title's details are believed. See [seriesCache]. */
+        const val DETAILS_LIFETIME_MILLIS = 30 * 60 * 1_000L
+
         /**
          * How many rows a page holds.
          *

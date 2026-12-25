@@ -23,8 +23,19 @@ import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.database.dao.ChannelDao
 import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.FavoriteDao
+import dev.quiblo.core.database.dao.SourceDao
 import dev.quiblo.core.database.entity.ChannelEntity
+import dev.quiblo.core.database.entity.SourceEntity
+import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.SeriesDetails
+import dev.quiblo.core.model.SourceKind
+import dev.quiblo.source.api.MediaSource
+import dev.quiblo.source.api.SeriesDetailsResult
+import dev.quiblo.source.api.SeriesSource
+import dev.quiblo.source.api.SourceError
+import dev.quiblo.source.api.SourceRequest
+import dev.quiblo.source.api.SourceResult
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -158,23 +169,25 @@ class ChannelRepositoryTest {
     @Test
     fun `a dated source is asked for its dates, and nothing else`() = runTest {
         every { channelDao.observeHasAddedDates(SOURCE_ID) } returns flowOf(true)
-        every { channelDao.observeRecentlyAdded(any(), any(), any(), any(), any()) } returns
+        every { channelDao.observeRecentlyAdded(any(), any(), any(), any(), any(), any(), any()) } returns
             flowOf(listOf(row(id = 1L, name = "New film")))
 
         val feed = repository.observeRecentlyAdded(SOURCE_ID, limit = 40, sinceEpochMillis = 100L).first()
 
         assertEquals(listOf("New film"), feed.items.map { it.name })
         assertTrue(feed.orderedByDate, "a dated source produced a row that does not claim its dates")
-        verify(exactly = 0) { channelDao.observeLastInListOrder(any(), any(), any(), any()) }
+        verify(exactly = 0) { channelDao.observeLastInListOrder(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `an undated source falls back to the end of its own list, both kinds interleaved`() = runTest {
         every { channelDao.observeHasAddedDates(SOURCE_ID) } returns flowOf(false)
-        every { channelDao.observeLastInListOrder(any(), any(), MediaKind.VOD.name, any()) } returns
-            flowOf(listOf(row(id = 1L, name = "Film A"), row(id = 2L, name = "Film B")))
-        every { channelDao.observeLastInListOrder(any(), any(), MediaKind.SERIES.name, any()) } returns
-            flowOf(listOf(row(id = 3L, name = "Series A")))
+        every {
+            channelDao.observeLastInListOrder(any(), any(), MediaKind.VOD.name, any(), any(), any(), any())
+        } returns flowOf(listOf(row(id = 1L, name = "Film A"), row(id = 2L, name = "Film B")))
+        every {
+            channelDao.observeLastInListOrder(any(), any(), MediaKind.SERIES.name, any(), any(), any(), any())
+        } returns flowOf(listOf(row(id = 3L, name = "Series A")))
 
         val feed = repository.observeRecentlyAdded(SOURCE_ID, limit = 40, sinceEpochMillis = 100L).first()
 
@@ -184,6 +197,86 @@ class ChannelRepositoryTest {
         assertEquals(listOf("Film A", "Series A", "Film B"), feed.items.map { it.name })
         assertFalse(feed.orderedByDate, "list order was presented as a date order")
     }
+
+    /**
+     * BUG-073: every panel numbers its series from one.
+     *
+     * The details held for the session were filed under that number alone, so a household that
+     * replaced one account with another opened a series and read the episodes of a different one.
+     */
+    @Test
+    fun `series 12 of one account is not series 12 of the next`() = runTest {
+        val repository = repositoryDescribingSeries()
+
+        repository.getSeriesDetails(series(sourceId = 1L))
+        val second = repository.getSeriesDetails(series(sourceId = 2L))
+
+        assertEquals("from panel-2.example.invalid", (second as SeriesDetailsResult.Success).details.title)
+    }
+
+    /** BUG-074: on a television the app is not restarted for days, and that was the only way to see it. */
+    @Test
+    fun `an episode that aired since the series was last opened is there when it is opened again`() = runTest {
+        var time = 1_000_000L
+        val repository = repositoryDescribingSeries(now = { time })
+
+        repository.getSeriesDetails(series(sourceId = 1L))
+        time += 5 * 60_000L
+        repository.getSeriesDetails(series(sourceId = 1L))
+        assertEquals(1, seriesRequests, "going back and forth asked the provider twice")
+
+        time += 24 * 60 * 60_000L
+        repository.getSeriesDetails(series(sourceId = 1L))
+        assertEquals(2, seriesRequests, "yesterday's episode list was shown as today's")
+    }
+
+    private var seriesRequests = 0
+
+    /** A repository over an Xtream source that names, in the title, the panel it was asked of. */
+    private fun repositoryDescribingSeries(now: () -> Long = { 0L }): ChannelRepository {
+        val panel = object : MediaSource, SeriesSource {
+            override val kind = SourceKind.XTREAM
+
+            override suspend fun load(request: SourceRequest) = SourceResult.Failure(SourceError.NotFound)
+
+            override suspend fun seriesDetails(request: SourceRequest, seriesId: String): SeriesDetailsResult {
+                seriesRequests++
+                return SeriesDetailsResult.Success(
+                    SeriesDetails(seriesId = seriesId, title = "from ${request.location}", seasons = emptyList()),
+                )
+            }
+        }
+        val sourceDao: SourceDao = mockk {
+            coEvery { findById(any()) } answers {
+                val id = firstArg<Long>()
+                SourceEntity(
+                    id = id,
+                    name = "Panel $id",
+                    kind = SourceKind.XTREAM.name,
+                    url = "panel-$id.example.invalid",
+                    createdAtEpochMillis = 0L,
+                )
+            }
+        }
+        return ChannelRepository(
+            channelDao = channelDao,
+            favoriteDao = favoriteDao,
+            profiles = fakeProfiles(),
+            sourceDao = sourceDao,
+            mediaSources = mapOf(SourceKind.XTREAM to panel),
+            now = now,
+        )
+    }
+
+    private fun series(sourceId: Long) = Channel(
+        id = sourceId,
+        sourceId = sourceId,
+        name = "A Series",
+        streamUrl = "",
+        kind = MediaKind.SERIES,
+        tvgId = "xtream-series-12",
+        providerStreamId = "12",
+    )
 
     /**
      * BUG-031: the two rows on For You ignored the hidden-script setting entirely.

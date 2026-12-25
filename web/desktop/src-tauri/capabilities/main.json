@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the page may ask of the program: its own commands, and to hear what a phone sent.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-relays",
+    "allow-request",
+    "allow-cancel-request",
+    "allow-start-phone",
+    "allow-stop-phone",
+    "allow-open-outside",
+    "allow-toggle-full-screen",
+    "allow-exit",
+    "core:event:allow-listen"
+  ]
+}

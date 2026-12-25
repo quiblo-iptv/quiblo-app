@@ -92,6 +92,10 @@ include(":feature:player")
 include(":feature:favorites")
 include(":feature:settings")
 //
+// :feature:remote is the phone as a television's Bluetooth remote. Only :app may depend on it: the
+// permissions it needs are the phone's alone (FREEZE.md Amendment 16).
+include(":feature:remote")
+//
 // :feature:sync holds the scheduled work: the four-day catalogue sync and the popular-list check.
 // It is in the feature layer rather than in :core: deliberately. WorkManager is Android's
 // scheduler and nothing else has one — FREEZE.md §4.1 requires that a desktop or webOS frontend

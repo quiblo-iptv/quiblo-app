@@ -78,7 +78,7 @@ class PlayerLeftWhileOpeningTest {
         Dispatchers.setMain(StandardTestDispatcher())
         every { controller.state } returns MutableStateFlow(PlaybackState())
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
         coEvery { channelRepository.findById(FILM.id) } returns FILM
         coEvery { channelRepository.findById(OTHER.id) } returns OTHER
         coEvery { channelRepository.playbackUrl(any(), FILM.streamUrl) } coAnswers { filmUrl.await() }
@@ -200,7 +200,7 @@ class PlayerLeftWhileOpeningTest {
     @Test
     fun `a subtitle that finishes loading after the film was left does not restart it`() = runTest {
         val copied = CompletableDeferred<AttachResult>()
-        coEvery { subtitleRepository.attach(any(), any()) } coAnswers { copied.await() }
+        coEvery { subtitleRepository.attach(any(), any(), any()) } coAnswers { copied.await() }
         val viewModel = viewModel()
         viewModel.load(channelId = OTHER.id)
         advanceUntilIdle()

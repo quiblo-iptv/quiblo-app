@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<!--
+  Quiblo — a free, open source IPTV player.
+  Copyright (C) 2026 The Quiblo Authors
+  Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+
+  The remote a phone is given by the desktop program (FEAT-046). Its words are in words.json, and the sealing is
+  the setup page's own: build.rs puts both in. It asks for nothing from anywhere else.
+-->
+<html lang="{{language}}" dir="{{direction}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c10">
+<title>{{title}}</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #0b0c10; color: #f3f1ec; font: 16px/1.5 system-ui, sans-serif;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  main {
+    max-width: 460px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
+    padding: 16px 20px; padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 20px; margin: 0; }
+  #status { min-height: 24px; margin: 0 0 12px; font-size: 14px; color: #bcbab6; }
+  .is-lost #status { color: #ffb648; }
+  form { display: flex; gap: 10px; }
+  input {
+    flex: 1; min-width: 0; padding: 13px 14px; font: inherit; color: #f3f1ec; background: #14161d;
+    border: 1px solid #3a3d47; border-radius: 10px; -webkit-user-select: text; user-select: text;
+  }
+  input:focus { outline: 2px solid #ffb648; outline-offset: 1px; }
+  button {
+    display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 18px; font: inherit;
+    font-weight: 600; color: #f3f1ec; background: #14161d; border: 1px solid #3a3d47; border-radius: 14px;
+    touch-action: none; -webkit-touch-callout: none;
+  }
+  button:focus-visible { outline: 2px solid #ffb648; outline-offset: 2px; }
+  button:active, button.is-down { background: #3a3d47; }
+  svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  svg .solid { fill: currentColor; }
+  .is-lost .keys { opacity: .4; }
+  /* What a thumb needs most is lowest. */
+  .keys { margin-top: auto; padding-top: 20px; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .pad {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); aspect-ratio: 1;
+    max-height: 46vh; margin: 18px auto; border-radius: 50%; overflow: hidden; background: #14161d; border: 1px solid #3a3d47;
+  }
+  .pad button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+  .pad svg { width: 36px; height: 36px; }
+  .pad button:active, .pad button.is-down { background: #3a3d47; }
+  .pad [data-key=up] { grid-area: 1 / 1 / 2 / 4; }
+  .pad [data-key=left] { grid-area: 2 / 1; }
+  .pad [data-key=ok] { grid-area: 2 / 2; border-radius: 50%; font-size: 22px; color: #432c00; background: #ffb648; }
+  .pad [data-key=ok]:active, .pad [data-key=ok].is-down { background: #ffd58a; }
+  .pad [data-key=right] { grid-area: 2 / 3; }
+  .pad [data-key=down] { grid-area: 3 / 1 / 4 / 4; }
+  .channel { display: flex; grid-column: 2 / 4; }
+  .channel button { flex: 1; border-radius: 0; }
+  .channel button:first-child { border-start-start-radius: 14px; border-end-start-radius: 14px; }
+  .channel button:last-child { border-start-end-radius: 14px; border-end-end-radius: 14px; }
+  .channel span { display: flex; align-items: center; padding: 0 10px; font-size: 14px; color: #bcbab6; background: #14161d; border: 1px solid #3a3d47; border-width: 1px 0; }
+</style>
+</head>
+<body>
+<main id="page">
+  <h1>{{title}}</h1>
+  <p id="status" role="status" aria-live="polite">{{connecting}}</p>
+  <form id="form" autocomplete="off">
+    <input id="text" type="text" enterkeyhint="send" aria-label="{{text}}" placeholder="{{text}}" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button>{{send}}</button>
+  </form>
+  <div class="keys">
+    <div class="row">
+      <button type="button" data-key="rewind" data-repeats aria-label="{{rewind}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M11 6v12l-8-6zM21 6v12l-8-6z"/></svg></button>
+      <button type="button" data-key="playPause" aria-label="{{play_pause}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 5v14l9-7z"/><path d="M17 6v12M21 6v12"/></svg></button>
+      <button type="button" data-key="forward" data-repeats aria-label="{{forward}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M3 6v12l8-6zM13 6v12l8-6z"/></svg></button>
+    </div>
+    <div class="pad" dir="ltr">
+      <button type="button" data-key="up" data-repeats aria-label="{{up}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button type="button" data-key="left" data-repeats aria-label="{{left}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button type="button" data-key="ok">{{ok}}</button>
+      <button type="button" data-key="right" data-repeats aria-label="{{right}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button type="button" data-key="down" data-repeats aria-label="{{down}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
+    <div class="row">
+      <button type="button" data-key="back">{{back}}</button>
+      <div class="channel">
+        <button type="button" data-key="channelDown" aria-label="{{channel_down}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+        <span aria-hidden="true">{{channel}}</span>
+        <button type="button" data-key="channelUp" aria-label="{{channel_up}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+      </div>
+    </div>
+  </div>
+</main>
+<script id="words" type="application/json">{{words}}</script>
+<script>
+/* the sealing of the setup page */
+</script>
+<script>
+const HOLD_MILLIS = 400
+const REPEAT_MILLIS = 120
+const ASK_MILLIS = 2000
+const ANSWER_MILLIS = 3000
+
+const words = JSON.parse(document.getElementById('words').textContent)
+const page = document.getElementById('page')
+const status = document.getElementById('status')
+const text = document.getElementById('text')
+
+// A new name each time the page is opened, because the count starts again with it.
+const phone = toBase64Url(crypto.getRandomValues(new Uint8Array(9)))
+let count = 0
+let waiting = []
+let isSending = false
+let isOver = false
+
+const key = (() => {
+  try {
+    const bytes = fromBase64Url(location.hash.slice(1))
+    return bytes.length === 32 ? bytes : null
+  } catch (_) {
+    return null
+  }
+})()
+
+function say(word, isLost) {
+  if (status.textContent !== words[word]) status.textContent = words[word]
+  page.classList.toggle('is-lost', isLost)
+}
+
+/** One at a time and in order: a press that is overtaken by a later one is refused as a copy. */
+async function send(message) {
+  if (isOver) return
+  if (message) waiting.push(message)
+  if (isSending) return
+  isSending = true
+  do {
+    const stop = new AbortController()
+    const timer = setTimeout(() => stop.abort(), ANSWER_MILLIS)
+    try {
+      const nonce = crypto.getRandomValues(new Uint8Array(12))
+      const body = seal(key, nonce, JSON.stringify({ phone, count: ++count, ...waiting.shift() }))
+      const answer = await fetch('/', { method: 'POST', body, signal: stop.signal })
+      if (answer.status === 403) {
+        isOver = true
+        waiting = []
+        say('expired', true)
+      } else {
+        say('connected', false)
+      }
+    } catch (_) {
+      // What was pressed while nobody was there must not all arrive when somebody is.
+      waiting = []
+      say('lost', true)
+    }
+    clearTimeout(timer)
+  } while (waiting.length)
+  isSending = false
+}
+
+for (const button of document.querySelectorAll('[data-key]')) {
+  const name = button.dataset.key
+  let timer = 0
+  const press = state => send({ key: name, state })
+  const release = () => {
+    if (!button.classList.contains('is-down')) return
+    button.classList.remove('is-down')
+    clearTimeout(timer)
+    press('up')
+  }
+  const repeat = () => {
+    // A slow network gets fewer of them, and not a queue that goes on after the thumb is gone.
+    if (!isSending) press('repeat')
+    timer = setTimeout(repeat, REPEAT_MILLIS)
+  }
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return
+    button.setPointerCapture(event.pointerId)
+    button.classList.add('is-down')
+    if (navigator.vibrate) navigator.vibrate(12)
+    press('down')
+    if ('repeats' in button.dataset) timer = setTimeout(repeat, HOLD_MILLIS)
+  })
+  button.addEventListener('pointerup', release)
+  button.addEventListener('pointercancel', release)
+  // From a keyboard or a screen reader, which press nothing down.
+  button.addEventListener('click', event => {
+    if (event.detail !== 0) return
+    press('down')
+    press('up')
+  })
+}
+
+document.addEventListener('contextmenu', event => { if (event.target !== text) event.preventDefault() })
+
+document.getElementById('form').addEventListener('submit', event => {
+  event.preventDefault()
+  if (!text.value) return
+  send({ text: text.value })
+  text.value = ''
+})
+
+function ask() {
+  if (!document.hidden && !isSending) send()
+}
+
+if (key) {
+  ask()
+  setInterval(ask, ASK_MILLIS)
+  document.addEventListener('visibilitychange', ask)
+} else {
+  isOver = true
+  say('no_key', true)
+}
+</script>
+</body>
+</html>

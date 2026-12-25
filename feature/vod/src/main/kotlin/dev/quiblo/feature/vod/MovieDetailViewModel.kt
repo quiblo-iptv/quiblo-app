@@ -168,7 +168,7 @@ class MovieDetailViewModel(
     fun removeFromHistory() {
         val current = _uiState.value as? MovieDetailUiState.Ready ?: return
         viewModelScope.launch {
-            historyRepository.removeFromHistory(current.channel.stableKey)
+            historyRepository.removeFromHistory(current.channel.sourceId, current.channel.stableKey)
             (_uiState.value as? MovieDetailUiState.Ready)?.let {
                 _uiState.value = it.copy(resumePositionMillis = 0L)
             }
@@ -190,7 +190,7 @@ class MovieDetailViewModel(
      */
     private fun observeResumePosition(channel: Channel) {
         viewModelScope.launch {
-            historyRepository.observeResumePosition(channel.stableKey).collect { position ->
+            historyRepository.observeResumePosition(channel.sourceId, channel.stableKey).collect { position ->
                 (_uiState.value as? MovieDetailUiState.Ready)?.let {
                     _uiState.value = it.copy(resumePositionMillis = position)
                 }
@@ -211,7 +211,7 @@ class MovieDetailViewModel(
             // fills in when it arrives.
             _uiState.value = MovieDetailUiState.Ready(
                 channel = channel,
-                resumePositionMillis = historyRepository.resumePosition(channel.stableKey),
+                resumePositionMillis = historyRepository.resumePosition(channel.sourceId, channel.stableKey),
                 isFavorite = channel.isFavorite,
                 isEnriching = true,
             )
@@ -221,17 +221,21 @@ class MovieDetailViewModel(
             observeOpinion(channel)
             observeVersions(channel)
 
-            val details = (channelRepository.getVodDetails(channelId) as? VodDetailsResult.Success)?.details
-            (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(details = details) }
+            // Two services, and neither waits for the other (`BUG-072`): a panel that is slow to
+            // describe a film would otherwise hold back what the film database already knows.
+            val provider = launch {
+                val details = (channelRepository.getVodDetails(channelId) as? VodDetailsResult.Success)?.details
+                (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(details = details) }
+            }
 
-            // Fetched after the provider's own details rather than alongside: the screen is
-            // already complete without it, and enrichment must never be what a viewer waits
-            // for. Returns null when the feature is off, which is the default.
+            // The screen is already complete without either, and enrichment must never be what a
+            // viewer waits for. Returns null when the feature is off, which is the default.
             metadataRepository.load()
             val metadata = metadataRepository.forTitle(channel.name, MediaKind.VOD)
+            (_uiState.value as? MovieDetailUiState.Ready)?.let { _uiState.value = it.copy(metadata = metadata) }
+            provider.join()
             (_uiState.value as? MovieDetailUiState.Ready)?.let {
                 _uiState.value = it.copy(
-                    metadata = metadata,
                     isEnriching = false,
                     // Read after load(), which is what fills the key from storage. Reading it
                     // before would report "no key" on every cold open of this screen.

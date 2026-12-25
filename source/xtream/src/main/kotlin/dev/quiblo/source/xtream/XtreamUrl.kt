@@ -146,7 +146,7 @@ object XtreamUrl {
         return when {
             file.isBlank() || '/' in file -> null
             type == LIVE -> liveStream(base, username, password, file, liveExtension)
-            type == MOVIE || type == SERIES -> "$base/$type/$username/$password/$file"
+            type == MOVIE || type == SERIES -> "$base/$type/${credentials(username, password)}/$file"
             else -> null
         }
     }
@@ -163,7 +163,7 @@ object XtreamUrl {
         password: String,
         streamId: String,
         extension: String = TS,
-    ): String = "$base/live/$username/$password/$streamId.$extension"
+    ): String = "$base/live/${credentials(username, password)}/$streamId.$extension"
 
     /**
      * Which container to ask for a live stream in (`BUG-043`).
@@ -180,10 +180,35 @@ object XtreamUrl {
     }
 
     fun vodStream(base: String, username: String, password: String, streamId: String, extension: String): String =
-        "$base/movie/$username/$password/$streamId.${extension.ifBlank { "mp4" }}"
+        "$base/movie/${credentials(username, password)}/$streamId.${extension.ifBlank { "mp4" }}"
 
     fun seriesStream(base: String, username: String, password: String, streamId: String, extension: String): String =
-        "$base/series/$username/$password/$streamId.${extension.ifBlank { "mp4" }}"
+        "$base/series/${credentials(username, password)}/$streamId.${extension.ifBlank { "mp4" }}"
+
+    /** The two segments every stream's path has in the middle. */
+    private fun credentials(username: String, password: String): String =
+        "${username.asPathSegment()}/${password.asPathSegment()}"
+
+    /**
+     * This text as one segment of a URL's path (`BUG-083`).
+     *
+     * A password goes into the path as it is typed, and one with a `/`, a `#` or a `?` in it ended the
+     * segment there. The account signed in and listed its channels, because a query parameter is
+     * encoded for the asking, and nothing in the list played.
+     *
+     * Only what may not stand in a path is encoded. A panel that compares the path as text sees every
+     * ordinary password exactly as it did before.
+     */
+    private fun String.asPathSegment(): String = buildString {
+        this@asPathSegment.encodeToByteArray().forEach { byte ->
+            val character = byte.toInt().toChar()
+            if (character in ALLOWED_IN_SEGMENT) append(character) else append("%%%02X".format(byte))
+        }
+    }
+
+    /** What RFC 3986 lets stand in a path segment as it is (`pchar`), the percent sign aside. */
+    private val ALLOWED_IN_SEGMENT =
+        (('a'..'z') + ('A'..'Z') + ('0'..'9') + "-._~!$&'()*+,;=:@".toList()).toSet()
 
     private const val PROTOCOL_SEPARATOR_LENGTH = 3
 

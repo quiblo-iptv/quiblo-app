@@ -60,17 +60,17 @@ class SubtitleRepository(
 ) {
 
     /**
-     * The subtitle picked for [stableKey], if there is one that still exists.
+     * The subtitle picked for [stableKey] on [sourceId], if there is one that still exists.
      *
      * A row whose file has gone — a restored backup, cleared storage, a bug — is deleted rather
      * than returned. Handing the engine a path to nothing produces a track that fails to load and
      * a menu entry that does nothing when chosen, which is the worst of the three answers.
      */
-    suspend fun forTitle(stableKey: String): List<SubtitleFile> = withContext(ioDispatcher) {
-        val row = dao.forTitle(stableKey) ?: return@withContext emptyList()
+    suspend fun forTitle(sourceId: Long, stableKey: String): List<SubtitleFile> = withContext(ioDispatcher) {
+        val row = dao.forTitle(sourceId, stableKey) ?: return@withContext emptyList()
         val file = File(row.storedPath)
         if (!file.exists()) {
-            dao.delete(stableKey)
+            dao.delete(sourceId, stableKey)
             return@withContext emptyList()
         }
         listOf(
@@ -93,7 +93,7 @@ class SubtitleRepository(
      *
      * Replaces whatever was picked for this title before, file and row together.
      */
-    suspend fun attach(stableKey: String, pickedUri: String): AttachResult =
+    suspend fun attach(sourceId: Long, stableKey: String, pickedUri: String): AttachResult =
         withContext(ioDispatcher) {
             val name = files.nameOf(pickedUri).orEmpty()
 
@@ -110,7 +110,7 @@ class SubtitleRepository(
                 ?: subtitleFormatOfName(name)
                 ?: return@withContext AttachResult.NotSubtitles
 
-            AttachResult.Attached(store(stableKey, name, text, format))
+            AttachResult.Attached(store(sourceId, stableKey, name, text, format))
         }
 
     /**
@@ -160,27 +160,27 @@ class SubtitleRepository(
     }
 
     /** Forgets the picked file and deletes the copy. Anything the panel supplies is untouched. */
-    suspend fun detach(stableKey: String) = withContext(ioDispatcher) {
-        dao.forTitle(stableKey)?.let { File(it.storedPath).delete() }
-        dao.delete(stableKey)
+    suspend fun detach(sourceId: Long, stableKey: String) = withContext(ioDispatcher) {
+        dao.forTitle(sourceId, stableKey)?.let { File(it.storedPath).delete() }
+        dao.delete(sourceId, stableKey)
     }
 
     private suspend fun store(
+        sourceId: Long,
         stableKey: String,
         name: String,
         text: String,
         format: SubtitleFormat,
     ): SubtitleFile {
         val directory = files.storageDirectory()
-        val fingerprint = fingerprint(stableKey)
-        val file = File(directory, "$fingerprint.${format.extension}")
+        val file = File(directory, "${fingerprint("$sourceId $stableKey")}.${format.extension}")
         file.writeText(text)
 
-        // The copy this title had before, if it was in another format. Same title, same
-        // fingerprint, different extension — so replacing the row does not replace the file.
-        directory
-            .listFiles { candidate -> candidate != file && candidate.name.startsWith(fingerprint) }
-            ?.forEach { it.delete() }
+        // The copy this title had before, when the new one did not land on top of it: it was in
+        // another format, or it was named before the source was part of the name (`BUG-073`).
+        dao.forTitle(sourceId, stableKey)?.storedPath
+            ?.takeIf { it != file.absolutePath }
+            ?.let { File(it).delete() }
 
         // A picked file always has a name, unlike one a panel supplies: the viewer chose it out
         // of a list, so the thing they chose it by is the thing the menu should call it.
@@ -195,6 +195,7 @@ class SubtitleRepository(
 
         dao.upsert(
             PickedSubtitleEntity(
+                sourceId = sourceId,
                 stableKey = stableKey,
                 storedPath = file.absolutePath,
                 label = label,

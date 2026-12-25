@@ -88,6 +88,11 @@ class TitleOpinionRepository(
             }
             .toMap()
 
-    /** The same cleaning the metadata cache and the suggestions row join on. */
-    private fun String.key(): String = titleIdentity().searchTitle
+    /**
+     * The same cleaning the metadata cache and the suggestions row join on.
+     *
+     * A title it has no key for goes by its own name (`BUG-081`). They all shared the blank one, so
+     * liking one Arabic series liked every Arabic series there was.
+     */
+    private fun String.key(): String = titleIdentity().searchTitle.ifBlank { trim().lowercase() }
 }

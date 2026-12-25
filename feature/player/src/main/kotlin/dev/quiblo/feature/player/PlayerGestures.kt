@@ -22,6 +22,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.Modifier
@@ -99,7 +100,19 @@ class ScreenBrightness(private val activity: Activity?) {
     /** Starts from the system brightness, so the first drag continues rather than jumps. */
     private var level: Float = INITIAL_UNSET
 
-    fun current(): Float = level.takeIf { it >= 0f } ?: DEFAULT_LEVEL
+    fun current(): Float = level.takeIf { it >= 0f } ?: systemLevel()
+
+    /**
+     * What the system has the screen at, which needs no permission to read.
+     *
+     * It was taken to be half, whatever it was, so the first touch in a dark room lit the screen up and
+     * the first in the sun dimmed it (`BUG-109`). Some phones count past 255; those start from full.
+     */
+    private fun systemLevel(): Float {
+        val resolver = activity?.contentResolver ?: return DEFAULT_LEVEL
+        val steps = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, UNREADABLE)
+        return if (steps == UNREADABLE) DEFAULT_LEVEL else (steps / SYSTEM_STEPS).coerceIn(MIN_LEVEL, MAX_LEVEL)
+    }
 
     fun adjustBy(delta: Float) {
         val window = activity?.window ?: return
@@ -120,6 +133,8 @@ class ScreenBrightness(private val activity: Activity?) {
     private companion object {
         const val INITIAL_UNSET = -1f
         const val DEFAULT_LEVEL = 0.5f
+        const val UNREADABLE = -1
+        const val SYSTEM_STEPS = 255f
 
         /** Never fully dark: a black screen with no way back is indistinguishable from a crash. */
         const val MIN_LEVEL = 0.02f
@@ -145,11 +160,22 @@ class MediaVolume(context: Context) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val maxSteps = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
-    /** Continuous position between drags; -1 until seeded from the system volume. */
-    private var fraction: Float = UNSEEDED
+    /** Continuous position between drags, and the whole step it came to when it was last set. */
+    private var fraction: Float = 0f
+    private var stepsSet: Int = NEVER_SET
 
+    /**
+     * Where the volume is: what the last drag came to, unless something else has moved it since.
+     *
+     * The volume keys, usually. They were never looked at, so a swipe after them jumped back to where
+     * the last swipe had ended, which can be a long way up (`BUG-109`).
+     */
     fun current(): Float {
-        if (fraction < 0f) fraction = systemFraction()
+        val steps = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (steps != stepsSet) {
+            fraction = if (maxSteps <= 0) 0f else steps.toFloat() / maxSteps
+            stepsSet = steps
+        }
         return fraction
     }
 
@@ -157,22 +183,12 @@ class MediaVolume(context: Context) {
         if (maxSteps <= 0) return
         fraction = (current() + delta).coerceIn(0f, 1f)
         // Round, so half a step up is a step up. Truncation is what broke this.
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (fraction * maxSteps).roundToInt(), 0)
-    }
-
-    /** Re-seeds from the system, for when the hardware keys have moved it behind our back. */
-    fun resync() {
-        fraction = systemFraction()
-    }
-
-    private fun systemFraction(): Float = if (maxSteps <= 0) {
-        0f
-    } else {
-        audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxSteps
+        stepsSet = (fraction * maxSteps).roundToInt()
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, stepsSet, 0)
     }
 
     private companion object {
-        const val UNSEEDED = -1f
+        const val NEVER_SET = -1
     }
 }
 

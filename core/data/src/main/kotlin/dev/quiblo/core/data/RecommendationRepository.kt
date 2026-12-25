@@ -268,7 +268,8 @@ class RecommendationRepository(
      */
     suspend fun lastWatchedByTitle(sourceId: Long): Map<String, Long> =
         watchedTitles(sourceId)
-            .groupBy { it.title }
+            // As [Suggestion.becauseOf] names it. By the provider's own title the two never met (`BUG-119`).
+            .groupBy { it.title.titleIdentity().searchTitle }
             .mapValues { (_, entries) -> entries.maxOf { it.watchedAtEpochMillis } }
 
     /**

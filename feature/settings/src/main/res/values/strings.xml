@@ -8,6 +8,11 @@
     <string name="feature_settings_title">Settings</string>
     <string name="feature_settings_empty">Export, import, appearance and licences.</string>
 
+    <!-- This phone as a television's Bluetooth remote: FEAT-046 -->
+    <string name="settings_remote_title">Phone as a remote</string>
+    <string name="settings_remote_summary">Use this phone as the remote and the keyboard of a television, over Bluetooth. LG, Samsung, Android TV or any other that takes a Bluetooth keyboard.</string>
+    <string name="settings_remote_open">Open the remote</string>
+
     <!-- Backup: AC-DATA-01 to 04 -->
     <string name="settings_backup_title">Backup</string>
     <string name="settings_backup_summary">Save your sources and favourites to a file, or restore them from one. Passwords are never written to the file — you will re-enter them after importing.</string>

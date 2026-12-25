@@ -18,6 +18,7 @@
 
 package dev.quiblo.core.data
 
+import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.database.dao.CategoryCount
 import dev.quiblo.core.database.dao.CategoryOverrideDao
 import dev.quiblo.core.database.dao.ChannelDao
@@ -28,6 +29,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -67,7 +69,7 @@ class CategoryOrderTest {
     )
 
     private fun catalogueOf(vararg titles: String) {
-        every { channelDao.observeCategoriesByKind(SOURCE_ID, MediaKind.VOD.name, any()) } returns
+        every { channelDao.observeCategoriesByKind(any(), SOURCE_ID, MediaKind.VOD.name, any(), any(), any()) } returns
             flowOf(titles.map { CategoryCount(groupTitle = it, itemCount = 1) })
         every { overrideDao.observeForKind(VIEWER.id, MediaKind.VOD.name) } returns overrides
     }
@@ -79,6 +81,24 @@ class CategoryOrderTest {
         val categories = repository.observeAllCategories(SOURCE_ID, MediaKind.VOD).first()
 
         assertEquals(listOf("Films", "Series", "Documentaries"), categories.map { it.title })
+    }
+
+    /** The numbers are for the list, and the screen that edits them has to have every category (`BUG-137`). */
+    @Test
+    fun `hidden writing systems are left out of the counts, and not of the screen that edits`() = runTest {
+        catalogueOf("Films")
+        val hiding = CategoryRepository(
+            channelDao = channelDao,
+            categoryOverrideDao = overrideDao,
+            profiles = profiles,
+            hiddenScripts = flowOf(setOf(TitleScript.Arabic)),
+        )
+
+        hiding.observeCategories(SOURCE_ID, MediaKind.VOD).first()
+        verify { channelDao.observeCategoriesByKind(any(), any(), any(), any(), TitleScript.Arabic.bit, any()) }
+
+        hiding.observeAllCategories(SOURCE_ID, MediaKind.VOD).first()
+        verify { channelDao.observeCategoriesByKind(any(), any(), any(), any(), 0, any()) }
     }
 
     @Test

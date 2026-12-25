@@ -197,6 +197,7 @@ components ship.
 - `com.google.guava:failureaccess`
 - `com.google.guava:guava`
 - `com.google.guava:listenablefuture`
+- `com.google.zxing:core`
 - `com.squareup.okhttp3:okhttp`
 - `com.squareup.okhttp3:okhttp-android`
 - `com.squareup.okio:okio`

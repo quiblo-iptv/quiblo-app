@@ -20,6 +20,7 @@ package dev.quiblo.source.api
 
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.LiveFormat
+import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.SourceKind
 
 /**
@@ -110,6 +111,14 @@ sealed interface SourceResult {
          * or null when it did not say (`BUG-043`). Stored with the source and read back at play time.
          */
         val allowedLiveFormats: Set<String>? = null,
+        /**
+         * The kinds the provider was asked for and did not answer about (`BUG-071`).
+         *
+         * Not the same as a kind with nothing in it. An account with no films says so, and its
+         * films are gone; a film list that timed out says nothing at all, and whatever is stored
+         * is still the best answer there is. Whoever stores this must leave these kinds alone.
+         */
+        val unread: Set<MediaKind> = emptySet(),
     ) : SourceResult
 
     /** Nothing usable could be obtained. */

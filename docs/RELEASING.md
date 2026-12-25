@@ -45,7 +45,7 @@ Then:
 ./gradlew :app:assembleRelease :app-tv:assembleRelease
 ```
 
-**A release is two APKs.** `:app` is the phone app (`dev.quiblo.player`), `:app-tv` is the
+**A release is two APKs, and previews beside them.** `:app` is the phone app (`dev.quiblo.player`), `:app-tv` is the
 television app (`dev.quiblo.tv`). They are separate application ids, not flavours: two
 installs, two databases, and a user may well have both. Both are signed with the same key —
 losing it loses the upgrade path for both.
@@ -100,13 +100,30 @@ to be cut from somewhere other than the head of `main`. Those two paths run the 
 first; the merge path does not, because it has just run it on the same tree.
 
 `release.yml` builds, assembles both signed releases, enforces the 25 MB budget (AC-NFR-02)
-on each, attaches all four files, and **publishes** the release:
+on each, attaches all four files, and **publishes** the release. A second job then builds `web/` and adds the
+packages for LG and Samsung. It cannot hold the APKs back: by then they are out.
 
 | Asset | What it is |
 |---|---|
 | `quiblo-<tag>.apk` | Phone and tablet, `dev.quiblo.player` |
 | `quiblo-tv-<tag>.apk` | Android TV / Google TV, `dev.quiblo.tv` |
-| `….apk.sha256` | One per APK |
+| `quiblo-webos-<tag>.ipk` | LG televisions, a preview |
+| `quiblo-tizen-<tag>-unsigned.wgt` | Samsung televisions, a preview. Whoever installs it signs it |
+| `quiblo-desktop-<tag>-…` | Windows, macOS and Linux, a preview. **Only when `desktop.yml` was run for it** |
+| `….sha256` | One per file |
+
+### The desktop program
+
+Its installers are made on three machines for a quarter of an hour, and most releases change nothing in it, so a merge
+does not make them. When one should have them:
+
+```bash
+gh workflow run desktop.yml -f tag=v1.2.3
+```
+
+They are added to that release. Nothing is signed: a certificate that Windows and Apple know costs money every year.
+`web/package.json` holds the version of everything in `web/`. The bump above writes it with the other two, and a test
+fails when they differ.
 
 The names differ because the artefacts are not interchangeable, and the failure is quiet:
 the phone APK installs happily on a television and then never appears in its launcher,
@@ -133,13 +150,14 @@ was touched:
 | :---- | :---- | :---- |
 | **What changed** | Always | Seconds. Reads the diff against the base branch and decides whether this is prose |
 | **Guards** | Always | Under a minute. The leaked-playlist and forbidden-brand greps, the GPLv3 headers, the enum-name rule, and a parse of every workflow file. No JDK, no Android SDK — every one of them is a grep |
-| **Build, test and analyse** | Only when something other than prose changed | Ten to eighteen minutes |
+| **Build, test and analyse** | Only when something other than prose and `web/` changed | Ten to eighteen minutes |
+| **Web app and packages** | Only when `web/` changed, or something in the Android apps that it is made from | A few minutes. The types, the tests, both television packages, the desktop program's Rust without its window, and its licences |
 | **Gate** | Always | The one to require in a branch rule |
 
 **Prose means `*.md` at the root, `docs/*.md`, `agile/*.md` and `LICENSE`.** Two exceptions are
 deliberate and worth knowing:
 
-- **`docs/LICENSES.md` is not prose.** It is generated from the release runtime classpath and
+- **`docs/LICENSES.md` and `docs/LICENSES-DESKTOP.md` are not prose.** The first is generated from the release runtime classpath and
   `licenceCheck` compares the two, so editing it by hand is precisely the change that needs the
   build that would catch it.
 - **`.github/**` is not prose.** A workflow change is the one kind of change whose entire risk is

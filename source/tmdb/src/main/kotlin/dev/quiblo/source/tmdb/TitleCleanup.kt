@@ -18,6 +18,11 @@
 
 package dev.quiblo.source.tmdb
 
+import dev.quiblo.core.common.isLanguageTag
+import dev.quiblo.core.common.releaseYear
+import dev.quiblo.core.common.withoutLanguageTag
+import java.text.Normalizer
+
 /**
  * Turns a provider's title into something worth sending to a metadata service.
  *
@@ -30,28 +35,70 @@ package dev.quiblo.source.tmdb
  * matches nothing, and the failure is silent — so this cleanup is the difference between
  * enrichment working and appearing to be broken.
  */
-fun String.cleanedForSearch(): String = this
-    .replace(BRACKETED, " ")
-    // Separators are normalised before the markers are matched, not after. `WEB-DL` is one
-    // marker written with a hyphen, and a pattern looking for a word boundary never sees it
-    // until the hyphen has become a space.
-    .replace(NON_TITLE_CHARS, " ")
-    .replace(QUALITY_MARKERS, " ")
-    .replace(NON_LATIN, " ")
-    .replace(WHITESPACE, " ")
-    .trim()
-    .replace(LEADING_LANGUAGE_TAG, "")
-    .trim()
-    // A title that is nothing but an uppercase tag is a tag, not a title. Searching for
-    // "AR" returns a confident wrong answer, which is worse than returning none.
-    //
-    // The cost is real and accepted: a film actually titled "IT" is indistinguishable from
-    // a language tag by this rule and will not be enriched. Titles in ordinary case — "Up",
-    // "Her" — are unaffected, which is what makes the trade worth taking.
-    .let { if (it.matches(BARE_TAG)) "" else it }
+fun String.cleanedForSearch(): String {
+    val words = replace(BRACKETED, " ")
+        .withoutLanguageTag()
+        .withoutAccents()
+        // Separators are normalised before the markers are matched, not after. `WEB-DL` is one
+        // marker written with a hyphen, and a pattern looking for a word boundary never sees it
+        // until the hyphen has become a space.
+        .replace(NON_TITLE_CHARS, " ")
+        .replace(QUALITY_MARKERS, " ")
+    val cleaned = words
+        .latinOnly()
+        .replace(WHITESPACE, " ")
+        .trim()
+        // Again, for the tag that had a marker in front of it: `4K | AR | …`.
+        .withoutLanguageTag()
+        .trim()
+    return when {
+        // A title that is nothing but an uppercase tag is a tag, not a title. Searching for
+        // "AR" returns a confident wrong answer, which is worse than returning none.
+        //
+        // The cost is real and accepted: a film actually titled "IT" is indistinguishable from
+        // a language tag by this rule and will not be enriched. Titles in ordinary case — "Up",
+        // "Her" — are unaffected, which is what makes the trade worth taking.
+        cleaned.matches(BARE_TAG) -> ""
+        // What is left of `مسلسل الاختيار 2` is `2`, and it was left of every other second
+        // season too (`BUG-081`): one key for all of them, so one of them stood for the rest.
+        words.isInAnotherScript() && !cleaned.namesSomething() -> ""
+        else -> cleaned
+    }
+}
 
-/** The year in a provider title, when it has one, for narrowing the search. */
-fun String.yearInTitle(): Int? = YEAR.find(this)?.groupValues?.get(1)?.toIntOrNull()
+/** `Amélie` as `Amelie`, so that a provider that writes it either way writes one title (`BUG-082`). */
+private fun String.withoutAccents(): String =
+    if (all { it.code < ASCII_LIMIT }) this else Normalizer.normalize(this, Normalizer.Form.NFD).replace(ACCENTS, "")
+
+/**
+ * This text with every letter of another script made a gap, and every symbol.
+ *
+ * The service is queried in English, so an Arabic or Cyrillic title returns nothing useful
+ * however it is spelled. A title that is *entirely* non-Latin therefore cleans to blank and
+ * is never sent — right twice over, because it also spends none of the user's rate limit on
+ * a request that could not have matched.
+ *
+ * Blunt on purpose. The alternative is transliteration, which needs a table per script and
+ * would still guess wrong often enough to be worse than not asking.
+ *
+ * Latin is more than ASCII: `Søren` was asked for as `S ren` (`BUG-082`).
+ */
+private fun String.latinOnly(): String =
+    map { if (it.code < ASCII_LIMIT || it.isLatinLetter()) it else ' ' }.joinToString("")
+
+private fun Char.isLatinLetter(): Boolean =
+    category in CASED && Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
+
+/** Whether any letter here belongs to a script the service is not asked in. */
+private fun String.isInAnotherScript(): Boolean =
+    any { it.isLetter() && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN }
+
+/** Whether a word here is a name, and not only a number, a tag or `Season`. */
+private fun String.namesSomething(): Boolean =
+    WORD.findAll(this).map { it.value.uppercase() }.any { it !in NUMBERING && !it.isLanguageTag() }
+
+/** The year in a provider title, when it has one, for narrowing the search. See [releaseYear]. */
+fun String.yearInTitle(): Int? = releaseYear()
 
 /**
  * What makes two provider titles the same title.
@@ -139,23 +186,18 @@ private val QUALITY_MARKERS = Regex(
         ")\\b|مترجم|مدبلج",
 )
 
-/**
- * Anything outside plain ASCII.
- *
- * The service is queried in English, so an Arabic or Cyrillic title returns nothing useful
- * however it is spelled. A title that is *entirely* non-Latin therefore cleans to blank and
- * is never sent — right twice over, because it also spends none of the user's rate limit on
- * a request that could not have matched.
- *
- * Blunt on purpose. The alternative is transliteration, which needs a table per script and
- * would still guess wrong often enough to be worse than not asking.
- */
-private val NON_LATIN = Regex("""[^\p{ASCII}]+""")
-
 private val NON_TITLE_CHARS = Regex("""[|_\-–—:]+""")
 private val WHITESPACE = Regex("""\s+""")
-private val YEAR = Regex("""\b(19\d{2}|20\d{2})\b""")
 
-/** A leading `AR`/`EN`/`FRA` language tag, stripped only when a title follows it. */
-private val LEADING_LANGUAGE_TAG = Regex("""^[A-Z]{2,3}\s+(?=\S)""")
 private val BARE_TAG = Regex("""^[A-Z]{2,3}$""")
+
+private val WORD = Regex("""\p{L}{2,}""")
+
+/** What a title in another script carries in this one to say which part it is, and not its name. */
+private val NUMBERING = setOf("SEASON", "SERIES", "EPISODE", "EP", "EPS", "PART", "VOL", "VOLUME", "CHAPTER")
+
+private const val ASCII_LIMIT = 0x80
+private val ACCENTS = Regex("""\p{Mn}+""")
+
+/** Letters proper. The superscripts of `ᴴᴰ` are Latin too, and are a third category. */
+private val CASED = setOf(CharCategory.UPPERCASE_LETTER, CharCategory.LOWERCASE_LETTER)

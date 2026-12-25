@@ -269,6 +269,9 @@ data class FavoriteEntity(
  * Keyed by the provider's stable identity rather than a row id, so a playlist refresh
  * that renumbers everything does not lose the resume point (AC-PLAY-03).
  *
+ * **And by the source, because that identity is only the provider's own** (`BUG-073`). Every panel
+ * numbers its films from one, so film 42 of a new account is not film 42 of the one before it.
+ *
  * The descriptive columns are denormalised rather than joined to [ChannelEntity], because
  * for a series episode there is nothing to join to: an episode's identity is its stream
  * URL, and episodes are never rows in the channel table — they are fetched per series and
@@ -281,7 +284,7 @@ data class FavoriteEntity(
  */
 @Entity(
     tableName = "resume_positions",
-    primaryKeys = ["profileId", "stableKey"],
+    primaryKeys = ["profileId", "sourceId", "stableKey"],
     foreignKeys = [
         ForeignKey(
             entity = ProfileEntity::class,
@@ -532,14 +535,15 @@ data class CategoryOverrideEntity(
  *
  * Keyed by `seriesKey`, which is the series' [ChannelEntity.stableKey], for the reason that key
  * exists at all: a refresh reassigns every row id, and a preference keyed to one would be lost
- * the first time a playlist reloaded (`AC-FAV-03`'s lesson, applied before it could bite).
+ * the first time a playlist reloaded (`AC-FAV-03`'s lesson, applied before it could bite). And by
+ * the source beside it, for the reason [ResumePositionEntity] is (`BUG-073`).
  *
  * A row exists only once somebody has changed something. Absence means the defaults, which is
  * why both columns are non-null with defaults rather than nullable.
  */
 @Entity(
     tableName = "series_preferences",
-    primaryKeys = ["profileId", "seriesKey"],
+    primaryKeys = ["profileId", "sourceId", "seriesKey"],
     foreignKeys = [
         ForeignKey(
             entity = ProfileEntity::class,
@@ -551,6 +555,7 @@ data class CategoryOverrideEntity(
 )
 data class SeriesPreferenceEntity(
     val profileId: Long,
+    val sourceId: Long,
     val seriesKey: String,
     /** True when every season is shown as one continuous list. */
     val isMerged: Boolean = false,
@@ -570,14 +575,15 @@ data class SeriesPreferenceEntity(
  * Keyed by the title's `stableKey`, for the reason that key exists: a refresh reassigns every row
  * id, and a pick keyed to one would be lost the next time a playlist reloaded. An episode's key
  * is its stream URL, so a subtitle picked for one episode stays with that episode rather than
- * following the series.
+ * following the series. And by the source, for the reason [ResumePositionEntity] is (`BUG-073`).
  *
  * One row per title. Picking a second file for the same title replaces the first, because two
  * files a viewer cannot tell apart in a menu is not a feature.
  */
-@Entity(tableName = "picked_subtitles")
+@Entity(tableName = "picked_subtitles", primaryKeys = ["sourceId", "stableKey"])
 data class PickedSubtitleEntity(
-    @PrimaryKey val stableKey: String,
+    val sourceId: Long,
+    val stableKey: String,
     /** An absolute path inside this app's own storage. */
     val storedPath: String,
     /** What the menu calls it — the picked file's own name. */

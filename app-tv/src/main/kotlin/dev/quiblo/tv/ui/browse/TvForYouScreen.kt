@@ -19,7 +19,9 @@
 package dev.quiblo.tv.ui.browse
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,12 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.FeedRow
 import dev.quiblo.feature.browse.FeedRowItem
+import dev.quiblo.feature.browse.HeroItem
 import dev.quiblo.feature.browse.di.forYouParams
 import dev.quiblo.tv.R
 import kotlinx.coroutines.launch
@@ -180,7 +184,7 @@ fun TvForYouScreen(
             // The two popular rows are headed by their kind and say it once instead.
             showKindBadge = true,
             header = {
-                TvHeroSlider(
+                TvHomeHeader(
                     items = state.heroItems,
                     onPlay = { channel -> onPlay(listOf(channel), 0) },
                     onToggleFavorite = viewModel::toggleFavorite,
@@ -217,7 +221,7 @@ fun TvForYouScreen(
  * branching in it, and a screen function that also builds its own data is a screen function
  * nobody can read at a glance.
  */
-private fun forYouRows(
+internal fun forYouRows(
     recent: List<Channel>,
     extras: List<FeedRow>,
     headings: ForYouHeadings,
@@ -231,7 +235,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.popularMovies,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.RANKED,
                 ),
             )
@@ -240,7 +244,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.popularSeries,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.RANKED,
                 ),
             )
@@ -249,7 +253,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.recent,
-                    items = recent.map { channel -> TvRowItem(channel, flat.size).also { flat += channel } },
+                    items = recent.map { channel -> TvRowItem(channel, flat.size).also { flat += channel } }.eachOnce(),
                 ),
             )
         }
@@ -257,7 +261,7 @@ private fun forYouRows(
             add(
                 TvCategoryRow(
                     title = headings.suggestions,
-                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) },
+                    items = row.items.map { item -> item.toTile(flat, headings, pressedUnavailable) }.eachOnce(),
                     style = TvRowStyle.POSTER,
                 ),
             )
@@ -265,6 +269,14 @@ private fun forYouRows(
     }
     return rows to flat.toList()
 }
+
+/**
+ * This row with no tile in it twice (`BUG-090`).
+ *
+ * A lazy row with two equal keys does not draw wrongly, it throws, and two places in a ranking that
+ * match one catalogue title are two equal keys. The first keeps its place, as on the phone's Home.
+ */
+private fun List<TvRowItem>.eachOnce(): List<TvRowItem> = distinctBy { it.tile.key }
 
 /**
  * One row item as a tile, adding its channel to the flat list only when it has one.
@@ -302,7 +314,7 @@ private fun FeedRowItem.toTile(
  * builder below cannot do for itself: `stringResource` is a composable and that function is
  * deliberately not one.
  */
-private data class ForYouHeadings(
+internal data class ForYouHeadings(
     val recent: String,
     val popularMovies: String,
     val popularSeries: String,
@@ -321,6 +333,29 @@ private data class ForYouHeadings(
 
 /** Stands in for the caused title inside the formatted string, so the row can fill it per tile. */
 private const val CAUSE_PLACEHOLDER = "\u0000cause\u0000"
+
+/**
+ * The slider, or the room under the bar where there is none.
+ *
+ * The bar floats over this page so that the slider can reach the top of the panel. Without a slider, which is
+ * what every viewer without a TMDB key has, the heading of the first row was under the bar (`BUG-122`).
+ */
+@Composable
+internal fun TvHomeHeader(
+    items: List<HeroItem>,
+    onPlay: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    if (items.isEmpty()) {
+        Spacer(modifier = Modifier.height(FLOATING_BAR_HEIGHT))
+    } else {
+        TvHeroSlider(items = items, onPlay = onPlay, onToggleFavorite = onToggleFavorite, onRefresh = onRefresh)
+    }
+}
+
+/** What the bar covers, its fade included, as every other page leaves free by standing below it. */
+private val FLOATING_BAR_HEIGHT = 92.dp
 
 /** Whatever this screen has to say when it has no row to draw. */
 @Composable

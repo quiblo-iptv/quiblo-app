@@ -19,6 +19,7 @@
 package dev.quiblo.core.data
 
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +84,7 @@ class CatalogueWarmup(
     }
 
     private suspend fun run() {
-        val sourceId = sourceRepository.observeSources().first().firstOrNull()?.id ?: return
+        val sourceId = sourceRepository.observeSources().first().active()?.id ?: return
 
         // The four reads the first two screens make, in the order they are drawn. Sequential
         // rather than parallel: they contend for one database connection and one disk, and

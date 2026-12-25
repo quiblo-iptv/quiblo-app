@@ -65,7 +65,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +114,7 @@ import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.core.model.videoScale
+import dev.quiblo.designsystem.LeftToRight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -177,6 +178,7 @@ fun PlayerScreen(
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     var controlsVisible by remember { mutableStateOf(true) }
     var tracksVisible by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
 
     // What there is to choose between, if anything. Shared with the television so the two
     // apps cannot disagree about what a stream offers (#023).
@@ -220,13 +222,8 @@ fun PlayerScreen(
     // back on the way out. Restoring them in onDispose rather than on back specifically is
     // what keeps the rest of the app usable if playback ends any other way.
     //
-    // The same effect holds the screen awake. Nothing else does: watching a film involves
-    // no touch input, so the display timeout treats a viewer as an idle user and dims the
-    // screen mid-scene. FLAG_KEEP_SCREEN_ON is the declaration that this window is being
-    // watched rather than ignored, and it is scoped to the player window so it lapses on
-    // its own the moment playback is left — a wake lock this app never has to remember to
-    // release.
     val view = LocalView.current
+    KeepScreenOn(enabled = state.holdsScreenOn)
     DisposableEffect(view) {
         val window = (view.context.findActivity())?.window
         val insets = window?.let { WindowCompat.getInsetsController(it, view) }
@@ -234,13 +231,16 @@ fun PlayerScreen(
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         onDispose {
             insets?.show(WindowInsetsCompat.Type.systemBars())
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+
+    // Saved with the screen, so it is true when the system closed the app in the background and is
+    // building this screen again from what it was opened with (`BUG-100`). A new press of play is a
+    // new screen, and starts at false.
+    var hasOpened by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(channelId, streamUrl, title, startPositionMillis) {
         viewModel.load(
@@ -251,19 +251,12 @@ fun PlayerScreen(
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             origin = origin,
+            isRestored = hasOpened,
         )
+        hasOpened = true
     }
 
-    // AC-PLAY-10: controls auto-hide after three seconds of inactivity. Restarted on
-    // every reveal, and suppressed while paused so the user is never left with a
-    // paused frame and no way back.
-    LaunchedEffect(controlsVisible, state.status) {
-        if (controlsVisible && state.status == PlaybackStatus.PLAYING) {
-            delay(CONTROLS_TIMEOUT_MILLIS)
-            controlsVisible = false
-        }
-    }
-
+    HidesControls(controlsVisible, state.isUnderWay, isDragging, onHide = { controlsVisible = false })
     StopsWithTheScreen(viewModel)
 
     // Back closes the track sheet if open; otherwise system back leaves playback.
@@ -364,6 +357,7 @@ fun PlayerScreen(
                     controlsVisible = true
                 },
                 onSeek = viewModel::seekTo,
+                onDragging = { isDragging = it },
                 onSkip = {
                     viewModel.skipBy(it)
                     controlsVisible = true
@@ -400,6 +394,42 @@ fun PlayerScreen(
                 delay(SUBTITLE_NOTICE_MILLIS)
                 viewModel.showSubtitleNotice(null)
             }
+        }
+    }
+}
+
+/**
+ * Holds the screen on, for as long as there is something to watch.
+ *
+ * Nothing else does: watching a film involves no touch input, so the display timeout treats a viewer as
+ * an idle user and dims the screen mid-scene. FLAG_KEEP_SCREEN_ON is the declaration that this window is
+ * being watched rather than ignored, and it lapses on its own the moment playback is left — a wake lock
+ * this app never has to remember to release.
+ */
+@Composable
+private fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        val window = view.context.findActivity()?.window
+        if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}
+
+/**
+ * AC-PLAY-10: controls auto-hide after three seconds of inactivity.
+ *
+ * Restarted on every reveal, and suppressed while paused so the user is never left with a paused frame
+ * and no way back. Nor while a finger is on the timeline, which would take the bar away before it had
+ * said where to go (`BUG-102`). A stall does not start it again: on a stream that stalled every few
+ * seconds the controls never left (`BUG-108`).
+ */
+@Composable
+private fun HidesControls(isVisible: Boolean, isUnderWay: Boolean, isDragging: Boolean, onHide: () -> Unit) {
+    LaunchedEffect(isVisible, isUnderWay, isDragging) {
+        if (isVisible && !isDragging && isUnderWay) {
+            delay(CONTROLS_TIMEOUT_MILLIS)
+            onHide()
         }
     }
 }
@@ -779,6 +809,7 @@ private fun PlayerControls(
     onBack: () -> Unit,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onDragging: (Boolean) -> Unit,
     onSkip: (Int) -> Unit,
     onCycleAspectRatio: () -> Unit,
     hasTrackChoice: Boolean,
@@ -856,89 +887,88 @@ private fun PlayerControls(
                 }
             }
 
-            // fillMaxWidth is load-bearing. `weight` in a Column only claims height, so
-            // without it this Box wrapped its content and `Alignment.Center` centred the
-            // transport controls inside a box the width of the controls — leaving them
-            // pinned to the left edge of the screen.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+            LeftToRight {
+                // fillMaxWidth is load-bearing. `weight` in a Column only claims height, so
+                // without it this Box wrapped its content and `Alignment.Center` centred the
+                // transport controls inside a box the width of the controls — leaving them
+                // pinned to the left edge of the screen.
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    // Skip is meaningless on an unseekable stream: the controller ignores
-                    // the seek, so the button would look active and do nothing.
-                    if (state.isSeekable) {
-                        IconButton(onClick = { onSkip(-1) }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        // Skip is meaningless on an unseekable stream: the controller ignores
+                        // the seek, so the button would look active and do nothing.
+                        if (state.isSeekable) {
+                            IconButton(onClick = { onSkip(-1) }) {
+                                Icon(
+                                    imageVector = seekInterval.replayIcon(),
+                                    contentDescription = stringResource(
+                                        R.string.player_skip_back,
+                                        seekInterval.seconds,
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
+                        }
+
+                        val willPause = state.isPlayingOrStarting
+                        IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
                             Icon(
-                                imageVector = seekInterval.replayIcon(),
+                                imageVector = if (willPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(
-                                    R.string.player_skip_back,
-                                    seekInterval.seconds,
+                                    if (willPause) R.string.player_pause else R.string.player_play,
                                 ),
                                 tint = Color.White,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(56.dp),
                             )
                         }
-                    }
 
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(
-                                if (state.isPlaying) R.string.player_pause else R.string.player_play,
-                            ),
-                            tint = Color.White,
-                            modifier = Modifier.size(56.dp),
-                        )
-                    }
-
-                    if (state.isSeekable) {
-                        IconButton(onClick = { onSkip(1) }) {
-                            Icon(
-                                imageVector = seekInterval.forwardIcon(),
-                                contentDescription = stringResource(
-                                    R.string.player_skip_forward,
-                                    seekInterval.seconds,
-                                ),
-                                tint = Color.White,
-                                modifier = Modifier.size(40.dp),
-                            )
+                        if (state.isSeekable) {
+                            IconButton(onClick = { onSkip(1) }) {
+                                Icon(
+                                    imageVector = seekInterval.forwardIcon(),
+                                    contentDescription = stringResource(
+                                        R.string.player_skip_forward,
+                                        seekInterval.seconds,
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.4f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.isSeekable && state.durationMillis > 0L) {
-                    Text(text = state.positionMillis.asClock(), color = Color.White)
-                    Slider(
-                        value = state.positionMillis.toFloat(),
-                        onValueChange = { onSeek(it.toLong()) },
-                        valueRange = 0f..state.durationMillis.toFloat(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp),
-                    )
-                    Text(text = state.durationMillis.asClock(), color = Color.White)
-                } else {
-                    // AC-PLAY-02: an unseekable stream shows no seek bar at all, rather than
-                    // one that looks interactive and does nothing.
-                    Text(
-                        text = stringResource(R.string.player_live),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.4f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.isSeekable && state.durationMillis > 0L) {
+                        SeekBar(
+                            positionMillis = state.positionMillis,
+                            durationMillis = state.durationMillis,
+                            onSeek = onSeek,
+                            onDragging = onDragging,
+                        )
+                    } else {
+                        // AC-PLAY-02: an unseekable stream shows no seek bar at all, rather than
+                        // one that looks interactive and does nothing.
+                        Text(
+                            text = stringResource(R.string.player_live),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }
@@ -1058,7 +1088,7 @@ private const val SECONDS_PER_MINUTE = 60
 private const val SECONDS_PER_HOUR = 3600
 
 /** Formats a position as h:mm:ss, dropping the hour component when it is zero. */
-private fun Long.asClock(): String {
+internal fun Long.asClock(): String {
     val totalSeconds = this / MILLIS_PER_SECOND
     val hours = totalSeconds / SECONDS_PER_HOUR
     val minutes = (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE

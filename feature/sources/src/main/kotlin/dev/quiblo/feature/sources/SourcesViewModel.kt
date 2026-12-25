@@ -79,7 +79,7 @@ class SourcesViewModel(
 
         _addState.value = AddSourceState.Working
         viewModelScope.launch {
-            val label = name.ifBlank { deriveName(location) }
+            val label = name.ifBlank { nameFromAddress(location) }
             when (val outcome = repository.addSource(label, location, SourceKind.M3U)) {
                 is RefreshOutcome.Failure -> _addState.value = AddSourceState.Failed(outcome.error)
 
@@ -109,7 +109,7 @@ class SourcesViewModel(
 
         _addState.value = AddSourceState.Working
         viewModelScope.launch {
-            val label = name.ifBlank { deriveName(baseUrl) }
+            val label = name.ifBlank { nameFromAddress(baseUrl) }
             val outcome = repository.addSource(
                 name = label,
                 url = baseUrl,
@@ -126,6 +126,18 @@ class SourcesViewModel(
         }
         return true
     }
+
+    /**
+     * Adds what a form holds, whichever of the two it turns out to be.
+     *
+     * Neither credential given means a playlist; either one given means an account, and an account needs both.
+     */
+    fun addSource(name: String, url: String, username: String, password: String): Boolean =
+        if (username.isBlank() && password.isBlank()) {
+            addM3uSource(name, url)
+        } else {
+            addXtreamSource(name, url, username, password)
+        }
 
     /**
      * Changes a source's name, address or account and reloads it, keeping its favourites and
@@ -196,15 +208,19 @@ class SourcesViewModel(
         _addState.value = AddSourceState.Idle
     }
 
-    /** A readable label from the last meaningful path segment, never the full URL. */
-    private fun deriveName(location: String): String =
-        location.substringAfterLast('/')
-            .substringBefore('?')
-            .removeSuffix(".m3u")
-            .removeSuffix(".m3u8")
-            .ifBlank { "Playlist" }
-
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
+
+/**
+ * A readable label from the last meaningful path segment, never the full URL.
+ *
+ * What is after the `?` goes first: a `/` in it would make the last segment a part of a password (`BUG-120`).
+ */
+internal fun nameFromAddress(location: String): String =
+    location.substringBefore('?')
+        .substringAfterLast('/')
+        .removeSuffix(".m3u")
+        .removeSuffix(".m3u8")
+        .ifBlank { "Playlist" }

@@ -23,8 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,12 +59,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -87,6 +87,7 @@ import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.ambientBackdrop
 import dev.quiblo.designsystem.driftingGlow
 import dev.quiblo.designsystem.rememberAmbient
+import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.browse.TvForYouScreen
@@ -97,6 +98,7 @@ import dev.quiblo.tv.ui.common.LocalBackdropSink
 import dev.quiblo.tv.ui.common.LocalTvReturn
 import dev.quiblo.tv.ui.common.TvBackdrop
 import dev.quiblo.tv.ui.common.TvReturnSignal
+import dev.quiblo.tv.ui.common.alongTheRow
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.onTap
 import dev.quiblo.tv.ui.common.tryRequestFocus
@@ -172,6 +174,8 @@ fun TvApp(
      * carries on behind the app — the screens are database flows, so what it finds arrives.
      */
     val launchSync: LaunchSync = koinInject()
+    // Before anything loads: a playlist in the viewer's own home has a question to be asked first.
+    AskForHomeNetwork()
     var asked by remember { mutableStateOf(!showSplash) }
 
     LaunchedEffect(Unit) {
@@ -239,6 +243,14 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
     val profiles: ProfileRepository = koinInject()
     val activeProfile by profiles.activeProfile.collectAsStateWithLifecycle()
 
+    // Leaving a profile is a suspending write, and the screen it is triggered from is about
+    // to stop existing — so it runs on a scope that outlives that screen.
+    //
+    // **Above the return below, and that is `BUG-096`.** It was made after it, so it belonged to the
+    // very part of this function the write removes: the moment the profile was gone the scope was
+    // cancelled, sometimes before the choice was cleared and usually before the app was closed.
+    val scope = rememberCoroutineScope()
+
     if (activeProfile == null) {
         // The update offer over the chooser too (`BUG-061`): 0.27.0 could not get past it while a
         // large catalogue upgraded, and the release that fixed that was only ever offered behind it.
@@ -263,9 +275,6 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
     val warmup: CatalogueWarmup = koinInject()
     LaunchedEffect(activeProfile?.id) { warmup.warm() }
 
-    // Leaving a profile is a suspending write, and the screen it is triggered from is about
-    // to stop existing — so it runs on a scope that outlives the composition.
-    val scope = rememberCoroutineScope()
     val profileSwitch = { scope.launch { profiles.signOut() } }
 
     // Opens on Home (formerly For You), which is the default landing page.
@@ -361,7 +370,11 @@ private fun TvAppBehindConsent(onExit: () -> Unit) {
                 returning = returning,
                 shellState = shellState,
                 selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it },
+                onSelectTab = {
+                    // Walking to another tab is arriving there, whatever this one left unspent.
+                    returning.disarm()
+                    selectedTab = it
+                },
                 pop = pop,
                 onExit = {
                     scope.launch {
@@ -433,7 +446,7 @@ private fun TvContent(
                      * is going away is a write that sometimes happens.
                      */
                     onExit = onExit,
-                    onOpenSettings = { backStack.add(TvOverlay.Settings) },
+                    onOpenSettings = { backStack.add(TvOverlay.Settings()) },
                     onOpen = { items, index, origin -> overlayFor(items, index, origin)?.let(backStack::add) },
                     onOpenChannel = { channel -> backStack.add(detailFor(channel)) },
                     // The same sign-out Settings offers, one press closer. Both land on the chooser,
@@ -467,6 +480,9 @@ private fun TvContent(
  */
 private fun SnapshotStateList<TvOverlay>.popRestoringCursor() {
     val leaving = removeLastOrNull() ?: return
+    if (leaving is TvOverlay.Sources && lastOrNull() is TvOverlay.Settings) {
+        this[lastIndex] = TvOverlay.Settings(cameFromSources = true)
+    }
     val episode = (leaving as? TvOverlay.Playing)?.request as? TvPlaybackRequest.Episode ?: return
     val beneath = lastOrNull() as? TvOverlay.Series ?: return
     this[lastIndex] = beneath.copy(focusEpisodeId = episode.episodeId)
@@ -559,9 +575,10 @@ private fun TvOverlayScreen(
             modifier = Modifier.padding(SCREEN_PADDING),
         )
 
-        TvOverlay.Settings -> TvSettingsScreen(
+        is TvOverlay.Settings -> TvSettingsScreen(
             onBack = onPop,
             onOpenSources = { onPush(TvOverlay.Sources) },
+            cameFromSources = overlay.cameFromSources,
             activeProfileName = activeProfileName,
             // Straight back to the chooser: there is nothing to confirm, and whatever was on
             // screen belonged to the profile being left.
@@ -597,7 +614,7 @@ private fun TvOverlayScreen(
 private fun overlayFor(items: List<Channel>, index: Int, origin: WatchOrigin): TvOverlay? {
     val channel = items.getOrNull(index) ?: return null
     return when (channel.kind) {
-        MediaKind.LIVE -> TvOverlay.Playing(TvPlaybackRequest.Live(channel, items, index))
+        MediaKind.LIVE -> TvOverlay.Playing(TvPlaybackRequest.Live.chosenFrom(items, index))
         MediaKind.VOD -> TvOverlay.Movie(channel, origin)
         MediaKind.SERIES -> TvOverlay.Series(channel, origin = origin)
     }
@@ -635,7 +652,9 @@ private sealed interface TvOverlay {
     ) : TvOverlay
 
     data class Movie(val channel: Channel, val origin: WatchOrigin = WatchOrigin.ROW) : TvOverlay
-    data object Settings : TvOverlay
+
+    /** @param cameFromSources whether the playlists were open over it, so the remote goes back to what opened them. */
+    data class Settings(val cameFromSources: Boolean = false) : TvOverlay
     data object Sources : TvOverlay
 }
 
@@ -912,7 +931,7 @@ private const val EXIT_NOTICE_ALPHA = 0.75f
  * key press on this bar moves the selection.
  */
 @Composable
-private fun TvTopBar(
+internal fun TvTopBar(
     /**
      * The tabs this viewer has left switched on, in bar order (`029` #5).
      *
@@ -932,8 +951,11 @@ private fun TvTopBar(
     activeProfileName: String?,
     activeProfileAvatar: String?,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    // The state itself and not `collectIsFocusedAsState`, which is told of it by an event. Android gives a new bar the
+    // focus while it takes the old one away, before anything here is listening, and Home's bar then had the remote
+    // and did not show it (`BUG-125`).
+    var isFocused by remember { mutableStateOf(false) }
+    val direction = LocalLayoutDirection.current
     val lastIndex = tabs.lastIndex
 
     // Where the cursor sits along the bar. Coerced rather than trusted: for the one frame between
@@ -974,7 +996,8 @@ private fun TvTopBar(
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (val action = tvBarAction(event.key, TvBarState(cursor, spot), lastIndex)) {
+                    val key = event.key.alongTheRow(direction)
+                    when (val action = tvBarAction(key, TvBarState(cursor, spot), lastIndex)) {
                         is TvBarAction.Move -> {
                             spot = action.state.spot
                             if (action.state.selectedTab != cursor) onSelect(tabs[action.state.selectedTab].ordinal)
@@ -1000,7 +1023,8 @@ private fun TvTopBar(
                         TvBarAction.Unhandled -> false
                     }
                 }
-                .focusable(interactionSource = interactionSource),
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {

@@ -57,8 +57,13 @@ class PopularTitlesWorker(
         metadata.load()
         if (metadata.apiKey.value.isNullOrBlank()) return Result.success()
 
+        // A refusal is an answer and not a failure, so it has to be read (`BUG-114`). Only a thrown one
+        // was, and the service does not throw.
         return runCatching { popularTitles.refreshIfStale() }
-            .fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
+            .fold(
+                onSuccess = { isComplete -> if (isComplete) Result.success() else Result.retry() },
+                onFailure = { Result.retry() },
+            )
     }
 
     companion object {

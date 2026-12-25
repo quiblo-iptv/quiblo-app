@@ -18,6 +18,7 @@
 
 package dev.quiblo.tv.ui.common
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,10 +51,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -184,6 +188,7 @@ private fun RestingField(
     onExitRight: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
@@ -207,7 +212,7 @@ private fun RestingField(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Only Right, and only where a field asked for it. Up and down are ordinary
                 // traversal here — there is no cursor to compete with them while resting.
-                if (event.key == Key.DirectionRight) {
+                if (event.key.alongTheRow(direction) == Key.DirectionRight) {
                     onExitRight?.let {
                         it()
                         true
@@ -234,6 +239,7 @@ private fun EditingField(
     stopEditing: (FieldExit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val editor = remember { FocusRequester() }
@@ -242,9 +248,21 @@ private fun EditingField(
     // asking for the keyboard the viewer just asked for.
     LaunchedEffect(Unit) { editor.tryRequestFocus() }
 
+    // Back closes the IME first — Android gives it that key before anything here sees it — so this is
+    // the second press, and it puts the field down. Both ways in, because either may be the only one.
+    BackHandler { stopEditing(FieldExit()) }
+
+    // After the last letter, which is where somebody correcting an address or adding to it wants to
+    // be. Handed a plain string the field starts before the first one, and there is no finger here to
+    // move it: every letter of the address had to be walked past first (`BUG-098`).
+    var edited by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = edited.copy(text = value),
+        onValueChange = {
+            edited = it
+            if (it.text != value) onValueChange(it.text)
+        },
         singleLine = true,
         textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = TEXT_SIZE),
         cursorBrush = SolidColor(Color.White),
@@ -272,9 +290,10 @@ private fun EditingField(
         },
         modifier = modifier
             .focusRequester(editor)
+            .onBackKey { stopEditing(FieldExit()) }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
+                when (event.key.alongTheRow(direction)) {
                     // Up and down leave the editor rather than walking the cursor, and take
                     // the keyboard with them. Where they land is unchanged from before there
                     // were two stages.
@@ -285,13 +304,6 @@ private fun EditingField(
 
                     Key.DirectionUp -> {
                         stopEditing(FieldExit(direction = FocusDirection.Up))
-                        true
-                    }
-
-                    // Back closes the IME first — Android gives it that key before anything
-                    // here sees it — so this is the second press, and it puts the field down.
-                    Key.Back -> {
-                        stopEditing(FieldExit())
                         true
                     }
 

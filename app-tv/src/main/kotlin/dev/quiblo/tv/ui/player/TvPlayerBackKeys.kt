@@ -74,8 +74,8 @@ fun tvPlayerBackAction(state: TvPlayerBackState): TvPlayerBackAction = when {
  *
  * Some remotes deliver Back only as a key to the focused control, never as an
  * `OnBackPressedDispatcher` callback. The preview handler therefore applies every step that
- * closes something on screen. Exit is left to the dispatcher so one physical press cannot
- * hide and leave in the same breath when both paths fire.
+ * closes something on screen, and exit is left to the dispatcher. That alone does not keep one
+ * press to one step: see [dev.quiblo.tv.ui.common.onBackKey].
  */
 fun tvPlayerBackConsumesKey(action: TvPlayerBackAction): Boolean =
     action != TvPlayerBackAction.Exit

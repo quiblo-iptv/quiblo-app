@@ -62,14 +62,24 @@ class CatalogueIndex(titles: List<ChannelTitle>) {
      * provider that dates nothing is ordinary, and refusing to match on that basis would empty
      * the row for exactly the catalogues that need it most. A wrong-year match shows the film the
      * viewer owns under a name they recognise; no match shows nothing at all.
+     *
+     * A title may end in a year that is part of its name, and a catalogue row that does not say when
+     * it was made has had it read as a date (`BUG-135`). Such a row is looked for under the rest of the
+     * name, and there the year has to agree: `Wonder Woman` is another film than `Wonder Woman 1984`.
      */
     fun find(title: String, year: Int?, kind: MediaKind): Long? {
         val cleaned = title.cleanedForSearch().lowercase().takeIf { it.isNotBlank() } ?: return null
         val candidates = byTitle[Key(cleaned, kind)].orEmpty()
-        if (candidates.isEmpty()) return null
-
         val dated = year?.takeIf { it != NO_YEAR }
-        return candidates.firstOrNull { it.year == dated }?.id ?: candidates.first().id
+        val found = candidates.firstOrNull { it.year == dated }
+            ?: candidates.firstOrNull()
+            ?: namedAfterAYear(title, kind)
+        return found?.id
+    }
+
+    private fun namedAfterAYear(title: String, kind: MediaKind): Entry? {
+        val identity = title.titleIdentity()
+        return byTitle[Key(identity.searchTitle, kind)]?.firstOrNull { it.year == identity.year && it.year != NO_YEAR }
     }
 
     private data class Key(val searchTitle: String, val kind: MediaKind)

@@ -25,9 +25,13 @@ import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchHistoryRepository
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.TitleMetadata
+import dev.quiblo.core.model.VodDetails
+import dev.quiblo.source.api.VodDetailsResult
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,8 +78,8 @@ class MovieDetailResumeTest {
         Dispatchers.setMain(testDispatcher)
         coEvery { channelRepository.findById(CHANNEL.id) } returns CHANNEL
         every { channelRepository.observeIsFavorite(any()) } returns flowOf(false)
-        every { historyRepository.observeResumePosition(CHANNEL.stableKey) } returns resumePosition
-        coEvery { historyRepository.resumePosition(CHANNEL.stableKey) } returns resumePosition.value
+        every { historyRepository.observeResumePosition(CHANNEL.sourceId, CHANNEL.stableKey) } returns resumePosition
+        coEvery { historyRepository.resumePosition(CHANNEL.sourceId, CHANNEL.stableKey) } returns resumePosition.value
         every { metadataRepository.apiKey } returns MutableStateFlow(null)
     }
 
@@ -132,6 +136,28 @@ class MovieDetailResumeTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.ready().canResume)
+    }
+
+    /** Neither service waits for the other, so a slow panel does not blank what is already known (`BUG-072`). */
+    @Test
+    fun `the film database answers while the panel is still thinking`() = runTest {
+        val panel = CompletableDeferred<VodDetailsResult>()
+        val metadata: TitleMetadata = mockk()
+        coEvery { channelRepository.getVodDetails(CHANNEL.id) } coAnswers { panel.await() }
+        coEvery { metadataRepository.forTitle(CHANNEL.name, MediaKind.VOD) } returns metadata
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(metadata, viewModel.ready().metadata)
+        assertTrue(viewModel.ready().isEnriching, "the panel has not answered yet")
+
+        val details = VodDetails(vodId = "12", title = CHANNEL.name, overview = "A plot.")
+        panel.complete(VodDetailsResult.Success(details))
+        advanceUntilIdle()
+
+        assertEquals(details, viewModel.ready().details)
+        assertEquals(metadata, viewModel.ready().metadata)
+        assertFalse(viewModel.ready().isEnriching)
     }
 
     // Nothing to choose between: the merge setting is off by default and this test is about the

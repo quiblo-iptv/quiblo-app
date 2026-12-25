@@ -1,0 +1,34 @@
+{
+  "name": "quiblo-web",
+  "version": "0.37.0",
+  "private": true,
+  "description": "Quiblo for desktops, LG webOS and Samsung Tizen: one web app that looks and is driven like the television app.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "mock": "node scripts/mock-provider.mjs",
+    "strings": "node scripts/strings.mjs",
+    "crates": "node scripts/crates.mjs",
+    "package:webos": "node scripts/package-webos.mjs",
+    "package:tizen": "node scripts/package-tizen.mjs"
+  },
+  "dependencies": {
+    "hls.js": "1.7.5",
+    "mpegts.js": "1.8.2",
+    "preact": "11.3.0",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

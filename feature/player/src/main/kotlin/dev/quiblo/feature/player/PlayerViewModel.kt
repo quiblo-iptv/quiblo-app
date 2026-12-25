@@ -35,6 +35,7 @@ import dev.quiblo.core.media.PlaybackState
 import dev.quiblo.core.media.PlaybackStatus
 import dev.quiblo.core.media.PlayerController
 import dev.quiblo.core.model.AspectRatioMode
+import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.PlayerSettings
@@ -89,9 +90,6 @@ class PlayerViewModel(
     /** Explains a failure: whose side it is on (`FEAT-035`). */
     private val diagnoser: PlaybackDiagnoser,
 ) : ViewModel() {
-
-    /** Where the viewer was when they chose what is playing. Set by [load]. */
-    private var chosenFrom: WatchOrigin = WatchOrigin.ROW
 
     /** Whether this sitting has already been written down. See [recordOccasion]. */
     private var recorded = false
@@ -233,6 +231,8 @@ class PlayerViewModel(
         val seriesStableKey: String? = null,
         val seasonNumber: Int? = null,
         val episodeNumber: Int? = null,
+        /** Where the viewer was when they chose it. */
+        val chosenFrom: WatchOrigin = WatchOrigin.ROW,
     )
 
     fun cycleAspectRatio() {
@@ -284,13 +284,24 @@ class PlayerViewModel(
          */
         seasonNumber: Int? = null,
         episodeNumber: Int? = null,
+        /**
+         * Whether this screen opened the title before, in a process the system has since closed.
+         *
+         * [startPositionMillis] is then where the viewer began and no longer where they are. See
+         * [startPosition].
+         */
+        isRestored: Boolean = false,
     ) {
         val request = LoadRequest(channelId, customUrl, startPositionMillis)
         if (loadedRequest == request) return
+        // One title straight after another, as the next episode is: nothing stops in between, so this is
+        // where the one before is written down (`BUG-134`).
+        if (loadedRequest != null) {
+            rememberPosition()
+            recordOccasion()
+        }
         loadedRequest = request
         stoppedLive = false
-        chosenFrom = origin
-        recorded = false
         _offeredSubtitles.value = emptyList()
 
         // The newest choice is the only one that may play. Two channels pressed in quick
@@ -304,7 +315,7 @@ class PlayerViewModel(
             val playUrl = channelRepository.playbackUrl(channel.sourceId, customUrl ?: channel.streamUrl)
             val playTitle = customTitle ?: channel.name
             val isEpisode = customUrl != null && channel.kind == MediaKind.SERIES
-            playing = PlayingItem(
+            val opening = PlayingItem(
                 sourceId = channel.sourceId,
                 kind = channel.kind,
                 // The series' name, not the episode's: history lists titles, and the
@@ -314,30 +325,51 @@ class PlayerViewModel(
                 seriesStableKey = channel.stableKey.takeIf { isEpisode },
                 seasonNumber = seasonNumber.takeIf { isEpisode },
                 episodeNumber = episodeNumber.takeIf { isEpisode },
+                chosenFrom = origin,
             )
             val playbackKey = customUrl ?: channel.stableKey
-            _offeredSubtitles.value = offeredSubtitlesFor(channel.kind, channelId)
+            // Beside the opening rather than before it (`BUG-072`): this is a request to the panel, and
+            // a film must not wait for a menu nobody has opened. Cancelled with the opening.
+            launch { _offeredSubtitles.value = offeredSubtitlesFor(channel.kind, channelId) }
             prepare(
                 PlayableItem(
                     id = playbackKey,
                     title = playTitle,
                     url = playUrl,
                     isLive = channel.kind == MediaKind.LIVE,
-                    // An explicit position wins over the saved one, which is what makes
-                    // "Start from beginning" different from "Resume" for an item that has
-                    // a resume point. Live has no meaningful position either way.
-                    startPositionMillis = when {
-                        channel.kind == MediaKind.LIVE -> 0L
-                        startPositionMillis != null -> startPositionMillis
-                        else -> historyRepository.resumePosition(playbackKey)
-                    },
+                    startPositionMillis = startPosition(channel, playbackKey, startPositionMillis, isRestored),
                     // Only the viewer's own, which are local files. The panel's are offered in the
                     // menu and fetched when chosen (`BUG-045`).
-                    subtitles = subtitleRepository.forTitle(playbackKey),
+                    subtitles = subtitleRepository.forTitle(channel.sourceId, playbackKey),
                 ),
                 sitting,
+                opening,
             )
         }
+    }
+
+    /**
+     * Where to start [channel], or the episode of it that [playbackKey] names.
+     *
+     * An explicit position wins over the saved one, which is what makes "Start from beginning"
+     * different from "Resume" for an item that has a resume point. Live has no meaningful position
+     * either way.
+     *
+     * **Unless this screen is being put back (`BUG-100`).** The system closes an app left in the
+     * background and rebuilds its screens from what they were opened with, so a film resumed at ten
+     * minutes and watched to fifty was handed ten again. It played from there, and ten seconds later
+     * that was the place written down. What was saved is the later of the two facts, and it wins.
+     */
+    private suspend fun startPosition(
+        channel: Channel,
+        playbackKey: String,
+        asked: Long?,
+        isRestored: Boolean,
+    ): Long {
+        if (channel.kind == MediaKind.LIVE) return 0L
+        if (asked != null && !isRestored) return asked
+        val saved = historyRepository.resumePosition(channel.sourceId, playbackKey)
+        return saved.takeIf { it > 0L } ?: asked ?: 0L
     }
 
     /**
@@ -383,7 +415,7 @@ class PlayerViewModel(
                         item.copy(
                             subtitles = item.subtitles.map { it.copy(selectOnStart = false) } +
                                 result.subtitle.copy(selectOnStart = true),
-                            startPositionMillis = state.value.positionMillis,
+                            startPositionMillis = placeIn(item),
                         ),
                         sitting,
                     )
@@ -395,6 +427,18 @@ class PlayerViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Where [item] carries on from when it is prepared again for a subtitle.
+     *
+     * The engine says 0:00 until it has played something. Taken at its word, a subtitle chosen while a
+     * film was still opening sent it from where the viewer had left it to the beginning, and that was
+     * then written down as their place (`BUG-106`). Until it has played, the place is the one it was asked to
+     * start at.
+     */
+    private fun placeIn(item: PlayableItem): Long = state.value.let { now ->
+        if (now.positionMillis > 0L || now.loadTimeMillis > 0L) now.positionMillis else item.startPositionMillis
     }
 
     private fun setOfferStatus(id: String, status: OfferedSubtitleStatus) {
@@ -410,15 +454,16 @@ class PlayerViewModel(
      */
     fun attachSubtitleFile(pickedUri: String) {
         val item = prepared ?: return
+        val sourceId = playing?.sourceId ?: return
         val sitting = sitting
         viewModelScope.launch {
-            when (val result = subtitleRepository.attach(item.id, pickedUri)) {
+            when (val result = subtitleRepository.attach(sourceId, item.id, pickedUri)) {
                 is AttachResult.Attached -> {
                     prepare(
                         item.copy(
                             subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED } +
                                 result.subtitle,
-                            startPositionMillis = state.value.positionMillis,
+                            startPositionMillis = placeIn(item),
                         ),
                         sitting,
                     )
@@ -435,13 +480,14 @@ class PlayerViewModel(
     /** Forgets the picked file and restarts without it. The panel's own subtitles stay. */
     fun detachSubtitleFile() {
         val item = prepared ?: return
+        val sourceId = playing?.sourceId ?: return
         val sitting = sitting
         viewModelScope.launch {
-            subtitleRepository.detach(item.id)
+            subtitleRepository.detach(sourceId, item.id)
             prepare(
                 item.copy(
                     subtitles = item.subtitles.filterNot { it.origin == SubtitleOrigin.PICKED },
-                    startPositionMillis = state.value.positionMillis,
+                    startPositionMillis = placeIn(item),
                 ),
                 sitting,
             )
@@ -497,16 +543,24 @@ class PlayerViewModel(
      *
      * Checked after the wait rather than before it, since leaving is one of the things that can
      * happen while waiting.
+     *
+     * @param opening what [item] is, when it is another title than the one before. It becomes what is
+     *   [playing] here and not a line sooner: until now the engine has the one before, and its place
+     *   would be written down under this one's name (`BUG-134`).
      */
-    private suspend fun prepare(item: PlayableItem, startedIn: Int) {
+    private suspend fun prepare(item: PlayableItem, startedIn: Int, opening: PlayingItem? = null) {
         inForeground.first { it }
         if (startedIn != sitting) return
+        if (opening != null) {
+            playing = opening
+            recorded = false
+        }
         prepared = item
         controller.prepare(item)
     }
 
     fun togglePlayPause() {
-        if (state.value.isPlaying) controller.pause() else controller.play()
+        if (state.value.isPlayingOrStarting) controller.pause() else controller.play()
     }
 
     fun seekTo(positionMillis: Long) = controller.seekTo(positionMillis)
@@ -657,7 +711,7 @@ class PlayerViewModel(
                 kind = playing.kind,
                 title = playing.title,
                 fraction = fraction,
-                origin = chosenFrom,
+                origin = playing.chosenFrom,
             )
         }
     }

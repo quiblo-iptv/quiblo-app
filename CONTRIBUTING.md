@@ -36,7 +36,7 @@ non-goal (`docs/FREEZE.md` §2).
 
 Each of these is a deliberate decision, not an oversight. See `docs/FREEZE.md` §2 and §3:
 
-- Android TV / Google TV / desktop / web frontends — phase 2
+- Xbox — phase 2. Android TV is in v1, and the desktop, LG and Samsung follow `docs/PLAN-WEB.md`
 - DRM (Widevine, ClearKey, PlayReady)
 - Recording, catch-up, or timeshift
 - Any backend, account system, telemetry, or cloud sync
@@ -58,6 +58,9 @@ cd quiblo
 
 That runs compilation, unit tests, detekt, and Android Lint. It must be green before you
 open a PR; CI runs the same thing.
+
+For anything in `web/` you need Node 22 and none of the above. `npm ci && npm run check` there is what CI runs, and
+[`web/CONVENTIONS.md`](web/CONVENTIONS.md) has the rules that are its own.
 
 Useful targets:
 

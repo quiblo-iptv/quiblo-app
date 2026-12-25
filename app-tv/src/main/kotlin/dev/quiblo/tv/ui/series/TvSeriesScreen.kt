@@ -267,7 +267,7 @@ private fun SeriesSeasonsRow(
 }
 
 @Composable
-private fun Loaded(
+internal fun Loaded(
     state: SeriesDetailUiState.Success,
     onPlayEpisode: (Episode, List<Episode>, Long?) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -291,13 +291,13 @@ private fun Loaded(
     val play: (Episode, Long?) -> Unit = { episode, resumeFrom -> onPlayEpisode(episode, run, resumeFrom) }
 
     // Returning to an episode means returning to its season, not to the first one.
-    val returningSeason = remember(state.details.seriesId, focusEpisodeId) {
-        findReturningSeason(seasons, focusEpisodeId)
-    }
+    //
     // Also keyed on the arrangement: merging collapses several seasons into one, so an index
-    // of 4 points at nothing the moment the switch is flipped.
+    // of 4 points at nothing the moment the switch is flipped. **The season is looked for again
+    // with it** (`BUG-094`). It was remembered from the way in, so after coming back from an episode
+    // of season 5 the switch put the same 4 back, and the list had no episodes in it.
     var selectedSeason by remember(state.details.seriesId, state.preference) {
-        mutableIntStateOf(returningSeason ?: 0)
+        mutableIntStateOf(findReturningSeason(seasons, focusEpisodeId) ?: 0)
     }
     val episodes = seasons.getOrNull(selectedSeason)?.episodes.orEmpty()
 

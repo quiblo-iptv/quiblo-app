@@ -123,6 +123,7 @@ dependencies {
     implementation(projects.feature.player)
     implementation(projects.feature.favorites)
     implementation(projects.feature.settings)
+    implementation(projects.feature.remote)
     implementation(projects.feature.sync)
     // The Application implements Configuration.Provider, so the API is on this module's surface.
     implementation(libs.work.runtime)

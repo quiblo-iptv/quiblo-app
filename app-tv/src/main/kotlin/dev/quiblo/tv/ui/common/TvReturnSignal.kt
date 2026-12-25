@@ -52,6 +52,16 @@ class TvReturnSignal {
     }
 
     /**
+     * Says that the viewer has gone somewhere else, so there is nothing left to come back to.
+     *
+     * A screen with nothing to restore, an empty search or a list that was never opened, does not
+     * consume this, and the next tab then took the remote off the bar as if it were its own (`BUG-097`).
+     */
+    fun disarm() {
+        isPending = false
+    }
+
+    /**
      * True once per arming, for the one caller that acts on it.
      *
      * Consuming rather than reading is what keeps a second list — a tab switched to afterwards —

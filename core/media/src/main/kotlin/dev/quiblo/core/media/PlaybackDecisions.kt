@@ -41,12 +41,14 @@ import androidx.media3.common.PlaybackException
  * @property hostUnreachable whether the cause chain says the host could not be resolved or
  *   refused the connection, rather than accepting it and going quiet.
  * @property receivedData whether any media arrived from the network for this item.
+ * @property fromSubtitle whether what failed was a subtitle, rather than the stream it goes with.
  */
 internal data class EngineFailure(
     val errorCode: Int,
     val httpStatus: Int? = null,
     val hostUnreachable: Boolean = false,
     val receivedData: Boolean = true,
+    val fromSubtitle: Boolean = false,
 )
 
 /**

@@ -78,12 +78,14 @@ class TvConsentReachableTest {
         assertEquals("The first press must not accept anything — it turns a page.", 0, accepted)
         press(Key.DirectionCenter)
 
+        compose.onNodeWithText(USE_PHONE).assertIsDisplayed()
         compose.onNodeWithText(ADD_PLAYLIST).assertIsDisplayed()
         compose.onNodeWithText(SKIP).assertIsDisplayed()
         assertEquals("The second press turns a page too — the terms are not the last word.", 0, accepted)
 
-        // Skip is the second control on the page, so the remote has to walk to it. That is the
+        // Skip is the last control on the page, so the remote has to walk to it. That is the
         // point: a viewer with no playlist to hand must be able to reach the way past.
+        press(Key.DirectionRight)
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals("Skipping the playlist turns the page; it does not accept.", 0, accepted)
@@ -107,6 +109,7 @@ class TvConsentReachableTest {
         press(Key.DirectionCenter)
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
 
         compose.onNodeWithText(METADATA_TITLE).assertIsDisplayed()
@@ -123,13 +126,28 @@ class TvConsentReachableTest {
      * it either of them would pass a count.
      */
     @Test
-    fun `the third page offers a playlist and a way past it`() {
+    fun `the third page offers a phone, the remote, and a way past both`() {
         showTheScreen()
         press(Key.DirectionCenter)
         press(Key.DirectionCenter)
 
+        compose.onNodeWithText(USE_PHONE).assertIsDisplayed()
+
         compose.onNodeWithText(ADD_PLAYLIST).assertIsDisplayed()
         compose.onNodeWithText(SKIP).assertIsDisplayed()
+    }
+
+    /** The two ways in lead to each other, because a phone that will not connect is found out on the second. */
+    @Test
+    fun `the phone page leads to the form`() {
+        showTheScreen()
+        repeat(3) { press(Key.DirectionCenter) }
+
+        compose.onNodeWithText(TYPE_INSTEAD).assertIsDisplayed()
+        compose.onNodeWithText(TYPE_INSTEAD).requestFocus()
+        press(Key.DirectionCenter)
+
+        compose.onNodeWithText(NOT_NOW).assertExists()
     }
 
     /**
@@ -238,7 +256,10 @@ class TvConsentReachableTest {
 
     private companion object {
         const val NEXT = "Next"
-        const val ADD_PLAYLIST = "Add a playlist"
+        const val USE_PHONE = "Use your phone"
+        const val ADD_PLAYLIST = "Type it here"
+        const val TYPE_INSTEAD = "Type it here instead"
+        const val NOT_NOW = "Not now"
         const val SKIP = "Skip for later"
         const val GET_A_KEY = "Get a key"
 

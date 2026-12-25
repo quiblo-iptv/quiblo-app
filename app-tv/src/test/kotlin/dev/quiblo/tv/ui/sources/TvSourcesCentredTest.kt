@@ -23,6 +23,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import dev.quiblo.core.data.SourceRepository
+import dev.quiblo.feature.settings.SettingsViewModel
 import dev.quiblo.feature.sources.SourcesViewModel
 import io.mockk.every
 import io.mockk.mockk
@@ -100,7 +101,9 @@ class TvSourcesCentredTest {
         // screen would lose whatever the ViewModel was holding at the first redraw.
         val viewModel = SourcesViewModel(repository)
 
-        compose.setContent { TvSourcesScreen(onBack = {}, viewModel = viewModel) }
+        val settings = mockk<SettingsViewModel>(relaxed = true)
+
+        compose.setContent { TvSourcesScreen(onBack = {}, viewModel = viewModel, settingsViewModel = settings) }
         compose.waitForIdle()
     }
 

@@ -1,0 +1,40 @@
+# Quiblo — a free, open source IPTV player.
+# Copyright (C) 2026 The Quiblo Authors
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+
+# Everything the desktop program does over a network, with no window in it: the requests, the relay and the page
+# for the phone. Apart from the program so that its tests need neither a web view nor Tauri.
+[package]
+name = "quiblo-bridge"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23"
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+encoding_rs = "0.8"
+getrandom = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+netdev = { version = "0.48", default-features = false, features = ["gateway"] }
+reqwest = { version = "0.13", default-features = false, features = ["gzip", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "rt-multi-thread"] }
+
+[build-dependencies]
+serde_json = "1"

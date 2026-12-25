@@ -182,6 +182,20 @@ class GuideTimelineTest {
         assertEquals(NOW + 4 * HOUR, timeline.endEpochMillis)
     }
 
+    /** A guide with a hole in it called what comes after the hole *Now* (`BUG-112`). */
+    @Test
+    fun `between two programmes nothing is on now`() {
+        val evening = programme("Evening news", NOW + HOUR, NOW + 2 * HOUR)
+        val film = programme("A film", NOW + 2 * HOUR, NOW + 4 * HOUR)
+
+        assertEquals(listOf(LeadingProgramme(evening, isNow = false)), nowAndNext(listOf(evening, film), NOW))
+        assertEquals(
+            listOf(LeadingProgramme(evening, isNow = true), LeadingProgramme(film, isNow = false)),
+            nowAndNext(listOf(evening, film), NOW + HOUR),
+        )
+        assertEquals(emptyList<LeadingProgramme>(), nowAndNext(emptyList(), NOW))
+    }
+
     private fun programme(title: String, start: Long, end: Long) = Programme(
         id = 0L,
         sourceId = 1L,

@@ -109,6 +109,30 @@ class TmdbTest {
             assertNull("The Matrix".yearInTitle())
         }
 
+        /** `BUG-082`: asked for with the wrong year, a film is not found. */
+        @Test
+        fun `tells the year a film came out from the one in its name`() {
+            assertEquals(2017, "Blade Runner 2049 (2017)".yearInTitle())
+            assertEquals(2017, "Blade Runner 2049 2017 1080p".yearInTitle())
+            assertEquals(2019, "1917 (2019)".yearInTitle())
+            assertEquals(2020, "Wonder Woman 1984 [2020 4K]".yearInTitle())
+            assertEquals(1968, "2001: A Space Odyssey 1968".yearInTitle())
+            assertEquals(2008, "Breaking Bad (2008-2013)".yearInTitle())
+            assertEquals(2017, "IT 2017".yearInTitle())
+            assertNull("Blade Runner 2049".yearInTitle())
+            assertNull("|AR| 1917 HD".yearInTitle())
+            assertNull("AR 2012".yearInTitle())
+            assertNull("2001 A Space Odyssey".yearInTitle())
+        }
+
+        @Test
+        fun `an accent does not break a word in two`() {
+            assertEquals("Amelie", "Amélie (2001)".cleanedForSearch())
+            assertEquals("Leon The Professional", "FR| Léon: The Professional".cleanedForSearch())
+            assertEquals("Søren", "Søren".cleanedForSearch())
+            assertEquals("Al Jazeera", "Al Jazeera ᴴᴰ".cleanedForSearch())
+        }
+
         @Test
         fun `does not mistake a resolution for a year`() {
             // 1080 and 720 are not years, and the pattern must not treat them as one.

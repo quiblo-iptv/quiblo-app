@@ -316,7 +316,10 @@ internal object SeriesInfoResponseSerializer : KSerializer<SeriesInfoResponse> {
      * Episodes keyed by season.
      *
      * An array is accepted as well, grouped by each episode's own season field, because a
-     * panel that flattens the map still carries the season on every entry.
+     * panel that flattens the map still carries the season on every entry. So is an array of
+     * arrays, one to a season (`BUG-077`): the same map, from a panel whose seasons happened to be
+     * numbered the way PHP numbers a list. An episode there that names no season goes by which
+     * array it is in.
      */
     private fun Json.decodeEpisodes(element: JsonElement?): Map<String, List<EpisodeDto>> =
         when (element) {
@@ -324,8 +327,13 @@ internal object SeriesInfoResponseSerializer : KSerializer<SeriesInfoResponse> {
                 decodeEach(value, EpisodeDto.serializer())
             }
 
-            is JsonArray -> decodeEach(element, EpisodeDto.serializer())
-                .groupBy { (it.season ?: 1).toString() }
+            is JsonArray -> element.flatMapIndexed { index, entry ->
+                if (entry is JsonArray) {
+                    decodeEach(entry, EpisodeDto.serializer()).map { (it.season ?: (index + 1)) to it }
+                } else {
+                    listOfNotNull(decodeOrNull(entry, EpisodeDto.serializer())).map { (it.season ?: 1) to it }
+                }
+            }.groupBy({ (season, _) -> season.toString() }, { (_, episode) -> episode })
 
             else -> emptyMap()
         }
@@ -379,8 +387,11 @@ internal data class EpisodeDto(
     @SerialName("season")
     @Serializable(FlexibleIntSerializer::class)
     val season: Int? = null,
+    @Serializable(EpisodeInfoSerializer::class)
     val info: EpisodeInfoDto? = null,
 )
+
+private object EpisodeInfoSerializer : FlexibleObjectSerializer<EpisodeInfoDto>(EpisodeInfoDto.serializer())
 
 @Serializable
 internal data class EpisodeInfoDto(
@@ -445,9 +456,16 @@ private const val SECONDS_PER_UNIT = 60
  */
 @Serializable
 internal data class VodInfoResponse(
+    @Serializable(VodInfoSerializer::class)
     val info: VodInfoDto? = null,
-    @SerialName("movie_data") val movieData: VodMovieDataDto? = null,
+    @SerialName("movie_data")
+    @Serializable(VodMovieDataSerializer::class)
+    val movieData: VodMovieDataDto? = null,
 )
+
+private object VodInfoSerializer : FlexibleObjectSerializer<VodInfoDto>(VodInfoDto.serializer())
+
+private object VodMovieDataSerializer : FlexibleObjectSerializer<VodMovieDataDto>(VodMovieDataDto.serializer())
 
 @Serializable
 internal data class VodInfoDto(

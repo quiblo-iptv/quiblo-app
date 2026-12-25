@@ -19,8 +19,10 @@
 package dev.quiblo.tv.ui.browse
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,11 +54,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -66,9 +70,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -83,6 +89,7 @@ import dev.quiblo.feature.browse.RatingBadge
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
+import dev.quiblo.tv.ui.common.alongTheRow
 import kotlinx.coroutines.delay
 
 /**
@@ -90,7 +97,12 @@ import kotlinx.coroutines.delay
  *
  * Randomized from the available rows that have TMDB metadata. Cycles through items
  * automatically and allows D-pad Left / Right navigation between featured items.
+ *
+ * **It holds still while the remote is on a title's own buttons** (`BUG-091`). They belong to the title:
+ * changing it took away the button under the remote, and the remote with it, every eight seconds.
  */
+// For `Crossfade`'s `contentKey`, which only the version of it on a transition takes.
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun TvHeroSlider(
     items: List<HeroItem>,
@@ -101,14 +113,18 @@ fun TvHeroSlider(
 ) {
     if (items.isEmpty()) return
 
-    var currentIndex by remember(items) { mutableIntStateOf(0) }
+    // By which titles they are and not by the list, which is a new one whenever a heart is filled.
+    val titles = items.map { it.channel.stableKey }
+    var currentIndex by remember(titles) { mutableIntStateOf(0) }
+    var isHeld by remember { mutableStateOf(false) }
     val ambientSink = LocalAmbientSink.current
 
-    LaunchedEffect(items, currentIndex) {
+    LaunchedEffect(titles, currentIndex, isHeld) {
         val currentItem = items.getOrNull(currentIndex) ?: return@LaunchedEffect
         // Push the current artwork to the ambient light system
         ambientSink(AmbientRequest.Artwork(currentItem.metadata.backdropUrl ?: currentItem.metadata.posterUrl))
 
+        if (isHeld) return@LaunchedEffect
         delay(HERO_CYCLE_MILLIS)
         currentIndex = (currentIndex + 1) % items.size
     }
@@ -118,16 +134,21 @@ fun TvHeroSlider(
             .fillMaxWidth()
             .height(HERO_HEIGHT),
     ) {
-        Crossfade(
+        // Told which title it is, so that filling its heart redraws it in place and does not fade to a
+        // second copy of it, with a second heart, which the remote is not on.
+        updateTransition(
             targetState = items.getOrElse(currentIndex) { items.first() },
-            animationSpec = tween(durationMillis = 600),
             label = "heroCrossfade",
+        ).Crossfade(
+            animationSpec = tween(durationMillis = 600),
+            contentKey = { it.channel.stableKey },
             modifier = Modifier.fillMaxSize(),
         ) { item ->
             HeroContent(
                 item = item,
                 onPlay = { onPlay(item.channel) },
                 onToggleFavorite = { onToggleFavorite(item.channel) },
+                onButtonsFocused = { isHeld = it },
             )
         }
 
@@ -175,6 +196,7 @@ private fun HeroContent(
     item: HeroItem,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onButtonsFocused: (Boolean) -> Unit,
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -188,10 +210,13 @@ private fun HeroContent(
         )
 
         // Faded overlay - True blending.
-        // Darker on the left for text legibility, transparent on the right for the picture.
+        // Darker where the text is for legibility, transparent on the other side for the picture. Turned
+        // over with the text in a right-to-left language, because a gradient does not turn by itself.
+        val isMirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { scaleX = if (isMirrored) -1f else 1f }
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
@@ -275,6 +300,7 @@ private fun HeroContent(
 
             // Action Buttons: Play + Heart (Favorite)
             Row(
+                modifier = Modifier.onFocusChanged { onButtonsFocused(it.hasFocus) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -396,6 +422,7 @@ private fun HeroPaginationDots(
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
@@ -414,7 +441,7 @@ private fun HeroPaginationDots(
             .focusable(interactionSource = interactionSource)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
+                when (event.key.alongTheRow(direction)) {
                     Key.DirectionRight, Key.MediaFastForward, Key.MediaNext -> {
                         if (itemCount > 1) {
                             onNext()

@@ -15,6 +15,186 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **A slow provider no longer empties your films (`BUG-071`).** Every launch asks your provider what
+  it has. If its list of films or series timed out, the app took that to mean there were none, and
+  removed the ones you had until the next good answer. It now keeps them, and still brings the rest
+  up to date. A playlist whose download was cut off half way is treated the same: you keep the whole
+  one you had instead of half of the new one.
+- **A film now shows what your provider says about it (`BUG-072`).** The plot, genre, cast and running
+  time your provider sends with a film never reached its screen, and neither did the subtitles it
+  lists. They were never asked for. You no longer need a Movie Database key to read what a film is
+  about. Films you already have pick this up the next time the app opens.
+- **A new provider's films no longer start where the old one's stopped (`BUG-073`).** Providers number
+  their films from one, and the app remembered your place by that number alone. After changing provider,
+  a film you had never opened could offer Resume, play from the middle, or show a subtitle you had
+  picked for something else. Your place now belongs to the account it was made on. Everything you have
+  part-watched is kept. If you remove an account and add the same one again, its films start over.
+- **New episodes show up without restarting the app (`BUG-074`).** A series you had opened kept the
+  episode list from that moment for as long as the app stayed in memory, which on a television is
+  days. It is now read again after half an hour.
+- **Every quality of a channel keeps working (`BUG-075`).** When a playlist lists a channel in several
+  qualities, the check on opening the app updated the address of only one. The others stopped playing
+  until you pressed refresh, and a newly added quality could replace one you had.
+- **A series with more than a thousand episodes opens on Android 11 (`BUG-076`).** It closed the app.
+- **No more missing seasons and episodes (`BUG-077`).** Some providers' answers left gaps: a new season
+  the provider had not added to its own list, or an episode with no details, was dropped without a
+  word. Everything the provider sends is now shown.
+- **A provider that refuses you no longer blocks the others (`BUG-078`).** When a provider temporarily
+  refuses requests, the app waits fifteen minutes before asking again. It was making every other
+  provider wait too, including one you had just added.
+- **Subtitles stay on after a hiccup in the connection (`BUG-079`).** Any playback error switched them off
+  for the rest of the film and said the subtitle could not be loaded.
+- **Merging duplicate titles no longer loses any (`BUG-080`).** A title could vanish when its first listing
+  was in a hidden category, when you had favourited another version of it, or when you searched for a
+  quality such as 4K.
+- **Different titles are no longer taken for one (`BUG-081`).** Arabic series were told apart by their
+  number alone, so with duplicates merged every second season became one title, and liking one liked them
+  all. Titles in capitals lost their first word, so *BAD BOYS* and *THE BOYS* shared a poster. Channels
+  are no longer merged at all: only films and series have a screen that offers the other copies.
+- **Films with a year or an accent in their name are shown and found (`BUG-082`).** *1917* had no title on
+  its tile, *Blade Runner 2049* lost its number and its poster, and *Amélie* was looked up as *Am lie*.
+- **Accounts with a symbol in the password play (`BUG-083`).** With a `#`, `/`, `?`, `%` or space in it,
+  everything was listed and nothing played.
+- **Programme titles are no longer garbled (`BUG-084`).** With some providers a one-word title such as
+  *News* was shown as symbols.
+- **A playlist picked from the device keeps refreshing (`BUG-085`).** After the app was closed, every
+  refresh said the file could not be read. A playlist added this way before this update has to be picked
+  once more.
+- **An account that has expired, or that its provider is blocking, is no longer asked again and again
+  while the app is closed (`BUG-086`).** That could keep the block in place, and it downloaded every other
+  source again each time.
+- **The app opens again on a device that has lost its encryption keys (`BUG-087`).** After some restores
+  from a backup and some system updates it closed on every start, until its data was cleared.
+- **A channel logo list that cannot be downloaded is asked for once, not once for every channel on screen
+  (`BUG-088`).**
+- **Leaving the screen while an edited account is being checked puts it back as it was (`BUG-089`).** A
+  mistyped address used to be kept, with nothing said, and the source stopped refreshing.
+- **Home no longer closes the television app when two popular titles have the same name (`BUG-090`).**
+- **The slider on the television's Home no longer takes the remote away (`BUG-091`).** It waits while the
+  remote is on its buttons, and filling a heart no longer jumps back to the first title.
+- **Changing channel from Favourites or Search stays on channels (`BUG-092`).** On the television, up and
+  down went on into the films and series in the same list.
+- **The television remote goes the way it points on a device set to Arabic, Hebrew or Persian
+  (`BUG-093`).** Left and right were reversed on the tab bar and some player buttons could not be reached.
+  The players' timelines run from the left in every language now.
+- **Merging a series' seasons no longer empties its episode list on the television (`BUG-094`).** It
+  happened after coming back from an episode of any season but the first.
+- **A search is no longer left on screen for the next profile (`BUG-095`).** Its words, filters and the
+  "include hidden" switch stayed until the app was closed.
+- **Leaving the television app always closes it (`BUG-096`).** It could stop at the profile chooser
+  instead, with the app still open.
+- **Coming back from a channel lands on it (`BUG-097`).** The television's channel list started again from
+  the top, a merged catalogue lost the remote's place, and the next tab could pull the remote off the bar.
+- **Editing a field on the television starts at its end (`BUG-098`).** The cursor was in front of the first
+  letter, so correcting an address meant walking past all of it.
+- **A favourite series opens on the phone (`BUG-099`).** Pressing one in Favourites went straight to the
+  player, which had nothing to play and showed an error.
+- **A film no longer goes back when Android closes the app in the background (`BUG-100`).** It started
+  again from where it had been opened, and that replaced the place the viewer had reached.
+- **A paused film no longer starts by itself (`BUG-101`).** When its connection dropped and was mended it
+  began to play, even with the app in the background.
+- **Quick skips add up, and dragging the phone's timeline moves the film once (`BUG-102`).** Presses close
+  together counted as one, and a drag asked the provider for every place it passed.
+- **Home's slider no longer shows titles of a playlist that was removed (`BUG-103`).** Pressing the heart on
+  one closed the app.
+- **A film you finished leaves *Continue watching* (`BUG-105`).** It stayed first in the row, and *Resume*
+  played the last of its credits. A series stays, for the next episode.
+- **A channel the server closes comes back by itself (`BUG-104`).** It stopped on its last picture with no
+  message. Play also works again on a film that has finished, and the screen may go off after one.
+- **Choosing a subtitle while a film is loading no longer sends it to the beginning (`BUG-106`).**
+- **The player shows Pause while a stream is playing, even when it stalls
+  ([issue 126](https://github.com/quiblo-iptv/quiblo-app/issues/126), `BUG-108`).** The controls also leave after
+  three seconds on such a stream, and *Reconnecting* stays until it has reconnected.
+- **A profile no longer opens on what the last one had chosen (`BUG-107`).** The category, the search and Home's
+  suggestions and slider stayed from one person to the next. A category you hide or merge while it is chosen
+  also stops filtering the list.
+- **An empty Favourites on the phone says how to fill it (`BUG-110`).** It was a blank screen.
+- **Swiping for volume or brightness starts from where it is (`BUG-109`).** The volume jumped back to the last
+  swipe after using the phone's keys, and the first touch on brightness set the screen to half.
+- **Pulling the headphones out pauses (`BUG-111`).** The film went on through the speaker.
+- **The guide says *Now* only of what is on (`BUG-112`).** In a gap it said so of the next programme.
+- **Recently Added stays full when you hide a language (`BUG-113`).** Hidden titles took places in the row and
+  were then left out of it.
+- **Popular Series no longer stays missing for two days after one failed request (`BUG-114`).**
+- **The remote's place is visible as soon as a page opens (`BUG-116`).** On the television the first button
+  could be selected without showing it.
+- **A playlist in your own home works on Android 17 (`BUG-115`).** Android 17 blocks an app from the
+  home network until you allow it, and Quiblo never asked: a playlist on your computer or NAS simply
+  could not be reached. It now asks before it loads one, on the phone and on the television. If your
+  playlists are on the internet you will not see the question.
+- **On the television, Down and OK after the last field saves the form (`BUG-117`).** It used to
+  press *Not now*, and everything typed was lost.
+- **A playlist without dates is no longer all new from its second day (`BUG-118`).** *Recently
+  added* shows what arrived since, and one tile for a film listed in four qualities.
+- **Suggestions offer a film once and follow what you watch (`BUG-119`).** Every quality of it used
+  to be a tile of its own, and watching a title again did not change what it suggested.
+- **A playlist is never named after a part of its password (`BUG-120`).** A `/` after the `?` of its
+  address did that. And `#extgrp:` in small letters names a category as `#EXTGRP:` does.
+- **The profile page of a new television opens with a tile selected (`BUG-121`).** The remote was on
+  nothing until an arrow was pressed.
+- **On the television, the first heading of Home is no longer behind the bar when there is no slider
+  (`BUG-122`).** That is every television without a TMDB key.
+- **What is on now can be read beside the television's channel list (`BUG-123`).** With the
+  categories on the left it was an ellipsis.
+- **A channel's listing keeps the remote and says what is on now (`BUG-124`).** Up used to walk the
+  list behind it, and closing it left the channel.
+- **The bar shows that it has the remote when Home opens (`BUG-125`).** Back from any tab landed on
+  Home with nothing marked.
+- **Settings and the playlists open with the remote on something (`BUG-126`).** The first press used
+  to be lost, and Back from the playlists landed on the wrong half of Settings.
+- **Titles no longer start with a loose bar or dash (`BUG-127`).** `EN | The Matrix` was shown as `|
+  The Matrix`.
+- **Right on the last search result stays there (`BUG-128`).** It used to jump up to *Advanced*.
+- **The television's settings say *Movies* and not *Vod* (`BUG-129`).**
+- **The television's settings no longer say that Quiblo never checks for updates (`BUG-130`),** next
+  to the switch that makes it check.
+- **Back takes one step at a time again on televisions with Android 16 (`BUG-131`).** With the
+  controls up it left the film instead of hiding them, and in a form it threw away what had been
+  typed.
+- **A subtitle no longer stays on the screen after its film (`BUG-132`).** The line that was showing
+  when a film was left stood over the next one.
+- **Moving a category to the top of the list no longer shuts the list (`BUG-133`),** and one that is
+  moved past the edge of the box stays in sight.
+- **An episode that runs into the next one is counted as watched (`BUG-134`),** and its place is no
+  longer written down under the next one's name.
+- **A popular film named after a year, such as *Wonder Woman 1984*, is found in the catalogue
+  (`BUG-135`).**
+- **A backup brings back both accounts of two with the same provider (`BUG-136`),** each with its
+  own favourites, and the live format chosen for each.
+- **The number beside a category no longer counts titles in a hidden writing system (`BUG-137`),**
+  and a category with nothing else in it is not offered.
+- **A playlist that was mistyped no longer hides the right one (`BUG-138`).** The failed one was
+  kept in front, and every screen was empty although the second had loaded.
+- ***Continue watching* names a film as the other rows do (`BUG-139`),** and on a television a film
+  whose artwork does not load has a tile again, not only a progress bar.
+
+### Added
+
+- **Set your television up from your phone (`FEAT-044`).** Point your phone's camera at the QR code on the
+  television and type your playlist, account and Movie Database key there instead of with the remote. The page
+  comes from the television itself over your home network. Nothing goes through a server, the page stops
+  working as soon as you have saved, and what you type is sealed with a key that is only in the code.
+- **Your phone can be the remote (`FEAT-046`).** Settings, *Phone as a remote*, turns your Android
+  phone into a Bluetooth remote and keyboard for an LG, a Samsung, an Android TV or anything else
+  that takes a Bluetooth keyboard. Type a long address on the phone and it lands in the field on the
+  television. Nothing is installed on the television. New in this release and not yet tried on many
+  sets, so tell us about yours.
+- **Quiblo for computers, LG and Samsung televisions (`FEAT-045`).** The television app again, with
+  the same screens, built for everything that is not Android and driven with four arrows, OK and
+  Back. **These are previews.** Nobody on this project owns an LG or a Samsung, so neither has run
+  on a real one yet: if you have one, we would like to hear.
+- **Quiblo for Windows, macOS and Linux (`FEAT-047`).** Installed like any other program, with
+  nothing to host. Scan the QR code on its screen and your phone fills in your account, or becomes
+  its remote, in the phone's own browser with nothing to install.
+- **A package for LG televisions (`FEAT-048`), as a preview.** An `.ipk` for sets from 2020 on, on
+  the releases page. It is installed in LG's developer mode, and `web/webos/README.md` has the
+  steps.
+- **A package for Samsung televisions (`FEAT-049`), as a preview.** A `.wgt` for sets from 2020 on,
+  on the releases page. Samsung wants every app signed with your own certificate, and
+  `web/tizen/README.md` has the steps.
+
 ## 0.37.0
 
 ### Added

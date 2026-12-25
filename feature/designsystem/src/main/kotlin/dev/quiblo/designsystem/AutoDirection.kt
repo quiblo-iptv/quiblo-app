@@ -52,3 +52,14 @@ fun AutoDirection(text: String, content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/**
+ * Lays [content] out from the left, whatever language the device is in.
+ *
+ * For a player's transport and its timeline, and nothing else in this app (`BUG-093`). They stand for the
+ * direction of time and of the tape, not of reading, and every player keeps them this way round in
+ * Arabic too. Mirrored, the arrow that goes back pointed at the end of the film.
+ */
+@Composable
+fun LeftToRight(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)

@@ -42,6 +42,9 @@ fun iptvOrgMatchKey(name: String): String = name
     // Everything that is not a letter or a digit becomes a gap, then gaps disappear
     // entirely. "Sky Sports F1" and "sky-sports-f1" are the same channel, and deciding
     // whether a hyphen is a space or nothing is a question with no right answer.
+    //
+    // A letter of any script (`BUG-081`). With only the Latin ones kept, `قناة 2` was `2`, and
+    // took the logo of whichever channel in the world was listed under a 2 first.
     .replace(NON_ALPHANUMERIC, " ")
     .replace(WHITESPACE, "")
     .trim()
@@ -74,7 +77,10 @@ private val QUALITY_MARKERS = Regex(
         "raw|backup|alt|vip|multi|plus1)\\b",
 )
 
-/** Superscript "ᴴᴰ" and friends survive the ASCII markers above, so they go with the rest. */
-private val NON_ALPHANUMERIC = Regex("""[^a-z0-9]+""")
+/**
+ * Superscript "ᴴᴰ" and friends survive the ASCII markers above, so they go with the rest: they are
+ * modifier letters (`Lm`), and neither of the two kinds of letter kept here.
+ */
+private val NON_ALPHANUMERIC = Regex("""[^\p{Ll}\p{Lo}\p{Nd}]+""")
 
 private val WHITESPACE = Regex("""\s+""")

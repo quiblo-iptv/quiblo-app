@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.LayoutDirection
 import coil3.compose.AsyncImage
 
 /**
@@ -170,7 +171,8 @@ private fun Modifier.fadedIntoTheRoom(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        drawRect(brush = FADE_FROM_LEFT, blendMode = BlendMode.DstIn)
+        val fromTheText = if (layoutDirection == LayoutDirection.Rtl) FADE_FROM_RIGHT else FADE_FROM_LEFT
+        drawRect(brush = fromTheText, blendMode = BlendMode.DstIn)
         drawRect(brush = FADE_TO_BOTTOM, blendMode = BlendMode.DstIn)
     }
 
@@ -199,6 +201,9 @@ private fun fade(from: Float, to: Float, rising: Boolean): List<Color> = List(FA
 
 /** Clear at its left edge, solid a little past the middle — the title and plot are written there. */
 private val FADE_FROM_LEFT = Brush.horizontalGradient(fade(from = 0f, to = 0.62f, rising = true))
+
+/** The same from the other side, for a language written from the right: the picture is on the left then. */
+private val FADE_FROM_RIGHT = Brush.horizontalGradient(fade(from = 0.38f, to = 1f, rising = false))
 
 /** Solid under the banner, gone by the first row of posters. */
 private val FADE_TO_BOTTOM = Brush.verticalGradient(fade(from = 0.4f, to = 1f, rising = false))

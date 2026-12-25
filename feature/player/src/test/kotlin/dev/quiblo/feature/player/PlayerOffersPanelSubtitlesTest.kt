@@ -25,6 +25,7 @@ import dev.quiblo.core.data.SubtitleRepository
 import dev.quiblo.core.data.WatchEventRepository
 import dev.quiblo.core.media.PlayableItem
 import dev.quiblo.core.media.PlaybackState
+import dev.quiblo.core.media.PlaybackStatus
 import dev.quiblo.core.media.PlayerController
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
@@ -38,6 +39,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,7 +77,7 @@ class PlayerOffersPanelSubtitlesTest {
         Dispatchers.setMain(StandardTestDispatcher())
         every { controller.state } returns playbackState
         every { settingsRepository.settings } returns flowOf(PlayerSettings())
-        coEvery { subtitleRepository.forTitle(any()) } returns emptyList()
+        coEvery { subtitleRepository.forTitle(any(), any()) } returns emptyList()
         coEvery { channelRepository.findById(FILM.id) } returns FILM
         coEvery { channelRepository.playbackUrl(any(), any()) } returns FILM.streamUrl
         coEvery { channelRepository.getVodDetails(FILM.id) } returns
@@ -115,6 +117,41 @@ class PlayerOffersPanelSubtitlesTest {
         assertEquals(listOf(PANEL_SUBTITLE), viewModel.offeredSubtitles.value.map { it.subtitle })
     }
 
+    /** A panel slow to describe a film is not a reason for the film to be slow to start (`BUG-072`). */
+    @Test
+    fun `the film does not wait to hear which subtitles there are`() = runTest {
+        val answer = CompletableDeferred<VodDetailsResult>()
+        coEvery { channelRepository.getVodDetails(FILM.id) } coAnswers { answer.await() }
+        val viewModel = viewModel()
+
+        viewModel.load(channelId = FILM.id)
+        advanceUntilIdle()
+        assertEquals(1, preparedItems().size, "the film waited for the subtitle list")
+
+        answer.complete(
+            VodDetailsResult.Success(VodDetails(vodId = "2", title = FILM.name, subtitles = listOf(PANEL_SUBTITLE))),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(PANEL_SUBTITLE), viewModel.offeredSubtitles.value.map { it.subtitle })
+    }
+
+    @Test
+    fun `a list that arrives after the film was left is offered to nobody`() = runTest {
+        val answer = CompletableDeferred<VodDetailsResult>()
+        coEvery { channelRepository.getVodDetails(FILM.id) } coAnswers { answer.await() }
+        val viewModel = viewModel()
+        viewModel.load(channelId = FILM.id)
+        advanceUntilIdle()
+
+        viewModel.onLeft()
+        answer.complete(
+            VodDetailsResult.Success(VodDetails(vodId = "2", title = FILM.name, subtitles = listOf(PANEL_SUBTITLE))),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.offeredSubtitles.value.isEmpty())
+    }
+
     @Test
     fun `choosing it fetches it and restarts the film where it was, showing it`() = runTest {
         val local = PANEL_SUBTITLE.copy(uri = "file:///data/subtitles/provider/abc.srt")
@@ -135,6 +172,23 @@ class PlayerOffersPanelSubtitlesTest {
         assertEquals(754_000L, restarted.captured.startPositionMillis)
         assertTrue(viewModel.offeredSubtitles.value.isEmpty(), "a fetched subtitle is a track now, not an offer")
         verify(exactly = 0) { controller.selectTextTrack(any()) }
+    }
+
+    /** The engine says 0:00 until something has played, and the film went there (`BUG-106`). */
+    @Test
+    fun `choosing one while the film is still opening keeps the place it is opening at`() = runTest {
+        coEvery { subtitleRepository.fetchProviderSubtitle(PANEL_SUBTITLE) } returns
+            ProviderSubtitleResult.Fetched(PANEL_SUBTITLE.copy(uri = "file:///data/subtitles/provider/abc.srt"))
+        val viewModel = viewModel()
+        viewModel.load(channelId = FILM.id, startPositionMillis = 754_000L)
+        advanceUntilIdle()
+        playbackState.value = PlaybackState(status = PlaybackStatus.BUFFERING)
+        clearMocks(controller, answers = false)
+
+        viewModel.selectTrack(TrackMenuKind.SUBTITLES, viewModel.offeredSubtitles.value.single().id)
+        advanceUntilIdle()
+
+        assertEquals(754_000L, preparedItems().single().startPositionMillis)
     }
 
     @Test

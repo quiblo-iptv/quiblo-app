@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
+import dev.quiblo.core.common.cleanedForDisplay
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.designsystem.posterLift
 
@@ -191,7 +192,7 @@ private fun ContinueWatchingCard(
         }
 
         Text(
-            text = entry.title,
+            text = entry.title.cleanedForDisplay(),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

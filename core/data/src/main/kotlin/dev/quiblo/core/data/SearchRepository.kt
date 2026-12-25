@@ -316,7 +316,7 @@ class SearchRepository(
                 query = escapeForLike(text),
                 limit = asked,
                 includeHidden = includeHidden,
-                mergeDuplicates = if (merge) 1 else 0,
+                mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
                 hiddenMask = hidden.toMask(),
                 unknownMask = SCRIPT_MASK_UNKNOWN,
             )
@@ -472,5 +472,7 @@ private fun String.splitGenres(): Sequence<String> =
  *
  * Exposed from `:core:data` rather than letting a feature reach into `:source:tmdb`: `PLAN.md` §2
  * says features talk to this layer and nothing else.
+ *
+ * A title the cleaner has no key for — one written in Arabic, most often — is its own.
  */
-fun String.suggestionKey(): String = titleIdentity().searchTitle
+fun String.suggestionKey(): String = titleIdentity().searchTitle.ifBlank { trim().lowercase() }

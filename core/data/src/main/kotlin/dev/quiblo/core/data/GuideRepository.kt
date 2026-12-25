@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What came of asking a panel for one channel's guide.
@@ -183,7 +184,7 @@ class GuideRepository(
         // A channel the provider gave no stream id for, and a source that has no guide to
         // give, are both "there was never going to be a guide here" rather than a failure.
         val streamId = channel.providerStreamId ?: return GuideOutcome.UNSUPPORTED
-        if (now() < blockedUntilEpochMillis) return GuideOutcome.BLOCKED
+        if (now() < (blockedUntilEpochMillis[channel.sourceId] ?: 0L)) return GuideOutcome.BLOCKED
         val source = sourceDao.findById(channel.sourceId)?.toDomain() ?: return GuideOutcome.FAILED
         val guideSource = mediaSources[source.kind] as? GuideSource ?: return GuideOutcome.UNSUPPORTED
 
@@ -194,7 +195,7 @@ class GuideRepository(
                 // says it is refusing us, back off entirely rather than continuing to
                 // fire a request per visible row and extending the block.
                 if (result.error == SourceError.ProviderBlocked) {
-                    blockedUntilEpochMillis = now() + BLOCK_BACKOFF_MILLIS
+                    blockedUntilEpochMillis[channel.sourceId] = now() + BLOCK_BACKOFF_MILLIS
                     GuideOutcome.BLOCKED
                 } else {
                     GuideOutcome.FAILED
@@ -228,9 +229,10 @@ class GuideRepository(
      * Deliberately in-memory and not persisted: a block is a transient state of the
      * provider, and carrying it across launches would leave a user with no guide long
      * after the panel started answering again.
+     *
+     * By source, because the refusal is one provider's (`BUG-078`).
      */
-    @Volatile
-    private var blockedUntilEpochMillis: Long = 0L
+    private val blockedUntilEpochMillis = ConcurrentHashMap<Long, Long>()
 
     private companion object {
         /**

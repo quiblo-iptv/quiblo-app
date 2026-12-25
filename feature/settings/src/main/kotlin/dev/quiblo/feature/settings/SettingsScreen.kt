@@ -74,6 +74,7 @@ import org.koin.androidx.compose.koinViewModel
  */
 @Composable
 fun SettingsScreen(
+    onOpenRemote: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
@@ -234,6 +235,8 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .padding(16.dp),
             ) {
+                cardItem { RemoteSettingsCard(onOpen = onOpenRemote) }
+
                 cardItem {
                     BackupCard(
                         isWorking = backupState is BackupUiState.Working,

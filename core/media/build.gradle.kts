@@ -40,4 +40,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
+
+    // The controller builds a real engine from a real context, so its test needs an Android to do
+    // it on. Robolectric is that, as in `:core:database`. See `EngineFixture`.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testRuntimeOnly(libs.junit.vintage.engine)
 }

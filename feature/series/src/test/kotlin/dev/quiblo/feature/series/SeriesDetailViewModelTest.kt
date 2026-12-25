@@ -58,7 +58,7 @@ class SeriesDetailViewModelTest {
      * The arranging itself is covered where it lives, in `SeriesPreferenceRepository`.
      */
     private val preferences: SeriesPreferenceRepository = mockk(relaxed = true) {
-        every { observe(any()) } returns flowOf(SeriesPreference())
+        every { observe(any(), any()) } returns flowOf(SeriesPreference())
     }
     private val opinions: TitleOpinionRepository = mockk(relaxed = true)
 
@@ -124,7 +124,7 @@ class SeriesDetailViewModelTest {
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
         // Resume points are keyed by the episode's stream URL, because that is what the
         // player records against when it is handed a custom URL.
-        coEvery { historyRepository.mostRecentlyWatched(any()) } returns
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns
             ("http://stream.example.invalid/501.mp4" to 900_000L)
 
         val viewModel = SeriesDetailViewModel(
@@ -147,7 +147,7 @@ class SeriesDetailViewModelTest {
     fun `offers the first listed episode to start from the beginning`() = runTest(testDispatcher) {
         coEvery { channelRepository.findById(10L) } returns sampleChannel
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
-        coEvery { historyRepository.mostRecentlyWatched(any()) } returns
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns
             ("http://stream.example.invalid/501.mp4" to 900_000L)
 
         val viewModel = SeriesDetailViewModel(
@@ -171,9 +171,9 @@ class SeriesDetailViewModelTest {
     fun `removing from history forgets the whole series and clears the resume button`() = runTest(testDispatcher) {
         coEvery { channelRepository.findById(10L) } returns sampleChannel
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
-        coEvery { historyRepository.mostRecentlyWatched(any()) } returns
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns
             ("http://stream.example.invalid/501.mp4" to 900_000L)
-        coEvery { historyRepository.removeSeriesFromHistory(any()) } returns Unit
+        coEvery { historyRepository.removeSeriesFromHistory(any(), any()) } returns Unit
 
         val viewModel = SeriesDetailViewModel(
             channelId = 10L,
@@ -190,7 +190,7 @@ class SeriesDetailViewModelTest {
 
         // Keyed by the series, not by the episode: deleting one episode would leave the
         // series in "continue watching" at the one before it, which reads as a dead button.
-        coVerify { historyRepository.removeSeriesFromHistory(sampleChannel.stableKey) }
+        coVerify { historyRepository.removeSeriesFromHistory(sampleChannel.sourceId, sampleChannel.stableKey) }
         val state = assertInstanceOf(SeriesDetailUiState.Success::class.java, viewModel.uiState.value)
         assertNull(state.resumeEpisode)
         assertEquals(0L, state.resumePositionMillis)
@@ -202,7 +202,7 @@ class SeriesDetailViewModelTest {
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
         // A stale position from an episode the provider has since removed must not crash
         // or resurrect a button pointing at nothing.
-        coEvery { historyRepository.mostRecentlyWatched(any()) } returns ("http://gone.invalid/9.mp4" to 60_000L)
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns ("http://gone.invalid/9.mp4" to 60_000L)
 
         val viewModel = SeriesDetailViewModel(
             channelId = 10L,
@@ -223,7 +223,7 @@ class SeriesDetailViewModelTest {
     fun `loads series details successfully`() = runTest(testDispatcher) {
         coEvery { channelRepository.findById(10L) } returns sampleChannel
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
-        coEvery { historyRepository.mostRecentlyWatched(any()) } returns null
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns null
 
         val viewModel = SeriesDetailViewModel(
             channelId = 10L,

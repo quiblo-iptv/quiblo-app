@@ -205,3 +205,47 @@ jobs:
             app/build/outputs/apk/release/quiblo-*.apk.sha256
             app-tv/build/outputs/apk/release/quiblo-tv-*.apk
             app-tv/build/outputs/apk/release/quiblo-tv-*.apk.sha256
+
+  # The packages for LG and Samsung, added to the release once it is out (`FREEZE.md` Amendment 15).
+  #
+  # **A job of its own, after the other.** They are previews, and a preview that cannot be packed is
+  # no reason to hold back the two apps people have installed. Nothing here is signed: LG does not
+  # ask for it outside its store, and Samsung wants the certificate of whoever installs it.
+  televisions:
+    name: Package for LG and Samsung
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Build and package
+        working-directory: web
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          (cd webos && npm ci --ignore-scripts)
+          npm run package:webos
+          npm run package:tizen
+          cd out
+          mv "quiblo-webos-${TAG#v}.ipk" "quiblo-webos-$TAG.ipk"
+          mv "quiblo-tizen-${TAG#v}.wgt" "quiblo-tizen-$TAG-unsigned.wgt"
+          for FILE in quiblo-*; do sha256sum "$FILE" > "$FILE.sha256"; done
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release upload "$TAG" web/out/quiblo-* --clobber

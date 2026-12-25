@@ -1,0 +1,17 @@
+{
+  "id": "dev.quiblo.webos",
+  "version": "0.0.0",
+  "vendor": "The Quiblo Authors",
+  "type": "web",
+  "main": "index.html",
+  "title": "Quiblo",
+  "appDescription": "A free, open source IPTV player",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "splashBackground": "splash.png",
+  "iconColor": "#0B0C10",
+  "bgColor": "#0B0C10",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
+}

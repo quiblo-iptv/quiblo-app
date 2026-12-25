@@ -1,0 +1,31 @@
+{
+  "setup": {
+    "title": "Set up Quiblo",
+    "intro": "What you save here goes to the computer in front of you, and nowhere else.",
+    "saved": "Saved. Look at your computer: it is loading now. You can close this page.",
+    "expired": "The computer is showing a newer code. Scan it again.",
+    "unreachable": "The computer did not answer. Check that it still shows the code and that this phone is on the same network."
+  },
+  "remote": {
+    "title": "Quiblo remote",
+    "up": "Up",
+    "down": "Down",
+    "left": "Left",
+    "right": "Right",
+    "ok": "OK",
+    "back": "Back",
+    "play_pause": "Play or pause",
+    "rewind": "Back a little",
+    "forward": "Forward a little",
+    "channel_up": "Next channel",
+    "channel_down": "Previous channel",
+    "channel": "Channel",
+    "text": "Type here for the selected field",
+    "send": "Send",
+    "connecting": "Connecting…",
+    "connected": "Connected",
+    "lost": "The computer does not answer. If the remote was stopped there, scan the new code. If not, check that this phone is on the same Wi-Fi.",
+    "expired": "This code is not in use any more. Scan the one on the computer.",
+    "no_key": "Open this page by scanning the code in Quiblo."
+  }
+}

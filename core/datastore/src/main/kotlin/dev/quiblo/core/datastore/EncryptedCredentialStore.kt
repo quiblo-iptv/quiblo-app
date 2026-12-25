@@ -16,16 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// The suppression is file-level because the deprecation is reported on the imports as
-// well as the uses. See the note above the class for why this library is still here.
-@file:Suppress("DEPRECATION")
-
 package dev.quiblo.core.datastore
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import dev.quiblo.source.api.CredentialStore
 import dev.quiblo.source.api.Credentials
 import kotlinx.coroutines.CoroutineDispatcher
@@ -66,80 +59,11 @@ class EncryptedCredentialStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : CredentialStore {
 
-    private val appContext = context.applicationContext
-
-    @Volatile
-    private var cached: SharedPreferences? = null
-
-    /**
-     * The store, opening it if this is the first call, and recovering once if it will not open.
-     *
-     * **Opening can fail, and it used to fail all the way out of here.** The master key lives in
-     * the Android Keystore, and a keystore entry can be invalidated by things that have nothing
-     * to do with this app: a device restored from backup onto different hardware, a lock screen
-     * added or removed, a vendor upgrade that rotates the keystore. When that happens
-     * `EncryptedSharedPreferences.create` throws, the exception came out of [credentials], and
-     * the source failed in a way indistinguishable from the provider rejecting the account —
-     * so the user was told their password was wrong when the truth was that we could no longer
-     * read it.
-     *
-     * The recovery is to delete the file and start again. That does lose the stored credentials,
-     * but they were already unreadable; what it buys is that the app asks for them instead of
-     * insisting the provider is refusing. This is the deprecated library's failure mode, and the
-     * note below is why the library is still here — which makes having a way out of it more
-     * important, not less, since no upstream fix is coming.
-     *
-     * @return the store, or null when even a fresh one cannot be opened.
-     */
-    @Suppress("TooGenericExceptionCaught")
-    private fun preferences(): SharedPreferences? {
-        cached?.let { return it }
-
-        return synchronized(this) {
-            cached ?: run {
-                val opened = try {
-                    open()
-                } catch (_: Exception) {
-                    discardStore()
-                    try {
-                        open()
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                opened?.also { cached = it }
-            }
-        }
-    }
-
-    private fun open(): SharedPreferences {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-
-        return EncryptedSharedPreferences.create(
-            appContext,
-            FILE_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
-
-    /** Removes the unreadable file so the next open starts from nothing rather than from rubble. */
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    private fun discardStore() {
-        try {
-            appContext.deleteSharedPreferences(FILE_NAME)
-        } catch (_: Exception) {
-            // Nothing further to try, and the caller's fallback is already "no credentials".
-        }
-    }
+    private val file = EncryptedPreferencesFile(context, FILE_NAME)
 
     override suspend fun credentials(sourceId: Long): Credentials? = withContext(ioDispatcher) {
-        val store = preferences() ?: return@withContext null
-        val username = store.getString(usernameKey(sourceId), null)
-        val password = store.getString(passwordKey(sourceId), null)
+        val username = file.read(usernameKey(sourceId))
+        val password = file.read(passwordKey(sourceId))
         if (username.isNullOrEmpty() || password.isNullOrEmpty()) {
             null
         } else {
@@ -148,7 +72,7 @@ class EncryptedCredentialStore(
     }
 
     override suspend fun put(sourceId: Long, credentials: Credentials) = withContext(ioDispatcher) {
-        preferences()
+        file.open()
             ?.edit()
             ?.putString(usernameKey(sourceId), credentials.username)
             ?.putString(passwordKey(sourceId), credentials.password)
@@ -157,7 +81,7 @@ class EncryptedCredentialStore(
     }
 
     override suspend fun clear(sourceId: Long) = withContext(ioDispatcher) {
-        preferences()
+        file.open()
             ?.edit()
             ?.remove(usernameKey(sourceId))
             ?.remove(passwordKey(sourceId))

@@ -31,8 +31,10 @@ import dev.quiblo.source.api.SourceError
 import dev.quiblo.source.api.SourceReport
 import dev.quiblo.source.api.SourceRequest
 import dev.quiblo.source.api.SourceResult
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** The outcome of adding or refreshing a source. */
 sealed interface RefreshOutcome {
@@ -126,8 +128,9 @@ class SourceRepository(
      *
      * Validated the way a new source is: the change is written, the source is refreshed against
      * the panel, and if that fails the previous name, address and credentials are put back — a typo
-     * typed on a remote must not break a source that was working. With `BUG-041` no stored row
-     * holds the old host or password, so nothing else needs rewriting.
+     * typed on a remote must not break a source that was working. That holds for a viewer who leaves
+     * before the panel has answered, too (`BUG-089`): a change nobody saw accepted is not kept. With
+     * `BUG-041` no stored row holds the old host or password, so nothing else needs rewriting.
      *
      * @param username for an Xtream source; blank keeps the stored one.
      * @param password for an Xtream source; empty keeps the stored one, so the form never has to
@@ -156,19 +159,25 @@ class SourceRepository(
             null
         }
 
-        sourceDao.update(
-            before.copy(
-                name = name.trim().ifEmpty { before.name },
-                url = url.trim(),
-                liveFormat = liveFormat?.name ?: before.liveFormat,
-            ),
-        )
-        credentialsAfter?.let { credentialStore.put(sourceId, it) }
+        var accepted = false
+        return try {
+            sourceDao.update(
+                before.copy(
+                    name = name.trim().ifEmpty { before.name },
+                    url = url.trim(),
+                    liveFormat = liveFormat?.name ?: before.liveFormat,
+                ),
+            )
+            credentialsAfter?.let { credentialStore.put(sourceId, it) }
 
-        return refresh(sourceId).also { outcome ->
-            if (outcome is RefreshOutcome.Failure) {
-                sourceDao.update(before)
-                credentialsBefore?.let { credentialStore.put(sourceId, it) }
+            refresh(sourceId).also { outcome -> accepted = outcome is RefreshOutcome.Success }
+        } finally {
+            if (!accepted) {
+                // A cancelled coroutine gets no further than its next suspension, and both of these are.
+                withContext(NonCancellable) {
+                    sourceDao.update(before)
+                    credentialsBefore?.let { credentialStore.put(sourceId, it) }
+                }
             }
         }
     }
@@ -186,7 +195,8 @@ class SourceRepository(
      * Commits a successful load.
      *
      * A failed load leaves the previously stored channels untouched, so losing the
-     * network does not empty a list the user was already looking at (AC-DATA-05).
+     * network does not empty a list the user was already looking at (AC-DATA-05). A load that
+     * succeeded without its films leaves the stored films for the same reason (`BUG-071`).
      */
     private suspend fun store(sourceId: Long, result: SourceResult, merge: Boolean): RefreshOutcome =
         when (result) {
@@ -196,10 +206,11 @@ class SourceRepository(
                 val entities = result.channels.mapIndexed { index, channel ->
                     channel.toEntity(sortIndex = index)
                 }
+                val unreadKinds = result.unread.mapTo(mutableSetOf()) { it.name }
                 if (merge) {
-                    channelDao.mergeForSource(sourceId, entities, now())
+                    channelDao.mergeForSource(sourceId, entities, now(), unreadKinds)
                 } else {
-                    channelDao.replaceForSource(sourceId, entities)
+                    channelDao.replaceForSource(sourceId, entities, unreadKinds)
                 }
                 sourceDao.markRefreshed(sourceId, now())
                 // Kept from the last refresh that said, rather than cleared by one that did not (`BUG-043`).

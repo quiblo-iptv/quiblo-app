@@ -111,6 +111,7 @@ import dev.quiblo.feature.player.trackMenu
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.PLAYER_CROSSFADE_MILLIS
 import dev.quiblo.tv.ui.common.insistOnFocus
+import dev.quiblo.tv.ui.common.onBackKey
 import dev.quiblo.tv.ui.detail.DetailButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -294,9 +295,12 @@ fun TvPlayerScreen(
      * "since it opened". Now that the controls hold focus, most presses are consumed by a
      * button before this screen's key handler ever sees them, so the tick is counted in a
      * preview handler instead — see the modifier below.
+     *
+     * Not started again by a stall (`BUG-108`): on a stream that stalled every few seconds the
+     * controls never left.
      */
-    LaunchedEffect(controlsVisible, trackMenuAt, interactionTick, state.status) {
-        if (controlsVisible && trackMenuAt == null && state.status == PlaybackStatus.PLAYING) {
+    LaunchedEffect(controlsVisible, trackMenuAt, interactionTick, state.isUnderWay) {
+        if (controlsVisible && trackMenuAt == null && state.isUnderWay) {
             delay(CONTROLS_TIMEOUT_MILLIS)
             hideControls()
         }
@@ -335,7 +339,7 @@ fun TvPlayerScreen(
         }
     }
 
-    KeepScreenAwake(enabled = !hasFailed)
+    KeepScreenAwake(enabled = state.holdsScreenOn)
 
     /*
      * Back button handling (Hierarchical) — `BUG-032`.
@@ -343,8 +347,8 @@ fun TvPlayerScreen(
      * First Back hides what is on top; second Back leaves playback (AC-TV-06). The rule lives
      * in [tvPlayerBackAction] so a test can hold it. Delivery is deliberately dual: some remotes
      * only send `Key.Back` to the focused control and never reach `BackHandler`, which is why
-     * hide used to look like a focus race that did nothing. Exit stays on the dispatcher so one
-     * press cannot hide and leave when both paths see the same event.
+     * hide used to look like a focus race that did nothing. See [onBackKey] for how one press
+     * stays one step when both paths see it (`BUG-131`).
      */
     BackHandler {
         applyPlayerBack(tvPlayerBackAction(playerBackState()))
@@ -396,22 +400,15 @@ fun TvPlayerScreen(
              *
              * Back is applied here when it closes something on screen (`BUG-032`): on some
              * remotes the key never becomes an `OnBackPressed` callback while a button holds
-             * focus. Exit is not applied here — returning false lets [BackHandler] leave once.
-             * Other keys only restart the controls' timeout while they are up.
+             * focus. Exit is left to [BackHandler]. Other keys only restart the controls' timeout
+             * while they are up.
              */
+            .onBackKey(
+                closes = { tvPlayerBackConsumesKey(tvPlayerBackAction(playerBackState())) },
+                close = { applyPlayerBack(tvPlayerBackAction(playerBackState())) },
+            )
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-                if (event.key == Key.Back) {
-                    val action = tvPlayerBackAction(playerBackState())
-                    if (tvPlayerBackConsumesKey(action)) {
-                        applyPlayerBack(action)
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-
-                if (controlsVisible) interactionTick++
+                if (event.type == KeyEventType.KeyDown && controlsVisible) interactionTick++
                 false
             }
             .onKeyEvent { event ->
@@ -641,7 +638,7 @@ private fun controlsState(
     val episode = request as? TvPlaybackRequest.Episode
     return TvControlsState(
         title = state.item?.title.orEmpty(),
-        isPlaying = state.isPlaying,
+        isPlaying = state.isPlayingOrStarting,
         isSeekable = state.isSeekable,
         // From the request, not from whether a duration has arrived yet. A film reports no
         // duration for its first moments, and the old readout announced it as live for
@@ -1017,8 +1014,8 @@ private fun VideoSurface(
  * Nobody touches a television for two hours, so without the flag the display timeout
  * treats a viewer as an idle user and dims mid-film. It used to be held for the whole life
  * of the player screen, which meant a dead stream held the panel on at full brightness, on
- * a black frame, until somebody walked over to the remote. An error is not playback; the
- * television is allowed to sleep through one.
+ * a black frame, until somebody walked over to the remote. An error is not playback, and neither is
+ * a film that has finished; the television is allowed to sleep through both.
  */
 @Composable
 private fun KeepScreenAwake(enabled: Boolean) {

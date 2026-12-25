@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.quiblo.core.model.AppTab
+import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.player.R
 import kotlinx.serialization.Serializable
 
@@ -52,7 +55,11 @@ data object VodRoute
 data object SeriesRoute
 
 @Serializable
-data class SeriesDetailRoute(val channelId: Long)
+data class SeriesDetailRoute(
+    val channelId: Long,
+    /** Where the viewer was when they chose this, for its episodes to carry. See [PlayerRoute.origin]. */
+    val origin: String = "ROW",
+)
 
 @Serializable
 data object FavoritesRoute
@@ -62,6 +69,10 @@ data object SourcesRoute
 
 @Serializable
 data object SettingsRoute
+
+/** This phone as a television's remote, opened from Settings (`FEAT-046`). */
+@Serializable
+data object RemoteRoute
 
 /** One film: artwork, overview, and how to start it. */
 @Serializable
@@ -98,6 +109,19 @@ data class PlayerRoute(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
 )
+
+/**
+ * Where a title opened out of Favourites goes.
+ *
+ * Opening something out of favourites is a choice made twice, and the scorer weighs it that way, so
+ * the origin goes with it. A film or a channel starts at once. **A series cannot (`BUG-099`)**: it is
+ * not a thing that plays but a list of things that do, and the player, handed one, had no address to
+ * open and said the stream had failed.
+ */
+internal fun favouriteDestination(channel: Channel): Any = when (channel.kind) {
+    MediaKind.SERIES -> SeriesDetailRoute(channel.id, origin = WatchOrigin.FAVOURITE.name)
+    MediaKind.LIVE, MediaKind.VOD -> PlayerRoute(channel.id, origin = WatchOrigin.FAVOURITE.name)
+}
 
 /**
  * The destinations reachable from the bottom navigation bar.

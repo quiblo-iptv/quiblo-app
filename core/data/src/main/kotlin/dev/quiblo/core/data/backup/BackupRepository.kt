@@ -90,15 +90,18 @@ class BackupRepository(
                 url = entity.url,
                 createdAtEpochMillis = entity.createdAtEpochMillis,
                 requiresCredentials = entity.kind == SourceKind.XTREAM.name,
+                liveFormat = entity.liveFormat,
             )
         }
 
-        val backupFavorites = sources.flatMap { entity ->
+        val numbers = sources.numbered { it.url }
+        val backupFavorites = sources.flatMapIndexed { index, entity ->
             favoriteDao.allFor(profiles.activeProfileId, entity.id).map { favorite ->
                 BackupFavorite(
                     sourceUrl = entity.url,
                     stableKey = favorite.stableKey,
                     favoritedAtEpochMillis = favorite.favoritedAtEpochMillis,
+                    sourceNumber = numbers[index].number,
                 )
             }
         }
@@ -119,6 +122,9 @@ class BackupRepository(
      * Additive rather than destructive: a source whose URL is already configured is left
      * alone instead of being duplicated or overwritten, so importing the wrong file is an
      * inconvenience rather than a way to lose what is already set up.
+     *
+     * Where the file has two sources with one URL, the first of them is the first of those configured
+     * here and the second is the second, and only what is missing is added.
      */
     @Suppress("SwallowedException", "TooGenericExceptionCaught", "ReturnCount")
     suspend fun import(contents: String): ImportResult {
@@ -140,13 +146,13 @@ class BackupRepository(
     }
 
     private suspend fun apply(backup: BackupFile): ImportResult {
-        val existingByUrl = sourceDao.allOnce().associateBy { it.url }
-        val idByUrl = existingByUrl.mapValues { it.value.id }.toMutableMap()
+        val existing = sourceDao.allOnce()
+        val ids = existing.numbered { it.url }.zip(existing.map { it.id }).toMap(mutableMapOf())
         var sourcesRestored = 0
         val credentialsNeeded = mutableListOf<String>()
 
-        backup.sources.forEach { source ->
-            if (existingByUrl.containsKey(source.url)) return@forEach
+        backup.sources.zip(backup.sources.numbered { it.url }).forEach { (source, place) ->
+            if (place in ids) return@forEach
             if (SourceKind.entries.none { it.name == source.kind }) return@forEach
 
             val id = sourceDao.insert(
@@ -159,16 +165,17 @@ class BackupRepository(
                     // Never carried over: this device has not loaded this source yet, and
                     // claiming otherwise would hide that it holds no channels.
                     lastRefreshedEpochMillis = null,
+                    liveFormat = source.liveFormat,
                 ),
             )
-            idByUrl[source.url] = id
+            ids[place] = id
             sourcesRestored++
             if (source.requiresCredentials) credentialsNeeded += source.name
         }
 
         var favoritesRestored = 0
         backup.favorites.forEach { favorite ->
-            val sourceId = idByUrl[favorite.sourceUrl] ?: return@forEach
+            val sourceId = ids[Numbered(favorite.sourceUrl, favorite.sourceNumber)] ?: return@forEach
             favoriteDao.add(
                 FavoriteEntity(
                     sourceId = sourceId,
@@ -185,6 +192,19 @@ class BackupRepository(
             favoritesRestored = favoritesRestored,
             credentialsNeeded = credentialsNeeded,
         )
+    }
+
+    /** A source as a file can name it: its address, and which of those with that address. */
+    private data class Numbered(val url: String, val number: Int)
+
+    private fun <T> List<T>.numbered(urlOf: (T) -> String): List<Numbered> {
+        val seen = mutableMapOf<String, Int>()
+        return map { item ->
+            val url = urlOf(item)
+            val number = seen.getOrDefault(url, 0)
+            seen[url] = number + 1
+            Numbered(url, number)
+        }
     }
 
     private companion object {

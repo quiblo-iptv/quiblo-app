@@ -50,10 +50,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -75,7 +79,9 @@ import dev.quiblo.feature.browse.di.browseParams
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
+import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -115,6 +121,7 @@ fun TvLiveScreen(
      * object per row and hand the lot to a `LazyColumn`, on every emission.
      */
     val channels = viewModel.pagedItems.collectAsLazyPagingItems()
+    val cursor = rememberReturnCursor(hasRows = channels.itemCount > 0)
 
     /**
      * The top of a fresh list, asked about without anything being focused.
@@ -146,6 +153,7 @@ fun TvLiveScreen(
 
     /** The channel whose full listing is open, or null when the panel is shut (INC-F4). */
     var guideFor: Channel? by remember { mutableStateOf(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(focusedChannel) {
         val channel = focusedChannel ?: return@LaunchedEffect
@@ -183,7 +191,12 @@ fun TvLiveScreen(
                 // changes. Carrying a scroll position into a different set of channels leaves the
                 // viewer somewhere arbitrary in a list they have not seen — and the position is
                 // meaningless anyway, since row 400 of one category is not row 400 of another.
-                val listState = remember(state.selectedCategory) { LazyListState() }
+                //
+                // Saved, though, because the shell is taken away while a channel plays. It was only
+                // remembered, so watching channel 400 and coming back began again at 1 (`BUG-097`).
+                val listState = rememberSaveable(state.selectedCategory, saver = LazyListState.Saver) {
+                    LazyListState()
+                }
 
                 when {
                     // "No playlist" and "a playlist with no live channels" are two different things
@@ -198,6 +211,9 @@ fun TvLiveScreen(
                     // channels while it is still being asked is worse than a moment of nothing.
                     channels.loadState.refresh !is LoadState.Loading && channels.itemCount == 0 ->
                         Message(stringResource(R.string.tv_no_channels))
+
+                    // Not an empty list: one drawn with nothing in it forgets where it was scrolled to.
+                    channels.itemCount == 0 -> Unit
 
                     else -> LazyColumn(
                         state = listState,
@@ -221,8 +237,15 @@ fun TvLiveScreen(
                                 // The pages loaded so far, which is what zapping can honestly walk.
                                 // It used to be the whole catalogue, and it was only whole because
                                 // the screen was paying to read all of it.
-                                onClick = { onPlay(channels.itemSnapshotList.items, index) },
-                                onLongClick = { guideFor = channel },
+                                onClick = {
+                                    cursor.open(channel.id)
+                                    onPlay(channels.itemSnapshotList.items, index)
+                                },
+                                onLongClick = {
+                                    cursor.open(channel.id)
+                                    guideFor = channel
+                                },
+                                focusRequester = cursor.requesterFor(channel.id),
                             )
                         }
                     }
@@ -250,7 +273,11 @@ fun TvLiveScreen(
                 channel = channel,
                 schedule = remember(channel.stableKey) { viewModel.scheduleFor(channel) },
                 onOpen = { viewModel.requestFullGuide(channel) },
-                onDismiss = { guideFor = null },
+                // Back to the channel it was opened from, and not to the first thing on the screen.
+                onDismiss = {
+                    guideFor = null
+                    scope.launch { cursor.land() }
+                },
             )
         }
     }
@@ -297,13 +324,15 @@ private fun Message(text: String) {
  * background, a border, and full-strength text against a dimmed rest of the list.
  */
 @Composable
-private fun ChannelRow(
+internal fun ChannelRow(
     number: Int,
     channel: Channel,
     nowPlaying: Programme?,
     onFocused: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    /** Set on the one row a returning viewer should land on. See [rememberReturnCursor]. */
+    focusRequester: FocusRequester?,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -319,6 +348,7 @@ private fun ChannelRow(
 
     Row(
         modifier = Modifier
+            .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(if (isFocused) Color.White.copy(alpha = 0.14f) else Color.Transparent)
@@ -360,14 +390,12 @@ private fun ChannelRow(
             fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(CHANNEL_NAME_WIDTH),
+            modifier = Modifier.weight(NAME_SHARE),
         )
 
-        NowPlaying(
-            programme = nowPlaying,
-            alpha = contentAlpha,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // A share of the row and not what a fixed name leaves of it, which beside the categories was
+        // the width of two letters (`BUG-123`). Without a guide the name has all of it.
+        nowPlaying?.let { NowPlaying(programme = it, alpha = contentAlpha, modifier = Modifier.weight(1f)) }
     }
 }
 
@@ -407,16 +435,11 @@ private fun LogoPlaceholder(alpha: Float) {
 /**
  * What is on now, with how far through it is.
  *
- * Silent when there is no guide rather than showing a placeholder — an M3U source has no
- * programme data at all, and an empty row of dashes is worse than nothing (AC-EPG-04).
+ * Not there at all when there is no guide rather than showing a placeholder — an M3U source has no
+ * programme data, and an empty row of dashes is worse than nothing (AC-EPG-04).
  */
 @Composable
-private fun NowPlaying(programme: Programme?, alpha: Float, modifier: Modifier = Modifier) {
-    if (programme == null) {
-        Box(modifier = modifier)
-        return
-    }
-
+private fun NowPlaying(programme: Programme, alpha: Float, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis()
     val span = (programme.endEpochMillis - programme.startEpochMillis).coerceAtLeast(1L)
     val progress = ((now - programme.startEpochMillis).toFloat() / span).coerceIn(0f, 1f)
@@ -466,4 +489,6 @@ private const val FOCUS_SETTLE_MILLIS = 450L
 private const val GUIDE_PREFETCH_ROWS = 10
 private const val IDLE_ALPHA = 0.6f
 private const val PROGRESS_WIDTH_FRACTION = 0.5f
-private val CHANNEL_NAME_WIDTH = 320.dp
+
+/** The channel's name beside what is on it, as shares of what the number and the logo leave. */
+private const val NAME_SHARE = 1.3f

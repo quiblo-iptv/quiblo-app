@@ -55,7 +55,7 @@ import dev.quiblo.source.xtream.dto.SeriesInfoResponse
 import dev.quiblo.source.xtream.dto.XtreamSubtitle
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Builds an Xtream [MediaSource].
@@ -95,44 +95,47 @@ class XtreamSource internal constructor(
      * to the panel, so it covers the catalogue refresh, the guide, series details and film
      * details alike. It used to exist only around the guide, which left the other three
      * free to keep knocking.
+     *
+     * **One for each panel, by its base URL** (`BUG-078`). This class serves every Xtream source, and
+     * with a single deadline between them one provider's refusal stopped all the others — including
+     * the one a viewer had just added to get away from it. Two accounts on one panel do share it: a
+     * panel refuses an address, not an account.
      */
-    private var blockedUntilEpochMillis: Long = NOT_YET_READ
+    private val blockedUntilEpochMillis = ConcurrentHashMap<String, Long>()
 
-    private suspend fun isBlocked(): Boolean {
-        if (blockedUntilEpochMillis == NOT_YET_READ) {
-            // Read once per process. A user told their provider is refusing them will
-            // force-stop the app and open it again, and an in-memory-only backoff is
-            // cleared by exactly that — which turns the most likely reaction to a block
-            // into the thing that extends it.
-            blockedUntilEpochMillis = blockStore.blockedUntil()
-        }
-        return now() < blockedUntilEpochMillis
+    private suspend fun isBlocked(panel: String): Boolean {
+        // Read once per process. A user told their provider is refusing them will force-stop the
+        // app and open it again, and an in-memory-only backoff is cleared by exactly that — which
+        // turns the most likely reaction to a block into the thing that extends it.
+        val until = blockedUntilEpochMillis[panel]
+            ?: blockStore.blockedUntil(panel).also { blockedUntilEpochMillis[panel] = it }
+        return now() < until
     }
 
     /** Records a block so the other call paths stop too, and passes the error through. */
-    private suspend fun <T> noteBlocked(error: SourceError, failure: (SourceError) -> T): T {
+    private suspend fun <T> noteBlocked(panel: String, error: SourceError, failure: (SourceError) -> T): T {
         if (error == SourceError.ProviderBlocked) {
-            beginBackoff()
+            beginBackoff(panel)
         }
         return failure(error)
     }
 
-    private suspend fun beginBackoff() {
-        blockedUntilEpochMillis = now() + BLOCK_BACKOFF_MILLIS
-        blockStore.setBlockedUntil(blockedUntilEpochMillis)
+    private suspend fun beginBackoff(panel: String) {
+        val until = now() + BLOCK_BACKOFF_MILLIS
+        blockedUntilEpochMillis[panel] = until
+        blockStore.setBlockedUntil(panel, until)
     }
 
     override suspend fun load(request: SourceRequest): SourceResult {
-        if (isBlocked()) return SourceResult.Failure(SourceError.ProviderBlocked)
-
         val base = XtreamUrl.normalize(request.location)
             ?: return SourceResult.Failure(SourceError.UnreachableHost)
+        if (isBlocked(base)) return SourceResult.Failure(SourceError.ProviderBlocked)
 
         val credentials = credentialStore.credentials(request.sourceId)
             ?: return SourceResult.Failure(SourceError.Unauthorized)
 
         return when (val auth = client.authenticate(base, credentials)) {
-            is ApiResult.Err -> noteBlocked(auth.error, SourceResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, auth.error, SourceResult::Failure)
             is ApiResult.Ok -> authorised(auth.value)?.let { SourceResult.Failure(it) }
                 ?: collect(
                     Context(
@@ -189,22 +192,22 @@ class XtreamSource internal constructor(
     }
 
     override suspend fun accountHealth(request: SourceRequest): AccountHealth? {
-        if (isBlocked()) return AccountHealth.Blocked
         val base = XtreamUrl.normalize(request.location) ?: return null
+        if (isBlocked(base)) return AccountHealth.Blocked
         val credentials = credentialStore.credentials(request.sourceId) ?: return null
 
         val auth = withTimeoutOrNull(ACCOUNT_CHECK_TIMEOUT_MILLIS) { client.authenticate(base, credentials) }
             ?: return AccountHealth.Unreachable
 
         return when (auth) {
-            is ApiResult.Err -> healthOf(auth.error)
+            is ApiResult.Err -> healthOf(base, auth.error)
             is ApiResult.Ok -> healthOf(auth.value)
         }
     }
 
-    private suspend fun healthOf(error: SourceError): AccountHealth? = when (error) {
+    private suspend fun healthOf(panel: String, error: SourceError): AccountHealth? = when (error) {
         SourceError.ProviderBlocked -> {
-            beginBackoff()
+            beginBackoff(panel)
             AccountHealth.Blocked
         }
         SourceError.Unauthorized -> AccountHealth.CredentialsRejected
@@ -228,8 +231,13 @@ class XtreamSource internal constructor(
         }
     }
 
-    /** One content type's contribution: what was usable, and how much was not. */
-    private data class Batch(val channels: List<Channel>, val skipped: Int)
+    /**
+     * One content type's contribution: what was usable, and how much was not.
+     *
+     * [unread] is why there is nothing here when that is not the provider's answer but the want of
+     * one. An empty batch without it means the account carries none of this kind.
+     */
+    private data class Batch(val channels: List<Channel>, val skipped: Int, val unread: SourceError? = null)
 
     /**
      * One content type's contribution, or the reason there is not one.
@@ -248,9 +256,9 @@ class XtreamSource internal constructor(
         val credentials = ctx.credentials
         return when (val result = client.liveStreams(base, credentials)) {
             // Live is the point of the account. If it fails, the load failed.
-            is ApiResult.Err -> noteBlocked(result.error, SourceResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, result.error, SourceResult::Failure)
             is ApiResult.Ok ->
-                when (val grouping = grouping(result.value, client.liveCategories(base, credentials))) {
+                when (val grouping = grouping(base, result.value, client.liveCategories(base, credentials))) {
                     is ApiResult.Err -> SourceResult.Failure(grouping.error)
                     is ApiResult.Ok -> withOptionalCatalogues(
                         ctx = ctx,
@@ -264,7 +272,8 @@ class XtreamSource internal constructor(
      * Adds films and series to the live catalogue, if the panel is still talking to us.
      *
      * VOD and series are optional: plenty of accounts carry neither, and a panel that 404s
-     * on them is perfectly usable for live TV. A *block* is not an optional-content
+     * on them is perfectly usable for live TV. One that fails to answer about them is usable too,
+     * but it has not said there are none — see [optionalBatch]. A *block* is not an optional-content
      * failure, though, and used to be swallowed as one — so a refresh against an
      * already-blocked panel carried on and spent four more requests on it, each one
      * another strike against an account that was being refused precisely for asking too
@@ -282,22 +291,22 @@ class XtreamSource internal constructor(
         }
 
     private suspend fun vodBatch(ctx: Context): BatchOutcome =
-        if (isBlocked()) {
+        if (isBlocked(ctx.base)) {
             BatchOutcome.Refused(SourceError.ProviderBlocked)
         } else {
-            optionalBatch(client.vodStreams(ctx.base, ctx.credentials)) { streams ->
-                categorised(streams, client.vodCategories(ctx.base, ctx.credentials)) { grouping ->
+            optionalBatch(ctx.base, client.vodStreams(ctx.base, ctx.credentials)) { streams ->
+                categorised(ctx.base, streams, client.vodCategories(ctx.base, ctx.credentials)) { grouping ->
                     mapVod(streams, ctx, grouping)
                 }
             }
         }
 
     private suspend fun seriesBatch(ctx: Context): BatchOutcome =
-        if (isBlocked()) {
+        if (isBlocked(ctx.base)) {
             BatchOutcome.Refused(SourceError.ProviderBlocked)
         } else {
-            optionalBatch(client.series(ctx.base, ctx.credentials)) { entries ->
-                categorised(entries, client.seriesCategories(ctx.base, ctx.credentials)) { grouping ->
+            optionalBatch(ctx.base, client.series(ctx.base, ctx.credentials)) { entries ->
+                categorised(ctx.base, entries, client.seriesCategories(ctx.base, ctx.credentials)) { grouping ->
                     mapSeries(entries, ctx, grouping)
                 }
             }
@@ -310,26 +319,35 @@ class XtreamSource internal constructor(
      * hand over the grouping for a list it had just handed over. Anything else about films and
      * series is optional: plenty of accounts carry neither, and a panel that 404s on them is
      * perfectly usable for live TV.
+     *
+     * **Only that 404 means "none" (`BUG-071`).** A timeout, a 502 or a list cut off half way used
+     * to come back as the same empty batch, and since a load replaces what is stored, a panel that
+     * was slow for one minute took every film off the device. They are marked unread instead: live
+     * is still brought up to date, and the films already here stay.
      */
     private suspend fun <T> optionalBatch(
+        panel: String,
         result: ApiResult<List<T>>,
         map: suspend (List<T>) -> BatchOutcome,
     ): BatchOutcome = when (result) {
         is ApiResult.Ok -> map(result.value)
-        is ApiResult.Err -> if (result.error == SourceError.ProviderBlocked) {
-            beginBackoff()
-            BatchOutcome.Refused(SourceError.ProviderBlocked)
-        } else {
-            BatchOutcome.Loaded(Batch(emptyList(), 0))
+        is ApiResult.Err -> when (result.error) {
+            SourceError.ProviderBlocked -> {
+                beginBackoff(panel)
+                BatchOutcome.Refused(SourceError.ProviderBlocked)
+            }
+            SourceError.NotFound -> BatchOutcome.Loaded(Batch(emptyList(), 0))
+            else -> BatchOutcome.Loaded(Batch(emptyList(), 0, unread = result.error))
         }
     }
 
     /** [map] applied to the grouping [streams] belong in, or the refusal that denied it. */
     private suspend fun <T> categorised(
+        panel: String,
         streams: List<T>,
         result: ApiResult<List<CategoryDto>>,
         map: (List<CategoryDto>) -> Batch,
-    ): BatchOutcome = when (val grouping = grouping(streams, result)) {
+    ): BatchOutcome = when (val grouping = grouping(panel, streams, result)) {
         is ApiResult.Err -> BatchOutcome.Refused(grouping.error)
         is ApiResult.Ok -> BatchOutcome.Loaded(map(grouping.value))
     }
@@ -339,12 +357,17 @@ class XtreamSource internal constructor(
         val skipped = live.skipped + vod.skipped + series.skipped
 
         return if (channels.isEmpty()) {
-            SourceResult.Failure(SourceError.EmptyPlaylist)
+            // An account whose only content did not arrive is not an empty account.
+            SourceResult.Failure(vod.unread ?: series.unread ?: SourceError.EmptyPlaylist)
         } else {
             SourceResult.Success(
                 channels = channels,
                 report = SourceReport(parsedEntries = channels.size, skippedEntries = skipped),
                 allowedLiveFormats = allowedLiveFormats,
+                unread = buildSet {
+                    if (vod.unread != null) add(MediaKind.VOD)
+                    if (series.unread != null) add(MediaKind.SERIES)
+                },
             )
         }
     }
@@ -412,6 +435,8 @@ class XtreamSource internal constructor(
                     logoUrl = dto.streamIcon,
                     groupTitle = categories.titleFor(dto.categoryId),
                     categoryIndex = categories.indexFor(dto.categoryId),
+                    // What the film's details and subtitles are asked for by (`BUG-072`).
+                    providerStreamId = id,
                     addedAtEpochMillis = dto.addedEpochSeconds?.toEpochMillis(),
                 )
             }
@@ -467,15 +492,14 @@ class XtreamSource internal constructor(
         channelKey: String,
         providerStreamId: String,
     ): GuideResult {
-        if (isBlocked()) return GuideResult.Failure(SourceError.ProviderBlocked)
-
         val base = XtreamUrl.normalize(request.location)
             ?: return GuideResult.Failure(SourceError.UnreachableHost)
+        if (isBlocked(base)) return GuideResult.Failure(SourceError.ProviderBlocked)
         val credentials = credentialStore.credentials(request.sourceId)
             ?: return GuideResult.Failure(SourceError.Unauthorized)
 
         return when (val result = client.shortEpg(base, credentials, providerStreamId)) {
-            is ApiResult.Err -> noteBlocked(result.error, GuideResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, result.error, GuideResult::Failure)
 
             is ApiResult.Ok -> GuideResult.Success(
                 result.value.listings.mapNotNull { it.toProgramme(request.sourceId, channelKey) },
@@ -488,15 +512,14 @@ class XtreamSource internal constructor(
         channelKey: String,
         providerStreamId: String,
     ): GuideResult {
-        if (isBlocked()) return GuideResult.Failure(SourceError.ProviderBlocked)
-
         val base = XtreamUrl.normalize(request.location)
             ?: return GuideResult.Failure(SourceError.UnreachableHost)
+        if (isBlocked(base)) return GuideResult.Failure(SourceError.ProviderBlocked)
         val credentials = credentialStore.credentials(request.sourceId)
             ?: return GuideResult.Failure(SourceError.Unauthorized)
 
         return when (val result = client.fullEpg(base, credentials, providerStreamId)) {
-            is ApiResult.Err -> noteBlocked(result.error, GuideResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, result.error, GuideResult::Failure)
 
             is ApiResult.Ok -> GuideResult.Success(
                 result.value.listings.mapNotNull { it.toProgramme(request.sourceId, channelKey) },
@@ -508,15 +531,14 @@ class XtreamSource internal constructor(
         request: SourceRequest,
         seriesId: String,
     ): SeriesDetailsResult {
-        if (isBlocked()) return SeriesDetailsResult.Failure(SourceError.ProviderBlocked)
-
         val base = XtreamUrl.normalize(request.location)
             ?: return SeriesDetailsResult.Failure(SourceError.UnreachableHost)
+        if (isBlocked(base)) return SeriesDetailsResult.Failure(SourceError.ProviderBlocked)
         val credentials = credentialStore.credentials(request.sourceId)
             ?: return SeriesDetailsResult.Failure(SourceError.Unauthorized)
 
         return when (val result = client.seriesInfo(base, credentials, seriesId)) {
-            is ApiResult.Err -> noteBlocked(result.error, SeriesDetailsResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, result.error, SeriesDetailsResult::Failure)
             is ApiResult.Ok -> SeriesDetailsResult.Success(
                 result.value.toSeriesDetails(seriesId),
             )
@@ -527,15 +549,14 @@ class XtreamSource internal constructor(
         request: SourceRequest,
         vodId: String,
     ): VodDetailsResult {
-        if (isBlocked()) return VodDetailsResult.Failure(SourceError.ProviderBlocked)
-
         val base = XtreamUrl.normalize(request.location)
             ?: return VodDetailsResult.Failure(SourceError.UnreachableHost)
+        if (isBlocked(base)) return VodDetailsResult.Failure(SourceError.ProviderBlocked)
         val credentials = credentialStore.credentials(request.sourceId)
             ?: return VodDetailsResult.Failure(SourceError.Unauthorized)
 
         return when (val result = client.vodInfo(base, credentials, vodId)) {
-            is ApiResult.Err -> noteBlocked(result.error, VodDetailsResult::Failure)
+            is ApiResult.Err -> noteBlocked(base, result.error, VodDetailsResult::Failure)
             is ApiResult.Ok -> VodDetailsResult.Success(
                 VodDetails(
                     vodId = vodId,
@@ -587,16 +608,19 @@ class XtreamSource internal constructor(
             }
         }
 
-        val seasonsList = seasons.map { seasonDto ->
-            val num = seasonDto.seasonNumber ?: 1
-            val name = seasonDto.name?.takeIf { it.isNotBlank() } ?: "Season $num"
-            val eps = seasonsMap[num]?.sortedBy { it.episodeNumber }.orEmpty()
-            Season(seasonNumber = num, name = name, episodes = eps)
-        }.ifEmpty {
-            seasonsMap.keys.sorted().map { num ->
-                val eps = seasonsMap[num]?.sortedBy { it.episodeNumber }.orEmpty()
-                Season(seasonNumber = num, name = "Season $num", episodes = eps)
-            }
+        // The panel's own list, in its own order, and then every season that has episodes and is not
+        // in it (`BUG-077`). Panels fill the two from different places, and the list is the one that
+        // falls behind: a series in its fourth season whose list stops at three had no fourth.
+        val names = seasons
+            .mapNotNull { season -> season.seasonNumber?.let { it to season.name.orEmpty() } }
+            .distinctBy { (number, _) -> number }
+        val unlisted = (seasonsMap.keys - names.map { (number, _) -> number }.toSet()).sorted()
+        val seasonsList = (names + unlisted.map { it to "" }).map { (number, name) ->
+            Season(
+                seasonNumber = number,
+                name = name.ifBlank { "Season $number" },
+                episodes = seasonsMap[number]?.sortedBy { it.episodeNumber }.orEmpty(),
+            )
         }
 
         return SeriesDetails(
@@ -619,36 +643,17 @@ class XtreamSource internal constructor(
         val start = startEpochSeconds ?: return null
         val end = stopEpochSeconds ?: return null
         if (end <= start) return null
-        val name = title?.decodeMaybeBase64()?.takeIf { it.isNotBlank() } ?: return null
+        val name = title?.decodedGuideText()?.takeIf { it.isNotBlank() } ?: return null
 
         return Programme(
             id = 0L,
             sourceId = sourceId,
             channelKey = channelKey,
             title = name,
-            description = description?.decodeMaybeBase64()?.takeIf { it.isNotBlank() },
+            description = description?.decodedGuideText()?.takeIf { it.isNotBlank() },
             startEpochMillis = start * MILLIS_PER_SECOND,
             endEpochMillis = end * MILLIS_PER_SECOND,
         )
-    }
-
-    /**
-     * Decodes base64 when the value actually is base64, otherwise returns it unchanged.
-     *
-     * Panels usually base64-encode programme titles, but not all of them do, and some do
-     * it inconsistently within one response. Decoding blindly turns plain text into
-     * mojibake, so a decode that yields control characters is rejected as a false
-     * positive and the original is kept.
-     */
-    @Suppress("SwallowedException", "TooGenericExceptionCaught")
-    private fun String.decodeMaybeBase64(): String = try {
-        val decoded = String(Base64.getDecoder().decode(this), Charsets.UTF_8)
-        val looksLikeText = decoded.none { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }
-        if (looksLikeText) decoded else this
-    } catch (_: IllegalArgumentException) {
-        this
-    } catch (_: Exception) {
-        this
     }
 
     /**
@@ -673,12 +678,13 @@ class XtreamSource internal constructor(
      * A block is still recorded on the way past, as it was before.
      */
     private suspend fun grouping(
+        panel: String,
         streams: List<*>,
         result: ApiResult<List<CategoryDto>>,
     ): ApiResult<List<CategoryDto>> = when {
         streams.isEmpty() -> ApiResult.Ok(emptyList())
         result is ApiResult.Err -> {
-            if (result.error == SourceError.ProviderBlocked) beginBackoff()
+            if (result.error == SourceError.ProviderBlocked) beginBackoff(panel)
             result
         }
         else -> result
@@ -726,9 +732,6 @@ class XtreamSource internal constructor(
          * user who waits a moment and retries is not told to come back tomorrow.
          */
         const val BLOCK_BACKOFF_MILLIS = 15L * 60L * 1000L
-
-        /** Distinguishes "no block recorded" from "the stored deadline has not been read". */
-        const val NOT_YET_READ = -1L
     }
 }
 

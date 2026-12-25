@@ -1,0 +1,174 @@
+/*
+ * Quiblo — a free, open source IPTV player.
+ * Copyright (C) 2026 The Quiblo Authors
+ * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+ */
+
+/* The first launch, the profiles, search, the playlists, the phone and the settings. `styles.css` has what they share. */
+
+/* The page has the margin already. With a second one in the list, a page that fits would slide its heading away. */
+.page > .column > .flow { padding-bottom: 0; }
+.heading { font-size: 3rem; line-height: 3.8rem; margin-bottom: 1.8rem; }
+.error { color: #FF8A80; }
+.body { font-size: 1.7rem; line-height: 2.6rem; opacity: .8; width: 72rem; max-width: 100%; }
+
+.strip { position: relative; width: 100%; overflow: hidden; }
+.strip.centred { display: flex; }
+.strip-track { position: relative; display: inline-flex; align-items: center; flex: none; min-width: 0; transition: transform var(--slide); }
+/* Margins and not `justify-content`, which would hide the first of too many past the left edge. */
+.strip.centred .strip-track { margin: 0 auto; }
+
+.glowing, .search-field { position: relative; }
+.glow { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.glow rect { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 16 84; animation: travel 6s linear infinite; }
+.search-field .glow { opacity: 1; }
+.search-field:focus-within .glow { opacity: 0; }
+.glowing:focus-within .glow { opacity: .6; }
+@keyframes travel { to { stroke-dashoffset: -100; } }
+
+/* --- A phone's code ------------------------------------------------------------------------------------------------ */
+.phone-setup { display: flex; align-items: flex-start; }
+.qr { flex: none; width: 26.4rem; height: 26.4rem; margin-right: 3.2rem; border-radius: 1.2rem; overflow: hidden; background: rgba(255,255,255,.06); }
+.qr.ready { background: #fff; }
+.qr svg { display: block; width: 100%; height: 100%; }
+.phone-text { width: 42.4rem; }
+.phone-text p { font-size: 1.7rem; line-height: 2.6rem; opacity: .8; margin-bottom: 1.4rem; }
+.phone-text .quiet { font-size: 1.4rem; line-height: 2rem; opacity: .5; }
+.phone-remote h1 { font-size: 3rem; line-height: 3.8rem; margin-bottom: 2.4rem; }
+.phone-remote > .chips { margin-top: 2rem; }
+
+/* --- The first launch ------------------------------------------------------------------------------------------------ */
+/* The margin moves with the page here, so that what slides up is still whole when it reaches the edge. */
+.consent > .column > .flow { padding: 4.8rem; }
+.consent h1 { font-size: 3rem; line-height: 3.8rem; margin-bottom: 1.4rem; }
+.consent .body { margin-bottom: 1.4rem; white-space: pre-line; }
+.consent .footnote { font-size: 1.4rem; line-height: 2rem; opacity: .5; width: 72rem; }
+.consent .address { font-size: 1.7rem; line-height: 2.4rem; margin-bottom: 1rem; user-select: text; -webkit-user-select: text; }
+.consent .chips { margin-top: 2rem; }
+.consent .chips .chip { margin-right: 1.2rem; }
+.consent .phone-text .chips { margin-top: 1rem; }
+.consent .tmdb .chips { margin-top: 1rem; }
+.consent-form { width: 72rem; }
+.loading-line { display: flex; align-items: center; font-size: 1.7rem; opacity: .8; }
+.loading-line .wheel { margin-right: 1.6rem; }
+.wheel { width: 4rem; height: 4rem; flex: none; border-radius: 50%; border: .4rem solid rgba(255,255,255,.2); border-top-color: #fff; animation: turn .9s linear infinite; }
+
+/* --- Who is watching ------------------------------------------------------------------------------------------------------ */
+.profile-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.profile-screen > * { max-width: 100%; }
+.profile-screen h1 { font-size: 3.4rem; line-height: 4.2rem; }
+.profile-screen .about { font-size: 1.5rem; line-height: 2.1rem; opacity: .55; margin: .8rem 0 2.8rem; }
+.crowd { padding: .6rem 0; }
+.crowd .strip-track { align-items: flex-start; }
+.person { width: 16rem; margin: 0 1.2rem; flex: none; }
+.person .grow { padding: .8rem 0; transition: transform .2s; }
+.person:focus .grow { transform: scale(1.08); }
+.face { display: flex; align-items: center; justify-content: center; width: 12rem; height: 12rem; margin: 0 auto; border-radius: 50%; background: rgba(255,255,255,.1); }
+.person:focus .face { background: rgba(255,255,255,.22); box-shadow: 0 0 0 .3rem #fff; }
+.person .label { font-size: 1.8rem; line-height: 2.4rem; margin-top: 1.2rem; opacity: .75; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person:focus .label { opacity: 1; font-weight: 600; }
+.person .caption { font-size: 1.2rem; line-height: 1.6rem; opacity: .5; }
+.hold-hint { font-size: 1.3rem; opacity: .4; margin-top: 2.8rem; }
+.edit-profile, .profile-form { width: 100%; }
+.profile-form .name-field { width: 42rem; text-align: left; }
+.profile-form .pick { font-size: 1.3rem; opacity: .55; margin: 1.8rem 0 1rem; }
+.profile-form .error { font-size: 1.4rem; margin-top: 1rem; }
+.profile-form .chips { margin-top: 1.6rem; }
+.edit-profile h2 { font-size: 2.2rem; line-height: 2.8rem; }
+.in-the-middle { text-align: center; }
+.in-the-middle.editor { padding: 1.2rem 0; margin-bottom: .6rem; }
+.edit-profile .warning { font-size: 1.5rem; line-height: 2.1rem; opacity: .6; width: 42rem; margin-top: .8rem; }
+.edit-profile .chips { margin-top: 2rem; }
+.edit-profile .chip, .profile-form .chip { margin-right: 1.2rem; }
+.in-the-middle .name-field, .in-the-middle .warning { margin-left: auto; margin-right: auto; }
+.in-the-middle .chips { justify-content: center; }
+.in-the-middle .chips .chip { margin: 0 .6rem; }
+.faces { padding: .4rem 0; }
+.choice { flex: none; padding: .7rem; }
+.choice .grow { padding: .4rem; border-radius: 50%; transition: transform .2s; }
+.choice.chosen .grow { box-shadow: inset 0 0 0 .3rem rgba(255,255,255,.6); }
+.choice:focus .grow { box-shadow: inset 0 0 0 .3rem #fff; transform: scale(1.08); }
+
+/* --- Search -------------------------------------------------------------------------------------------------------------------- */
+.search { display: flex; flex-direction: column; height: 100%; }
+.search-bar { display: flex; align-items: center; flex: none; }
+.search-field { width: 42rem; margin-right: 2.8rem; }
+.search-field.narrow { width: 38rem; }
+.search-bar .chip { padding: .6rem 1rem; margin-right: 2.8rem; }
+.search-bar .toggle { padding: .6rem .8rem; margin-right: 1.6rem; }
+.search-hint { font-size: 1.3rem; line-height: 1.8rem; opacity: .55; margin-top: .6rem; }
+.filters { flex: none; padding: 1.2rem 0; min-height: 1.2rem; }
+.filters .chip { flex: none; padding: .6rem 1.2rem; margin-right: 1rem; }
+.results { position: relative; flex: 1; min-height: 0; }
+
+/* --- Playlists and accounts ----------------------------------------------------------------------------------------------------------- */
+.form-column { width: 72rem; margin: 0 auto; }
+.form-column > .focus-row { margin-bottom: .8rem; }
+.form-column > .heading { margin-bottom: 3.3rem; }
+.form-column .phone-setup { padding-top: 6rem; }
+.source { padding: .7rem 0 .4rem; }
+.source h2 { font-size: 2rem; line-height: 2.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.source p { font-size: 1.4rem; opacity: .55; margin-bottom: .8rem; }
+.form-column .none { opacity: .55; padding-top: 1.2rem; }
+.form-buttons { display: flex; }
+.form-buttons .focus-row { width: 22rem; margin-right: 1.2rem; }
+.form-buttons.wide .focus-row { width: 26rem; }
+.form-buttons .glowing { margin-right: 1.2rem; }
+.form-buttons .glowing .focus-row { margin-right: 0; }
+.source-form { padding-top: .8rem; }
+.source-form > * { margin-bottom: 1.2rem; }
+.source-form .error { font-size: 1.4rem; }
+.source-form .chips { margin-top: 0; }
+.working { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.working p { font-size: 1.7rem; opacity: .8; margin-top: 1.6rem; }
+
+/* --- Settings --------------------------------------------------------------------------------------------------------------------------------- */
+.halves { margin: 0 0 .6rem; padding-top: .5rem; }
+.halves .chip { margin: 0 1.2rem .6rem 0; }
+.section-heading { font-size: 1.2rem; line-height: 2.4rem; font-weight: 700; letter-spacing: .16rem; text-transform: uppercase; opacity: .45; padding: 2.6rem 0 1rem; margin-bottom: .6rem; }
+.setting { display: flex; align-items: flex-start; padding: 1rem 0; margin-bottom: .6rem; }
+.setting-name { width: 40rem; margin-right: 4rem; flex: none; }
+.setting-name p { font-size: 1.7rem; line-height: 2.2rem; }
+.setting-name .detail-line, .detail-line { font-size: 1.3rem; line-height: 1.8rem; opacity: .55; margin-top: .3rem; }
+.setting-value { flex: 1; min-width: 0; }
+.setting .chips { margin-top: 0; margin-bottom: -1rem; }
+.setting .chips .chip { margin: 0 1rem 1rem 0; }
+.tab-chips { margin: 0 0 .6rem; }
+.tab-chips .chip { margin: 0 1rem 0 0; }
+.note { font-size: 1.2rem; line-height: 1.7rem; opacity: .45; width: 40rem; max-width: 100%; margin-bottom: 1.2rem; }
+.tmdb .field-box { width: 46rem; max-width: 100%; }
+.setting.tmdb .chips { align-items: center; margin-top: 1.7rem; }
+.tmdb .outcome { margin: 0 0 1rem; }
+.tmdb .outcome.error { opacity: 1; }
+.read-row { padding: 1.2rem 1.6rem; border-radius: 1rem; }
+.read-row:focus { background: rgba(255,255,255,.1); }
+.read-row p { font-size: 1.7rem; line-height: 2.2rem; }
+.read-row .detail-line { font-size: 1.3rem; line-height: 1.8rem; }
+.read-row .fine-print { font-size: 1.2rem; line-height: 1.7rem; opacity: .45; margin-top: .4rem; }
+
+.category-box.open { padding: 1.2rem 1.6rem; border-radius: .8rem; box-shadow: inset 0 0 0 .2rem rgba(255,255,255,.55); }
+.category-summary { display: flex; align-items: center; min-height: 6.4rem; padding: 1.2rem 1.6rem; border-radius: .8rem; box-shadow: inset 0 0 0 .1rem rgba(255,255,255,.18); }
+.category-summary p { font-size: 1.6rem; opacity: .9; width: 40rem; margin-right: 4rem; flex: none; }
+.category-summary span { font-size: 1.4rem; opacity: .5; }
+.category-summary:focus { box-shadow: inset 0 0 0 .2rem #fff; }
+.category-summary:focus span { opacity: .9; }
+.category-leave { font-size: 1.2rem; line-height: 2.4rem; opacity: .45; }
+.category-line { display: flex; align-items: center; height: 5.2rem; }
+.category-line p, .category-line small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.category-line p { font-size: 1.6rem; line-height: 2rem; }
+.category-line small { display: block; font-size: 1.2rem; line-height: 1.5rem; opacity: .5; }
+.category.hidden .setting-name p { opacity: .4; }
+.category-line .chip { margin-right: 1rem; }
+.icon-chip { display: flex; align-items: center; justify-content: center; width: 3.8rem; height: 3.8rem; margin-right: 1rem; flex: none; border-radius: .8rem; opacity: .6; }
+.icon-chip.active { background: rgba(255,255,255,.2); opacity: 1; }
+.icon-chip:focus { box-shadow: inset 0 0 0 .2rem #fff; opacity: 1; }
+.category-rename { display: flex; align-items: center; height: 6.6rem; padding-left: 44rem; }
+.category-rename > div:first-child { width: 32rem; margin-right: 1rem; }
+
+/* --- A newer version -------------------------------------------------------------------------------------------------------------------------- */
+.update-prompt { z-index: 60; }
+.update-prompt > div { padding: 2.8rem; border-radius: 1.6rem; background: rgba(0,0,0,.92); box-shadow: inset 0 0 0 .1rem rgba(255,255,255,.18); }
+.update-prompt h2 { font: 600 2.4rem/3rem var(--body); margin: 0; }
+.update-prompt p { font-size: 1.5rem; line-height: 2.1rem; opacity: .7; margin: 1rem 0 2.2rem; }
+.update-prompt .chips { margin: 0; }
+.update-prompt .chip { margin: 0 1.2rem 0 0; }

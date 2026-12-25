@@ -184,6 +184,46 @@ class TitleScriptTest {
         assertEquals("Movie", "EN Movie [4K]".cleanedForDisplay())
     }
 
+    /** `BUG-082`: these were blank, or short of a word. */
+    @Test
+    fun `cleanedForDisplay never takes the title with the decoration`() {
+        assertEquals("1917", "1917 (2019) 4K".cleanedForDisplay())
+        assertEquals("2012", "2012".cleanedForDisplay())
+        assertEquals("Cam", "Cam (2018)".cleanedForDisplay())
+        assertEquals("Blade Runner 2049", "Blade Runner 2049 (2017) HD".cleanedForDisplay())
+        assertEquals("Blade Runner 2049", "Blade Runner 2049".cleanedForDisplay())
+        assertEquals("2001: A Space Odyssey", "2001: A Space Odyssey 1968".cleanedForDisplay())
+        assertEquals("Wonder Woman 1984", "Wonder Woman 1984 (2020)".cleanedForDisplay())
+        assertEquals("Retour en force", "FR Retour en force".cleanedForDisplay())
+        assertEquals("(2019)", "(2019)".cleanedForDisplay())
+    }
+
+    /** `BUG-127`: the tag went and what parted it from the title stayed: `| The Matrix`. */
+    @Test
+    fun `cleanedForDisplay takes what parted the decoration from the title`() {
+        assertEquals("The Matrix", "EN | The Matrix (1999)".cleanedForDisplay())
+        assertEquals("The Matrix", "|AR| The Matrix 1999".cleanedForDisplay())
+        assertEquals("The Matrix", "|AR|The Matrix".cleanedForDisplay())
+        assertEquals("The Matrix", "4K | EN - The Matrix".cleanedForDisplay())
+        assertEquals("The Matrix", "EN: The Matrix".cleanedForDisplay())
+        assertEquals("The Matrix", "The Matrix - 1080p".cleanedForDisplay())
+        assertEquals("The Matrix", "The Matrix | HD | AR".cleanedForDisplay())
+        assertEquals("The Matrix", "The Matrix WEB-DL".cleanedForDisplay())
+        assertEquals("مسلسل الاختيار", "AR | مسلسل الاختيار".cleanedForDisplay())
+    }
+
+    /** The same marks, where they are the title's own. */
+    @Test
+    fun `cleanedForDisplay leaves the marks inside a title`() {
+        assertEquals("-30-", "-30- (1959)".cleanedForDisplay())
+        assertEquals("Alien: Romulus", "EN | Alien: Romulus".cleanedForDisplay())
+        assertEquals("Mission: Impossible - Fallout", "Mission: Impossible - Fallout 2018".cleanedForDisplay())
+        assertEquals("DE | Dark", "DE | Dark".cleanedForDisplay())
+        assertEquals("|DE| Dark", "|DE| Dark (2017)".cleanedForDisplay())
+        assertEquals("Dark |DE|", "Dark |DE|".cleanedForDisplay())
+        assertEquals("|", "|".cleanedForDisplay())
+    }
+
     @Test
     fun `an emoji before the title does not decide it`() {
         assertEquals(TitleScript.Arabic, "🎬 مسلسل".firstStrongScript())

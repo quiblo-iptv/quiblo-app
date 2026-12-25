@@ -141,6 +141,25 @@ class PagedBrowseMatchesUnpagedTest {
         assertSameAnswer(mergeDuplicates = 1)
     }
 
+    /** One title in three listings, so every filter has a first listing to take away (`BUG-080`). */
+    @Test
+    fun `merging gives the same answer when a filter takes the first listing`() = runTest {
+        seed()
+        db.channelDao().insertAll(
+            listOf("Adult" to TitleScript.Latin, "Crime" to TitleScript.Arabic, "Drama" to TitleScript.Latin)
+                .mapIndexed { index, (category, script) ->
+                    channel(id = 20L + index, name = "Ran $index", category = category, scriptMask = script.bit)
+                        .copy(searchTitle = "ran")
+                },
+        )
+        db.favoriteDao().add(FavoriteEntity(SOURCE_ID, "key-22", favoritedAtEpochMillis = 0L, profileId = PROFILE_ID))
+
+        assertSameAnswer(mergeDuplicates = 1)
+        assertSameAnswer(mergeDuplicates = 1, hiddenMask = TitleScript.Arabic.bit)
+        assertSameAnswer(mergeDuplicates = 1, favoritesOnly = 1)
+        assertSameAnswer(mergeDuplicates = 1, query = "Ran 2")
+    }
+
     @Suppress("LongParameterList")
     private suspend fun assertSameAnswer(
         groupTitle: String? = null,

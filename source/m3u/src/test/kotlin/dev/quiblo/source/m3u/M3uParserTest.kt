@@ -188,6 +188,13 @@ class M3uParserTest {
             assertEquals("Kids", result.channels[0].groupTitle)
         }
 
+        /** BUG-120: the directive was recognised in any case and cut off in one. */
+        @Test
+        fun `EXTGRP in small letters names the same group`() {
+            val result = parse("extgrp-directive.m3u")
+            assertEquals("Kids", result.channels[2].groupTitle)
+        }
+
         @Test
         fun `group-title attribute beats a competing EXTGRP directive`() {
             val result = parse("extgrp-directive.m3u")

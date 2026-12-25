@@ -13,6 +13,7 @@
     <string name="destination_favorites">Favourites</string>
     <string name="destination_sources">Sources</string>
     <string name="destination_settings">Settings</string>
+    <string name="destination_remote">Phone as a remote</string>
     <string name="bar_switch_profile">Switch who is watching</string>
     <string name="bar_back">Back</string>
 

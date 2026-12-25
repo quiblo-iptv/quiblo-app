@@ -44,14 +44,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,9 +65,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Programme
-import dev.quiblo.feature.browse.GuideBlock
 import dev.quiblo.feature.browse.guideTimeline
 import dev.quiblo.tv.R
+import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.tryRequestFocus
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -103,7 +106,10 @@ internal fun TvGuidePanel(
     val openedAt = remember(channel.stableKey) { System.currentTimeMillis() }
     val timeline = remember(listing, openedAt) { guideTimeline(listing, openedAt) }
 
-    var focused: Programme? by remember(channel.stableKey) { mutableStateOf(null) }
+    // Which block and not which programme: the full listing brings every programme again under a new
+    // id, and the one remembered was then in no block, so nothing was ever on now (`BUG-124`).
+    var focusedIndex by remember(channel.stableKey) { mutableIntStateOf(-1) }
+    val focused = timeline.blocks.getOrNull(focusedIndex)
 
     // Thirteen hours at a fixed width per hour, so a block's width is how long it runs.
     val totalWidth = HOUR_WIDTH *
@@ -114,6 +120,7 @@ internal fun TvGuidePanel(
     // One requester for as long as the panel is open, re-pointed at whichever block is now.
     // Rebuilding it when the listing arrives would leave the effect below holding the old one.
     val openingBlock = remember(channel.stableKey) { FocusRequester() }
+    val panel = remember { FocusRequester() }
 
     /**
      * The block the panel opens on: what is playing, or the first programme there is.
@@ -132,7 +139,11 @@ internal fun TvGuidePanel(
     // lazy row has not composed focuses nothing — so the row is moved there first and given a
     // frame to build it. Re-runs when the full listing lands and moves what is on now.
     LaunchedEffect(openingIndex) {
-        if (openingIndex < 0) return@LaunchedEffect
+        // With nothing to walk, the panel itself holds the remote, which would be left on the list behind it.
+        if (openingIndex < 0) {
+            panel.insistOnFocus()
+            return@LaunchedEffect
+        }
         listState.scrollToItem(openingIndex)
         withFrameNanos { }
         openingBlock.tryRequestFocus()
@@ -144,9 +155,13 @@ internal fun TvGuidePanel(
         modifier = Modifier
             .fillMaxSize()
             // Dim rather than cover, for the same reason the track menu does: the list a viewer
-            // opened this from stays readable behind it.
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
+            // opened this from stays readable behind it. Past its own edges, which are not the screen's.
+            .drawBehind { drawRect(SCRIM, topLeft = Offset(-size.width, -size.height), size = size * SCRIM_REACH) }
+            // Up and Down lead nowhere from one line of blocks, and used to walk the list behind it.
+            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusGroup()
+            .focusRequester(panel)
+            .clickable(interactionSource = null, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -156,7 +171,7 @@ internal fun TvGuidePanel(
                 .background(Color.Black.copy(alpha = 0.88f), RoundedCornerShape(14.dp))
                 .padding(vertical = 18.dp),
         ) {
-            PanelHeader(channel = channel, programme = focused, isNow = focused.isNowIn(timeline.blocks))
+            PanelHeader(channel = channel, programme = focused?.programme, isNow = focused?.isNow == true)
 
             if (timeline.isEmpty) {
                 Text(
@@ -192,7 +207,7 @@ internal fun TvGuidePanel(
                             programme = programme,
                             isNow = block.isNow,
                             width = width,
-                            onFocused = { focused = programme },
+                            onFocused = { focusedIndex = index },
                             modifier = if (index == openingIndex) {
                                 Modifier.focusRequester(openingBlock)
                             } else {
@@ -349,10 +364,6 @@ private fun Gap(width: Dp) {
     )
 }
 
-/** True when the focused block is the one playing, for the badge in the header. */
-private fun Programme?.isNowIn(blocks: List<GuideBlock>): Boolean =
-    this != null && blocks.any { it.isNow && it.programme == this }
-
 /** A UTC instant in the television's own zone (AC-EPG-03). */
 private fun Long.asClockTime(zone: ZoneId): String =
     Instant.ofEpochMilli(this).atZone(zone).format(CLOCK_FORMAT)
@@ -369,4 +380,9 @@ private val HOUR_WIDTH = 200.dp
 private val BLOCK_HEIGHT = 96.dp
 private val PANEL_MARGIN = 24.dp
 private val PANEL_PADDING = 28.dp
+
+private val SCRIM = Color.Black.copy(alpha = 0.45f)
+
+/** How many of itself the dimming covers: one more on every side, which reaches any screen's edge from here. */
+private const val SCRIM_REACH = 3f
 private const val MILLIS_PER_HOUR = 60L * 60L * 1000L

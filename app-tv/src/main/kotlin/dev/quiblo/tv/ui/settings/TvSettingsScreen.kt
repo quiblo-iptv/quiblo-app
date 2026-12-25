@@ -48,6 +48,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -95,6 +97,7 @@ import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.designsystem.TMDB_API_KEY_URL
 import dev.quiblo.designsystem.openLink
+import dev.quiblo.feature.browse.labelRes
 import dev.quiblo.feature.player.headline
 import dev.quiblo.feature.player.icon
 import dev.quiblo.feature.player.labelRes
@@ -109,6 +112,8 @@ import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvTextField
+import dev.quiblo.tv.ui.common.downLandsOn
+import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.profiles.TvEditProfile
 import org.koin.androidx.compose.koinViewModel
@@ -146,6 +151,8 @@ fun TvSettingsScreen(
     activeProfileName: String?,
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the viewer is coming back from the playlists, and should find the remote on what opened them. */
+    cameFromSources: Boolean = false,
     viewModel: SettingsViewModel = koinViewModel(key = "tv-settings"),
 ) {
     val playerSettings by viewModel.playerSettings.collectAsStateWithLifecycle()
@@ -180,7 +187,13 @@ fun TvSettingsScreen(
      * `rememberSaveable`, so opening a document picker for a backup and coming back does not land
      * the viewer on the other half.
      */
-    var section by rememberSaveable { mutableStateOf(TvSettingsSection.PROFILE) }
+    var section by rememberSaveable {
+        mutableStateOf(if (cameFromSources) TvSettingsSection.APP else TvSettingsSection.PROFILE)
+    }
+
+    // Nothing here had the remote until the first press, and that press went on finding something (`BUG-126`).
+    val landing = remember { FocusRequester() }
+    LaunchedEffect(Unit) { landing.insistOnFocus() }
 
     // Collapsed by default: twelve components are an obligation to make available, not
     // twelve rows to walk past on the way to anything else.
@@ -245,6 +258,7 @@ fun TvSettingsScreen(
             SectionTabs(
                 selected = section,
                 onSelect = { section = it },
+                landing = landing.takeUnless { cameFromSources },
             )
         }
 
@@ -315,7 +329,7 @@ fun TvSettingsScreen(
                     label = stringResource(R.string.tv_settings_buffer),
                     options = BufferMode.entries,
                     selected = playerSettings.bufferMode,
-                    labelFor = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    labelFor = { stringResource(it.labelRes()) },
                     onSelect = viewModel::setBufferMode,
                 )
             }
@@ -433,7 +447,7 @@ fun TvSettingsScreen(
                     label = stringResource(R.string.tv_settings_category_kind),
                     options = listOf(MediaKind.LIVE, MediaKind.VOD, MediaKind.SERIES),
                     selected = categoryKind,
-                    labelFor = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    labelFor = { stringResource(it.labelRes) },
                     onSelect = viewModel::selectCategoryKind,
                 )
             }
@@ -456,6 +470,7 @@ fun TvSettingsScreen(
                     description = stringResource(R.string.tv_settings_sources_detail),
                     action = stringResource(R.string.tv_settings_sources_manage),
                     onClick = onOpenSources,
+                    landing = landing.takeIf { cameFromSources },
                 )
             }
 
@@ -540,7 +555,11 @@ internal enum class TvSettingsSection(@param:StringRes val labelRes: Int) {
  * anything else, and pressing down enters whichever one is showing.
  */
 @Composable
-private fun SectionTabs(selected: TvSettingsSection, onSelect: (TvSettingsSection) -> Unit) {
+private fun SectionTabs(
+    selected: TvSettingsSection,
+    onSelect: (TvSettingsSection) -> Unit,
+    landing: FocusRequester?,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(bottom = 6.dp),
@@ -550,6 +569,7 @@ private fun SectionTabs(selected: TvSettingsSection, onSelect: (TvSettingsSectio
                 label = stringResource(entry.labelRes),
                 isSelected = entry == selected,
                 onClick = { onSelect(entry) },
+                modifier = if (landing != null && entry == selected) Modifier.focusRequester(landing) else Modifier,
             )
         }
     }
@@ -578,6 +598,13 @@ private fun TabVisibilityRow(hidden: Set<AppTab>, onToggle: (AppTab) -> Unit) {
             )
         }
     }
+}
+
+@StringRes
+private fun BufferMode.labelRes(): Int = when (this) {
+    BufferMode.LOW -> R.string.tv_settings_buffer_low
+    BufferMode.BALANCED -> R.string.tv_settings_buffer_balanced
+    BufferMode.HIGH -> R.string.tv_settings_buffer_high
 }
 
 /** The television's own word for a switchable tab. The same four the bar draws. */
@@ -744,6 +771,7 @@ internal fun TmdbKeyRow(
     onClear: () -> Unit,
 ) {
     var draft by remember(currentKey) { mutableStateOf(currentKey.orEmpty()) }
+    val save = remember { FocusRequester() }
     val context = LocalContext.current
 
     /*
@@ -786,11 +814,14 @@ internal fun TmdbKeyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             // The same indent the field now has, so the buttons sit under it rather than under
             // the gap beside it.
-            modifier = Modifier.padding(start = LABEL_WIDTH + COLUMN_GAP, top = 8.dp),
+            modifier = Modifier
+                .padding(start = LABEL_WIDTH + COLUMN_GAP, top = 8.dp)
+                .downLandsOn(save),
         ) {
             TvChip(
                 label = stringResource(R.string.tv_settings_save),
                 isSelected = false,
+                modifier = Modifier.focusRequester(save),
                 onClick = { onSave(draft) },
             )
             TvChip(
@@ -1134,6 +1165,7 @@ internal fun CategoryBox(
                 onMoveUp = { onMove(category, -1) }.takeIf { index > 0 },
                 onMoveDown = { onMove(category, 1) }.takeIf { index < categories.lastIndex },
                 firstControl = rows.takeIf { index == 0 },
+                modifier = Modifier.staysInSight(index),
             )
         }
     }
@@ -1211,6 +1243,7 @@ private fun CategoryEditRow(
      * searches an empty subtree and quietly does nothing.
      */
     firstControl: FocusRequester? = null,
+    modifier: Modifier = Modifier,
 ) {
     // Editing is opened, not always present.
     //
@@ -1221,7 +1254,7 @@ private fun CategoryEditRow(
     var isEditing by remember(category.title) { mutableStateOf(false) }
     var draft by remember(category.title) { mutableStateOf(category.customName.orEmpty()) }
 
-    Column(modifier = Modifier.padding(vertical = ROW_SPACING)) {
+    Column(modifier = modifier.padding(vertical = ROW_SPACING)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1265,25 +1298,7 @@ private fun CategoryEditRow(
                     onClick = onToggleHidden,
                 )
 
-                // Drawn only where there is somewhere to go. A control that takes a press and
-                // does nothing is worse on a remote than a control that is not there: the viewer
-                // cannot see it is disabled from three metres, so they press it twice.
-                onMoveUp?.let {
-                    IconChip(
-                        icon = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.tv_settings_move_up),
-                        isActive = false,
-                        onClick = it,
-                    )
-                }
-                onMoveDown?.let {
-                    IconChip(
-                        icon = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.tv_settings_move_down),
-                        isActive = false,
-                        onClick = it,
-                    )
-                }
+                MoveArrows(onMoveUp = onMoveUp, onMoveDown = onMoveDown)
             }
         }
 
@@ -1312,6 +1327,66 @@ private fun CategoryEditRow(
                 )
             }
         }
+    }
+}
+
+/**
+ * Scrolls the box after a row that is moved while it has the remote (`BUG-133`).
+ *
+ * A list scrolls to what the remote goes to, and here the remote stays where it is and the row goes. Past the edge of
+ * the box it was moved on by presses that nothing on the screen answered.
+ */
+@Composable
+private fun Modifier.staysInSight(index: Int): Modifier {
+    val row = remember { BringIntoViewRequester() }
+    var hasRemote by remember { mutableStateOf(false) }
+
+    LaunchedEffect(index) {
+        // The list is laid out in its new order first.
+        withFrameNanos { }
+        if (hasRemote) row.bringIntoView()
+    }
+    return bringIntoViewRequester(row).onFocusChanged { hasRemote = it.hasFocus }
+}
+
+/**
+ * The arrows that move a category, which move themselves with it.
+ *
+ * Drawn only where there is somewhere to go. A control that takes a press and does nothing is worse on a remote than a
+ * control that is not there: the viewer cannot see it is disabled from three metres, so they press it twice.
+ *
+ * **The one that has the remote stays until the other has it** (`BUG-133`). A category that has just been moved to the
+ * top has no way up any more, and an arrow that went with the remote on it took the remote out of the box, which shut.
+ */
+@Composable
+private fun MoveArrows(onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?) {
+    val up = remember { FocusRequester() }
+    val down = remember { FocusRequester() }
+    var upHasRemote by remember { mutableStateOf(false) }
+    var downHasRemote by remember { mutableStateOf(false) }
+
+    LaunchedEffect(onMoveUp == null, onMoveDown == null) {
+        if (onMoveUp == null && upHasRemote) down.insistOnFocus()
+        if (onMoveDown == null && downHasRemote) up.insistOnFocus()
+    }
+
+    if (onMoveUp != null || upHasRemote) {
+        IconChip(
+            icon = Icons.Filled.KeyboardArrowUp,
+            contentDescription = stringResource(R.string.tv_settings_move_up),
+            isActive = false,
+            onClick = { onMoveUp?.invoke() },
+            modifier = Modifier.focusRequester(up).onFocusChanged { upHasRemote = it.isFocused },
+        )
+    }
+    if (onMoveDown != null || downHasRemote) {
+        IconChip(
+            icon = Icons.Filled.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.tv_settings_move_down),
+            isActive = false,
+            onClick = { onMoveDown?.invoke() },
+            modifier = Modifier.focusRequester(down).onFocusChanged { downHasRemote = it.isFocused },
+        )
     }
 }
 
@@ -1624,7 +1699,13 @@ private fun TitleScript.labelRes(): Int = when (this) {
  * remote, rather than as two kinds of thing that happen to share a screen.
  */
 @Composable
-private fun ActionRow(label: String, description: String, action: String, onClick: () -> Unit) {
+private fun ActionRow(
+    label: String,
+    description: String,
+    action: String,
+    onClick: () -> Unit,
+    landing: FocusRequester? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1644,7 +1725,12 @@ private fun ActionRow(label: String, description: String, action: String, onClic
 
         Spacer(modifier = Modifier.width(COLUMN_GAP))
 
-        TvChip(label = action, isSelected = false, onClick = onClick)
+        TvChip(
+            label = action,
+            isSelected = false,
+            onClick = onClick,
+            modifier = if (landing != null) Modifier.focusRequester(landing) else Modifier,
+        )
     }
 }
 

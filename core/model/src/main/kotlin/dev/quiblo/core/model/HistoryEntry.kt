@@ -74,4 +74,17 @@ data class HistoryEntry(
         } else {
             null
         }
+
+    /**
+     * True once there is nothing left to carry on with (`BUG-105`).
+     *
+     * Not only at the very end, because nobody watches to the very end: a film is left when its credits
+     * start. Never true when the length is unknown, which would forget where somebody was.
+     */
+    val isFinished: Boolean get() = progress.let { it != null && it >= FINISHED_FRACTION }
+
+    private companion object {
+        /** The last six minutes of a two hour film, which is about what its credits take. */
+        const val FINISHED_FRACTION = 0.95f
+    }
 }

@@ -71,6 +71,15 @@ class ChannelLogoRepository(
     private val refreshLock = Mutex()
 
     /**
+     * When the last download failed, or null when the last one did not (`BUG-088`).
+     *
+     * The lock makes the rows of a screen wait for one download. When it failed they each found the index
+     * still empty, and each started it again: a dozen in a row, and more with every row scrolled to.
+     * Not stored, because a list that failed yesterday is worth asking for today.
+     */
+    private var failedAt: Long? = null
+
+    /**
      * Artwork for [channel], or null.
      *
      * Null covers every reason equally — the feature is off, the index is empty, the
@@ -103,16 +112,19 @@ class ChannelLogoRepository(
         val hasIndex = dao.count() > 0
         val age = now() - store.lastRefreshedAt()
         if (hasIndex && age < INDEX_TTL_MILLIS) return@withLock true
+        if (failedAt?.let { now() - it < RETRY_AFTER_MILLIS } == true) return@withLock hasIndex
 
         val logos = client.fetchLogoIndex()
         if (logos.isNullOrEmpty()) {
             // A failed refresh leaves a stale index in place rather than clearing it. Last
             // month's logos are right for almost every channel; no logos are right for none.
+            failedAt = now()
             return@withLock hasIndex
         }
 
         dao.replaceAll(logos.map { ChannelLogoEntity(matchKey = it.matchKey, logoUrl = it.logoUrl) })
         store.markRefreshed(now())
+        failedAt = null
         true
     }
 
@@ -131,6 +143,8 @@ class ChannelLogoRepository(
      */
     suspend fun setEnabled(enabled: Boolean) {
         store.setEnabled(profiles.activeProfileId, enabled)
+        // Somebody turning it on is asking for it now, whatever happened a minute ago.
+        refreshLock.withLock { failedAt = null }
         if (!enabled) dao.clear()
     }
 
@@ -142,5 +156,8 @@ class ChannelLogoRepository(
          * added to the reference list turns up without the user doing anything.
          */
         const val INDEX_TTL_MILLIS = 14L * 24 * 60 * 60 * 1000
+
+        /** How long a download that failed is left alone. The same quarter of an hour as [LaunchSync]. */
+        const val RETRY_AFTER_MILLIS = 15L * 60 * 1000
     }
 }

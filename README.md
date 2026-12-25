@@ -166,7 +166,7 @@ actually been verified as opposed to assumed:
 
 | Read this | For |
 |---|---|
-| [`docs/FREEZE.md`](docs/FREEZE.md) | The frozen scope, with seventeen dated amendments arguing every change to it |
+| [`docs/FREEZE.md`](docs/FREEZE.md) | The frozen scope, with twenty dated amendments arguing every change to it |
 | [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | Definition of done, as numbered binary criteria |
 | [`docs/ACCEPTANCE-SWEEP.md`](docs/ACCEPTANCE-SWEEP.md) | What is genuinely verified on hardware — and what is not |
 | [`docs/RELEASE-MANAGEMENT.md`](docs/RELEASE-MANAGEMENT.md) | What a version number means here, and what alpha, beta and RC each promise |

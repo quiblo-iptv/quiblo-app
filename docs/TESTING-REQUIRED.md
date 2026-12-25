@@ -22,7 +22,7 @@ down at the bottom of `012` is the one this page is built around:
 
 So every row below says **what to look at**, not what was changed.
 
-Last updated: **2026-08-24**.
+Last updated: **2026-12-25**.
 
 ---
 
@@ -1621,6 +1621,67 @@ here is written against the symptom that was described, not against the mechanis
 | **What to look at** | Time from the mark appearing to the first poster. Then switch profile and time the first poster again |
 | **Passes if** | The mark leaves early on a warm start and the catalogue is there behind it; a cold one holds the mark up to five seconds and no longer |
 | **Fails if** | The mark is followed by a spinner over an empty screen, or a launch is stuck on the logo past five seconds |
+
+---
+
+## A23 — `v0.38.0` and `v0.39.0`: the phone beside the screen, and the screens that are not Android
+
+What was tried is in the sweep of each item, FEAT-045 to FEAT-053, under [`agile/testing`](../agile/testing). These
+are the rows that a machine could not answer.
+
+### A23.1 — setting a television up from a phone
+
+| | |
+| :---- | :---- |
+| **Where** | A real Android TV and a real phone, on the same Wi-Fi |
+| **What to look at** | *Use your phone* on the first launch, scan the code, fill in an account, send it |
+| **Passes if** | The page opens at once, the television loads the account by itself, and the same page does not open again afterwards |
+| **Fails if** | The code is hard to scan from the sofa, the page does not open, or it still opens after the account has arrived |
+
+### A23.2 — Quiblo Remote and a real Android TV
+
+| | |
+| :---- | :---- |
+| **Where** | A real Android TV with Bluetooth, and a real phone on Android 12 or later |
+| **What to look at** | Pair them, cross a long row with a held arrow, type a name in Arabic into the search, put the phone in a pocket and take it out |
+| **Passes if** | The same six digits on both, the row stops where the thumb lets go, the letters arrive as written, and it is the remote again within a second or two |
+| **Fails if** | The television is not in the list, the row runs on after the thumb, or it has to be paired again |
+
+### A23.3 — Quiblo Remote and a real LG, with a real phone
+
+| | |
+| :---- | :---- |
+| **Where** | An LG with the `.ipk`, and a real phone on the same Wi-Fi |
+| **What to look at** | The same as A23.2, then switch to another app on the LG and back |
+| **Passes if** | The same as A23.2, and the phone finds it again by itself |
+| **Fails if** | It is found only sometimes. An emulator stood in for the phone, and its question was carried to the network by hand |
+
+### A23.4 — the desktop on macOS and on Linux
+
+| | |
+| :---- | :---- |
+| **Where** | A Mac, and a Linux desktop, each with its installer from the release |
+| **What to look at** | Install it, open it, add an account, play a channel and a film |
+| **Passes if** | It opens after one warning at most, and both play |
+| **Fails if** | It will not open, the window is empty, or the picture comes without sound |
+
+### A23.5 — *Allow* on Windows
+
+| | |
+| :---- | :---- |
+| **Where** | Windows with its firewall on, and an account that may answer for it |
+| **What to look at** | Open the QR code for the first time |
+| **Passes if** | One button, one question from Windows, and then the code. No second window, and no question the next time |
+| **Fails if** | The phone still does not get in, or Windows asks with a window of its own |
+
+### A23.6 — Samsung, at all
+
+| | |
+| :---- | :---- |
+| **Where** | A Samsung from 2020 or later, with the `.wgt` signed for it |
+| **What to look at** | Whether it installs, opens, and plays a channel and a film |
+| **Passes if** | It does, and Back leaves it from Home |
+| **Fails if** | Anything else. It has never run on a set |
 
 ---
 

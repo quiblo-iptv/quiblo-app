@@ -21,6 +21,7 @@ package dev.quiblo.tv.ui.common
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -64,7 +65,7 @@ class TvFormButtonsTest {
 
     @Test
     fun `down from the password lands on save`() {
-        show { TvAddSourceForm(FocusRequester(), { _, _ -> true }, { _, _, _, _ -> true }, onCancel = {}) }
+        show { TvAddSourceForm(remember { FocusRequester() }, { _, _ -> true }, { _, _, _, _ -> true }, onCancel = {}) }
         leave("Password (Xtream only)", Key.DirectionDown)
 
         compose.onNodeWithText("Save").assertIsFocused()
@@ -72,7 +73,7 @@ class TvFormButtonsTest {
 
     @Test
     fun `right from save is still the button beside it`() {
-        show { TvAddSourceForm(FocusRequester(), { _, _ -> true }, { _, _, _, _ -> true }, onCancel = {}) }
+        show { TvAddSourceForm(remember { FocusRequester() }, { _, _ -> true }, { _, _, _, _ -> true }, onCancel = {}) }
         leave("Password (Xtream only)", Key.DirectionDown)
         press(Key.DirectionRight)
 
@@ -83,7 +84,7 @@ class TvFormButtonsTest {
     fun `down from the address of a playlist being changed lands on save`() {
         show {
             TvEditSourceForm(
-                focusRequester = FocusRequester(),
+                focusRequester = remember { FocusRequester() },
                 initialName = "Home",
                 initialUrl = "http://example.invalid/list.m3u",
                 initialUsername = "",

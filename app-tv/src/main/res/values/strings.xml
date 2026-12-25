@@ -96,6 +96,7 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_setup_step_scan">2. Point its camera at the code and open the link.</string>
     <string name="tv_setup_step_save">3. Fill the page in and press Save. This screen carries on by itself.</string>
     <string name="tv_setup_private">What you type goes straight from your phone to this television and nowhere else. The code stops working as soon as you leave this screen.</string>
+    <string name="tv_setup_page_blocked">If the page does not open, allow your phone’s browser Nearby devices (Android) or Local Network (iPhone), or try another browser.</string>
     <string name="tv_setup_no_network">This television is not on a home network your phone can reach. Connect it to your Wi-Fi or router, or type the details here.</string>
     <string name="tv_setup_not_allowed">Without permission to use the local network, your phone cannot reach this television. You can type the details here.</string>
     <string name="tv_setup_type_instead">Type it here instead</string>

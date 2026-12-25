@@ -149,6 +149,7 @@ export function PhoneSetup({ onForm, onTypeInstead }: { onForm: (form: SetupForm
           <p>{t('tv_setup_step_scan')}</p>
           <p>{t('tv_setup_step_save')}</p>
           <p class="quiet">{t('web_setup_private')}</p>
+          <p class="quiet">{t('tv_setup_page_blocked')}</p>
         </>
       )}
       <div ref={chips} class="chips">
@@ -238,6 +239,7 @@ export function PhoneRemoteScreen() {
                 : own?.isKept ? 'web_phone_remote_kept' : 'web_phone_remote_on')}
             </p>
           )}
+          {face === 'waiting' && <p class="quiet">{t('tv_setup_page_blocked')}</p>}
           <div class="chips">
             {face === 'shut' && <Chip label={t('web_phone_door_allow')} selected first onPress={allow} />}
             {face === 'on' && (

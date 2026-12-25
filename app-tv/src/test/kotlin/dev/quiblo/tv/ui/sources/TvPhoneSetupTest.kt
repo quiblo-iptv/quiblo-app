@@ -60,6 +60,7 @@ class TvPhoneSetupTest {
         }
         compose.onNodeWithContentDescription(CODE).assertIsDisplayed()
         compose.onNodeWithText("same Wi-Fi", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Nearby devices", substring = true).assertIsDisplayed()
     }
 
     @Test

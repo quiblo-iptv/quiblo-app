@@ -114,6 +114,8 @@ internal fun TvPhoneSetup(
                     Line(stringResource(R.string.tv_setup_step_scan))
                     Line(stringResource(R.string.tv_setup_step_save))
                     Line(stringResource(R.string.tv_setup_private), isQuiet = true)
+                    // Android 17 and iOS keep a browser off the home network, and the browser does not say so.
+                    Line(stringResource(R.string.tv_setup_page_blocked), isQuiet = true)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {

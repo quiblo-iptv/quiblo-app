@@ -188,4 +188,53 @@ class BackupRepositoryTest {
         assertEquals(0, success.sourcesRestored)
         assertEquals(1, sources.rows.size)
     }
+
+    /** Two accounts with one provider have one address, and the second was dropped (`BUG-136`). */
+    @Test
+    fun `two accounts on one panel are two sources, each with its own favourites and format`() = runTest {
+        val other = xtreamSource.copy(id = 2L, name = "Second", liveFormat = "HLS")
+        val sources = FakeSourceDao(listOf(xtreamSource, other))
+        val favorites = FakeFavoriteDao(listOf(favorite(1L, "xtream-live-1"), favorite(2L, "xtream-live-2")))
+        val json = BackupRepository(sources, favorites, fakeProfiles()).export()
+
+        val fresh = FakeSourceDao(listOf(xtreamSource.copy(id = 40L)))
+        val restored = FakeFavoriteDao()
+        val result = BackupRepository(fresh, restored, fakeProfiles()).import(json)
+
+        val success = assertInstanceOf(ImportResult.Success::class.java, result)
+        assertEquals(listOf("Second"), success.credentialsNeeded, "the first is configured here already")
+        val second = fresh.rows.single { it.name == "Second" }
+        assertEquals("HLS", second.liveFormat)
+        assertEquals(
+            setOf(40L to "xtream-live-1", second.id to "xtream-live-2"),
+            restored.rows.map { it.sourceId to it.stableKey }.toSet(),
+        )
+    }
+
+    /** A file from before the number was in it: every favourite belongs to the first, as it did. */
+    @Test
+    fun `a file from an older version is still read`() = runTest {
+        val old = """
+            {
+              "schema_version": 1,
+              "exported_at_epoch_millis": 1,
+              "sources": [
+                {"name":"X","kind":"M3U","url":"http://a.invalid/x.m3u","created_at_epoch_millis":1}
+              ],
+              "favorites": [
+                {"source_url":"http://a.invalid/x.m3u","stable_key":"k","favorited_at_epoch_millis":2}
+              ]
+            }
+        """.trimIndent()
+        val sources = FakeSourceDao()
+        val favorites = FakeFavoriteDao()
+
+        BackupRepository(sources, favorites, fakeProfiles()).import(old)
+
+        assertEquals("AUTO", sources.rows.single().liveFormat)
+        assertEquals("k", favorites.rows.single().stableKey)
+    }
+
+    private fun favorite(sourceId: Long, stableKey: String) =
+        FavoriteEntity(sourceId = sourceId, stableKey = stableKey, favoritedAtEpochMillis = 9L, profileId = 1L)
 }

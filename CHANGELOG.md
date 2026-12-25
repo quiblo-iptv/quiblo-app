@@ -161,6 +161,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   longer written down under the next one's name.
 - **A popular film named after a year, such as *Wonder Woman 1984*, is found in the catalogue
   (`BUG-135`).**
+- **A backup brings back both accounts of two with the same provider (`BUG-136`),** each with its
+  own favourites, and the live format chosen for each.
 
 ### Added
 

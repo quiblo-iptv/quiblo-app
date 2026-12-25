@@ -75,6 +75,9 @@ data class BackupSource(
      */
     @SerialName("requires_credentials")
     val requiresCredentials: Boolean = false,
+    /** `LiveFormat` by name. Files from before `BUG-136` do not say, and get what a new source gets. */
+    @SerialName("live_format")
+    val liveFormat: String = "AUTO",
 )
 
 /**
@@ -91,4 +94,12 @@ data class BackupFavorite(
     val stableKey: String,
     @SerialName("favorited_at_epoch_millis")
     val favoritedAtEpochMillis: Long,
+    /**
+     * Which of the sources with this address, counted from 0 in the order the file lists them.
+     *
+     * Two accounts with one provider have the same address, and that is all the file says to tell
+     * sources apart: there is no user name in it, on purpose (`BUG-136`).
+     */
+    @SerialName("source_number")
+    val sourceNumber: Int = 0,
 )

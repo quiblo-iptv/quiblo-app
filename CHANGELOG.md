@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.39.1
+
 ### Fixed
 
 - **A Back button for the mouse (`BUG-142`).** On Windows, macOS, Linux and in a browser everything could be

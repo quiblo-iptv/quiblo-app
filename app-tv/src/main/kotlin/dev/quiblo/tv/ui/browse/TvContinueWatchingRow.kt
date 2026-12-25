@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import dev.quiblo.core.common.cleanedForDisplay
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.focusFrame
@@ -204,25 +205,17 @@ private fun ContinueTile(
                     .focusFrame(isFocused, RoundedCornerShape(8.dp)),
             ) {
                 if (artworkUrl.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Movie,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.35f),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
+                    Placeholder()
                 } else {
                     SubcomposeAsyncImage(
                         model = artworkUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                        // A provider's artwork is an address, and a good part of them answer with
+                        // nothing (`BUG-139`).
+                        loading = { Placeholder() },
+                        error = { Placeholder() },
                     )
                 }
 
@@ -252,7 +245,7 @@ private fun ContinueTile(
                 text = if (isArmed) {
                     stringResource(R.string.tv_continue_remove_confirm)
                 } else {
-                    entry.title
+                    entry.title.cleanedForDisplay()
                 },
                 color = if (isArmed) {
                     Color(0xFFFF8A80)
@@ -284,6 +277,24 @@ private fun ContinueTile(
                 )
             }
         }
+    }
+}
+
+/** What a tile without artwork is, so that there is something under the name and around the progress. */
+@Composable
+private fun Placeholder() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Movie,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.35f),
+            modifier = Modifier.size(28.dp),
+        )
     }
 }
 

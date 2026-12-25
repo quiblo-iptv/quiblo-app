@@ -167,6 +167,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   and a category with nothing else in it is not offered.
 - **A playlist that was mistyped no longer hides the right one (`BUG-138`).** The failed one was
   kept in front, and every screen was empty although the second had loaded.
+- ***Continue watching* names a film as the other rows do (`BUG-139`),** and on a television a film
+  whose artwork does not load has a tile again, not only a progress bar.
 
 ### Added
 

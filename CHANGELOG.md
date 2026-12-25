@@ -20,6 +20,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A Back button for the mouse (`BUG-142`).** On Windows, macOS, Linux and in a browser everything could be
   opened with a click and left only with Escape. There is a round button at the top left now, on every
   screen that has something behind it, and in the player beside the other controls.
+- **The opening has its sound everywhere (`BUG-143`).** It was silent on computers, LG and Samsung. A browser may
+  still keep it silent until you have clicked something.
 
 ## 0.39.0
 

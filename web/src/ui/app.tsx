@@ -27,6 +27,7 @@ import { SeriesScreen } from './series'
 import { SettingsScreen } from './settings'
 import { Shell } from './shell'
 import { SourcesScreen } from './sources'
+import { hush } from './sting'
 import { UpdatePrompt } from './update'
 
 /** The app: splash, terms, who is watching, and then the tabs with whatever is open on top of them (`TvApp.kt`). */
@@ -88,7 +89,10 @@ function Signed({ profile }: { profile: Profile }) {
 
   const returned = useRef<PlayRequest | null>(null)
   const navigation = useMemo<Navigation>(() => {
-    const push = (overlay: Overlay) => setStack((it) => [...it, overlay])
+    const push = (overlay: Overlay) => {
+      if (overlay.kind === 'playing') hush()
+      setStack((it) => [...it, overlay])
+    }
     return {
       push,
       pop: () => setStack((it) => {

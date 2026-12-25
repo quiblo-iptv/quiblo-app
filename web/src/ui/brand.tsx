@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
+import { startSting } from './sting'
 import { rem } from './units'
 
 /** The mark: `QuibloMark.kt`, whose numbers these are. [lit] turns the light in its screen on. */
@@ -53,6 +54,8 @@ export function Wordmark({ height }: { height: number }) {
 export function Splash({ version, ready, onDone }: { version: string; ready: boolean; onDone: () => void }) {
   const [isLeaving, setLeaving] = useState(false)
   const started = useRef(Date.now())
+  const sting = useRef<ReturnType<typeof startSting> | null>(null)
+  useEffect(() => { sting.current = startSting() }, [])
   useEffect(() => {
     if (isLeaving) return
     const passed = Date.now() - started.current
@@ -62,6 +65,7 @@ export function Splash({ version, ready, onDone }: { version: string; ready: boo
   }, [ready, isLeaving])
   useEffect(() => {
     if (!isLeaving) return
+    sting.current?.dive()
     const timer = setTimeout(onDone, DIVE)
     return () => clearTimeout(timer)
   }, [isLeaving])
@@ -75,7 +79,8 @@ export function Splash({ version, ready, onDone }: { version: string; ready: boo
 
 const SHORTEST = 1600
 const LONGEST = 5000
-const DIVE = 450
+/** Android's, because the second clip lands at the end of it. `.splash` in the stylesheet has the same. */
+const DIVE = 700
 
 // --- Faces ------------------------------------------------------------------------------------------------------
 

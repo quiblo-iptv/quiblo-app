@@ -23,4 +23,4 @@ Two emulators with emulated Bluetooth on 2026-12-25: Quiblo on Android TV, and Q
 8. The same with a real phone and a real Android TV.
    **NOT RUN.**
 9. The same with a real phone and the desktop program on Windows.
-   **NOT RUN.** The program's radio starts on this computer.
+   **PASSED** by the owner on 2026-12-25, with a phone on Android 17 and a debug build of both.

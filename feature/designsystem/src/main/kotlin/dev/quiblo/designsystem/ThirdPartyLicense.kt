@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package dev.quiblo.feature.settings
+package dev.quiblo.designsystem
 
 /**
  * One third-party component shipped inside the APK.

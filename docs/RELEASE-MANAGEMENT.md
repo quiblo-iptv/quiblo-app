@@ -232,10 +232,10 @@ can bypass the rule is the account that will bypass it at midnight.
 ### Naming a version other than the next patch
 
 The automatic bump moves the patch. To release a minor, a major, or any pre-release, **set the
-version in both `app/build.gradle.kts` and `app-tv/build.gradle.kts` in the pull request
+version in `app/build.gradle.kts`, `app-tv/build.gradle.kts` and `app-remote/build.gradle.kts` in the pull request
 itself.** The workflow starts from what it finds and publishes **one step past it**, so what
 you write is the version *before* the one you want: `0.9.0` to release `0.10.0`, `1.0.0-beta.0`
-to release `1.0.0-beta.1`. The two application ids are asserted equal before anything is
+to release `1.0.0-beta.1`. The three applications are asserted equal before anything is
 written, because they are released together under one tag.
 
 ### The pre-release lane

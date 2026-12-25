@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quiblo.designsystem.THIRD_PARTY_LICENSES
 import org.koin.androidx.compose.koinViewModel
 
 /**

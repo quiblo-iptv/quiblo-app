@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Quiblo — a free, open source IPTV player.
+  Copyright (C) 2026 The Quiblo Authors
+  Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+-->
+<resources>
+    <string name="app_name">Quiblo Remote</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="allow_intro">This phone can be the remote and the keyboard of Quiblo on a television or a computer. It talks to it over Bluetooth, and needs no Wi-Fi.</string>
+    <string name="allow_why">Android calls this “nearby devices”. The app looks for Quiblo and for nothing else, and it cannot go online at all.</string>
+    <string name="allow_button">Allow Bluetooth</string>
+    <string name="allow_refused">Android did not give the permission. If it no longer asks, you can allow it in the system’s settings for Quiblo Remote.</string>
+    <string name="allow_open_settings">Open settings</string>
+    <string name="bluetooth_off">Bluetooth is off.</string>
+    <string name="bluetooth_turn_on">Turn on Bluetooth</string>
+    <string name="bluetooth_none">This phone has no Bluetooth that this app can use.</string>
+
+    <string name="find_yours">Yours</string>
+    <string name="find_near">Near you</string>
+    <string name="find_connect">Tap to connect</string>
+    <string name="find_awaited">Looking for it…</string>
+    <string name="find_away">Not near, or Quiblo is not open there</string>
+    <string name="find_looking">Looking for Quiblo…</string>
+    <string name="find_help">On the television or the computer, open Quiblo, then Settings, then Quiblo Remote. Leave that page open and it shows up here.</string>
+    <string name="find_forget">Forget %1$s</string>
+    <string name="find_forget_question">Forget %1$s?</string>
+    <string name="find_forget_detail">To use it again, you compare a number on both screens as you did the first time.</string>
+    <string name="find_forget_yes">Forget</string>
+    <string name="find_other">LG, Samsung, or no Quiblo at all</string>
+    <string name="find_other_detail">There, this phone can be a Bluetooth keyboard. It types English letters only.</string>
+    <string name="find_licences">Free software, GPLv3 · %1$s</string>
+
+    <string name="notice_lost">%1$s did not answer. Go nearer to it and tap it again.</string>
+    <string name="notice_refused">Somebody said no on %1$s.</string>
+    <string name="notice_not_waiting">%1$s does not know this phone. Open Settings, then Quiblo Remote there, and tap it here again.</string>
+    <string name="notice_other_version">%1$s and this app are too far apart in age. Bring both up to date.</string>
+
+    <string name="connecting">Connecting to %1$s…</string>
+
+    <string name="compare_question">Is this number on %1$s too?</string>
+    <string name="compare_detail">Say no if it shows another one, or none.</string>
+    <string name="compare_yes">Yes, the same number</string>
+    <string name="compare_no">No</string>
+    <string name="compare_wait">Now say yes on %1$s.</string>
+
+    <string name="pad_others">Other televisions</string>
+    <string name="pad_type">Type on the television</string>
+    <string name="pad_erase">Erase a letter</string>
+    <string name="pad_up">Up</string>
+    <string name="pad_down">Down</string>
+    <string name="pad_left">Left</string>
+    <string name="pad_right">Right</string>
+    <string name="pad_ok">OK</string>
+    <string name="pad_back">Back</string>
+    <string name="pad_rewind">Rewind</string>
+    <string name="pad_play_pause">Play or pause</string>
+    <string name="pad_forward">Fast forward</string>
+    <string name="pad_volume">Vol</string>
+    <string name="pad_volume_down">Volume down</string>
+    <string name="pad_volume_up">Volume up</string>
+    <string name="pad_mute">Mute</string>
+    <string name="pad_channel">Ch</string>
+    <string name="pad_channel_down">Previous channel</string>
+    <string name="pad_channel_up">Next channel</string>
+
+    <string name="keyboard_title">Bluetooth keyboard</string>
+
+    <string name="licences_title">Free software</string>
+    <string name="licences_body">Quiblo Remote %1$s comes with no warranty, and under the GNU General Public License v3.0 or later you may use it, study it, change it and share it.</string>
+    <string name="licences_source">Source code</string>
+    <string name="licences_others">What Quiblo’s Android apps are built with</string>
+</resources>

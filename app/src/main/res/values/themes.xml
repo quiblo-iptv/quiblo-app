@@ -4,7 +4,7 @@
   Copyright (C) 2026 The Quiblo Authors
   Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 
-  The real theming lives in Compose (ui/theme/Theme.kt). This XML theme exists only to
+  The real theming lives in Compose (QuibloTheme in :feature:designsystem). This XML theme exists only to
   style the window before Compose takes over, avoiding a flash of the platform default.
 -->
 <resources>

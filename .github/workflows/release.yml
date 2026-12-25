@@ -87,9 +87,9 @@ jobs:
           QUIBLO_KEYSTORE_PASSWORD: ${{ secrets.QUIBLO_KEYSTORE_PASSWORD }}
           QUIBLO_KEY_ALIAS: ${{ secrets.QUIBLO_KEY_ALIAS }}
           QUIBLO_KEY_PASSWORD: ${{ secrets.QUIBLO_KEY_PASSWORD }}
-        # Two APKs, two application ids, one key. They are separate installs — a user may
-        # have both — so the release ships both or it ships neither.
-        run: ./gradlew :app:assembleRelease :app-tv:assembleRelease
+        # Three APKs, three application ids, one key. They are separate installs — a user may
+        # have all of them — so the release ships every one or it ships none.
+        run: ./gradlew :app:assembleRelease :app-tv:assembleRelease :app-remote:assembleRelease
 
       - name: Remove keystore
         if: always()
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           LIMIT=$((25 * 1000 * 1000))
-          for DIR in app app-tv; do
+          for DIR in app app-tv app-remote; do
             APK=$(find "$DIR/build/outputs/apk/release" -name '*.apk' ! -name '*unsigned*' | head -n 1)
             if [ -z "$APK" ]; then
               echo "::error::No signed APK was produced for :$DIR."
@@ -117,16 +117,17 @@ jobs:
             fi
           done
 
-      # Named apart so the two are never confused on the releases page: installing the
+      # Named apart so they are never confused on the releases page: installing the
       # phone APK on a television gets you an app the launcher will not show.
       - name: Name and checksum
         run: |
           set -euo pipefail
           TAG="${{ inputs.tag || github.ref_name }}"
-          for DIR in app app-tv; do
+          for DIR in app app-tv app-remote; do
             case "$DIR" in
               app) NAME="quiblo-${TAG}.apk" ;;
               app-tv) NAME="quiblo-tv-${TAG}.apk" ;;
+              app-remote) NAME="quiblo-remote-${TAG}.apk" ;;
             esac
             cd "$GITHUB_WORKSPACE/$DIR/build/outputs/apk/release"
             APK=$(find . -name '*.apk' ! -name '*unsigned*' ! -name 'quiblo*' | head -n 1)
@@ -205,6 +206,8 @@ jobs:
             app/build/outputs/apk/release/quiblo-*.apk.sha256
             app-tv/build/outputs/apk/release/quiblo-tv-*.apk
             app-tv/build/outputs/apk/release/quiblo-tv-*.apk.sha256
+            app-remote/build/outputs/apk/release/quiblo-remote-*.apk
+            app-remote/build/outputs/apk/release/quiblo-remote-*.apk.sha256
 
   # The packages for LG and Samsung, added to the release once it is out (`FREEZE.md` Amendment 15).
   #

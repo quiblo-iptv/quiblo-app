@@ -43,7 +43,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
-import dev.quiblo.feature.settings.THIRD_PARTY_LICENSES
+import dev.quiblo.designsystem.THIRD_PARTY_LICENSES
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

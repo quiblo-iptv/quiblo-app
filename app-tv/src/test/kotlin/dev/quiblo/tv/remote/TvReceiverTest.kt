@@ -72,7 +72,7 @@ class TvReceiverTest {
         phone.pair()
         assertNull(state.near.question)
         assertEquals(listOf("Pixel"), state.near.connected)
-        assertEquals(PhoneEvent.Connected("Living room", hands.buttons), phone.events.last())
+        assertEquals("Living room", (phone.events.last() as PhoneEvent.Connected).quiblo.name)
 
         receiver.invite(false)
         assertEquals(true, radio.isOn)

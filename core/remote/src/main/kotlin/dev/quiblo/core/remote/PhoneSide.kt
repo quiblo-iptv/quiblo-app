@@ -26,7 +26,7 @@ class KnownQuiblo(val id: ByteArray, val name: String, val key: SharedKey)
 
 sealed interface PhoneEvent {
     /** Quiblo is there and the two do not know each other. Whoever holds the phone may want to change that. */
-    data class Met(val name: String) : PhoneEvent
+    class Met(val quiblo: QuibloCard) : PhoneEvent
 
     /** [number] is on both screens, and both ask whether it is the same. The answer here is [PhoneSide.confirm]. */
     data class Compare(val number: String) : PhoneEvent
@@ -34,8 +34,8 @@ sealed interface PhoneEvent {
     /** To be remembered. */
     class Paired(val quiblo: KnownQuiblo) : PhoneEvent
 
-    /** [name] comes from somebody who has the key, unlike the one a television is found under. */
-    data class Connected(val name: String, val buttons: Set<RemoteButton>) : PhoneEvent
+    /** The name comes from somebody who has the key, unlike the one that comes with [Met]. */
+    class Connected(val quiblo: QuibloCard) : PhoneEvent
 
     /** Somebody said no at the television. */
     data object Refused : PhoneEvent
@@ -126,7 +126,7 @@ class PhoneSide(
     }
 
     private fun pairOrLeave(): Heard<PhoneEvent> =
-        if (mayPair) Heard(pair()) else Heard(event = PhoneEvent.Met(quiblo?.name.orEmpty()), isOver = true)
+        if (mayPair) Heard(pair()) else Heard(event = PhoneEvent.Met(quiblo ?: throw NoSense()), isOver = true)
 
     private fun pair(): ByteArray {
         val mine = Pairing(chance.keyPair(), chance.nonce())
@@ -160,12 +160,13 @@ class PhoneSide(
 
     private fun opened(message: Message): Heard<PhoneEvent> {
         val (key, nonce) = opening ?: throw NoSense()
+        val met = quiblo ?: throw NoSense()
         opening = null
         val both = key.session(nonce, message.take(RemoteProtocol.NONCE_BYTES))
         // Whoever took the television's place cannot make this, and hears not one press.
         val name = both.toPhone.open(message.rest())
         session = both
-        return Heard(seal(Press.Here), PhoneEvent.Connected(String(name), quiblo?.buttons.orEmpty()))
+        return Heard(seal(Press.Here), PhoneEvent.Connected(QuibloCard(met.id, String(name), met.buttons)))
     }
 
     private class Pairing(val keys: KeyPair, val nonce: ByteArray)

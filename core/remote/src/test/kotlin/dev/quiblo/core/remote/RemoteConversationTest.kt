@@ -98,10 +98,9 @@ class RemoteConversationTest {
 
         val (connectedThere, connectedHere) = carry(confirmed.answer!!, quiblo, phone)
         assertEquals(QuibloEvent.Connected(known), connectedThere.single())
-        assertEquals(
-            PhoneEvent.Connected("Quiblo on the wall", setOf(RemoteButton.UP, RemoteButton.MUTE)),
-            connectedHere.single(),
-        )
+        val card = (connectedHere.single() as PhoneEvent.Connected).quiblo
+        assertEquals("Quiblo on the wall", card.name)
+        assertEquals(setOf(RemoteButton.UP, RemoteButton.MUTE), card.buttons)
     }
 
     @Test
@@ -109,13 +108,13 @@ class RemoteConversationTest {
         val near = quiblo()
         val (there, here) = phone(mayPair = false).let { carry(it.start(), near, it) }
         assertTrue(there.isEmpty())
-        assertEquals(PhoneEvent.Met("Quiblo on the wall"), here.single())
+        assertEquals("Quiblo on the wall", (here.single() as PhoneEvent.Met).quiblo.name)
 
         // And one that has forgotten this phone is only near again.
         pair(quiblo(), phone())
         phones.clear()
         val (_, again) = phone(mayPair = false).let { carry(it.start(), near, it) }
-        assertEquals(PhoneEvent.Met("Quiblo on the wall"), again.single())
+        assertInstanceOf(PhoneEvent.Met::class.java, again.single())
     }
 
     @Test

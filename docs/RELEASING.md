@@ -42,13 +42,13 @@ keyPassword=…
 Then:
 
 ```bash
-./gradlew :app:assembleRelease :app-tv:assembleRelease
+./gradlew :app:assembleRelease :app-tv:assembleRelease :app-remote:assembleRelease
 ```
 
-**A release is two APKs, and previews beside them.** `:app` is the phone app (`dev.quiblo.player`), `:app-tv` is the
-television app (`dev.quiblo.tv`). They are separate application ids, not flavours: two
-installs, two databases, and a user may well have both. Both are signed with the same key —
-losing it loses the upgrade path for both.
+**A release is three APKs, and previews beside them.** `:app` is the phone app (`dev.quiblo.player`), `:app-tv` is the
+television app (`dev.quiblo.tv`), `:app-remote` is Quiblo Remote (`dev.quiblo.remote`). They are separate application
+ids, not flavours: separate installs, separate data, and a user may well have all of them. They are signed with the
+same key — losing it loses the upgrade path for every one.
 
 Without those values the build still succeeds and produces `app-release-unsigned.apk`. It
 is never signed with the debug key as a fallback: an APK silently signed with a throwaway
@@ -99,14 +99,15 @@ does running it from the Actions tab with a tag as input — both remain for a r
 to be cut from somewhere other than the head of `main`. Those two paths run the full gate
 first; the merge path does not, because it has just run it on the same tree.
 
-`release.yml` builds, assembles both signed releases, enforces the 25 MB budget (AC-NFR-02)
-on each, attaches all four files, and **publishes** the release. A second job then builds `web/` and adds the
+`release.yml` builds, assembles the three signed releases, enforces the 25 MB budget (AC-NFR-02)
+on each, attaches all six files, and **publishes** the release. A second job then builds `web/` and adds the
 packages for LG and Samsung. It cannot hold the APKs back: by then they are out.
 
 | Asset | What it is |
 |---|---|
 | `quiblo-<tag>.apk` | Phone and tablet, `dev.quiblo.player` |
 | `quiblo-tv-<tag>.apk` | Android TV / Google TV, `dev.quiblo.tv` |
+| `quiblo-remote-<tag>.apk` | Quiblo Remote for phones, `dev.quiblo.remote` |
 | `quiblo-webos-<tag>.ipk` | LG televisions, a preview |
 | `quiblo-tizen-<tag>-unsigned.wgt` | Samsung televisions, a preview. Whoever installs it signs it |
 | `quiblo-desktop-<tag>-…` | Windows, macOS and Linux, a preview. **Only when `desktop.yml` was run for it** |
@@ -122,8 +123,8 @@ gh workflow run desktop.yml -f tag=v1.2.3
 ```
 
 They are added to that release. Nothing is signed: a certificate that Windows and Apple know costs money every year.
-`web/package.json` holds the version of everything in `web/`. The bump above writes it with the other two, and a test
-fails when they differ.
+`web/package.json` holds the version of everything in `web/`. The bump above writes it with the Android apps', and a
+test fails when they differ.
 
 The names differ because the artefacts are not interchangeable, and the failure is quiet:
 the phone APK installs happily on a television and then never appears in its launcher,
@@ -178,7 +179,7 @@ Since a merge publishes, this is a checklist for the pull request rather than fo
 Steps 1 and 2 of the old list are now the workflow's job — the gate proves the build, and the
 bump is automatic — which leaves the ones no runner can do:
 
-1. Both signed release APKs have been installed **over** a previous release and launched —
+1. The signed release APKs have been installed **over** a previous release and launched —
    R8 breaks reflection at runtime, not at build time, so a green build proves nothing
    about whether the app starts. `:app-tv` depends on the `:feature:*` modules for their
    ViewModels only, so it is the build most likely to have been shrunk too far.

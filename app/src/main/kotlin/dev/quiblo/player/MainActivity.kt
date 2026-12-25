@@ -38,11 +38,11 @@ import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.model.Appearance
 import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.QuibloSplashScreen
+import dev.quiblo.designsystem.phone.QuibloTheme
 import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.player.ui.ConsentGate
 import dev.quiblo.player.ui.ProfileGate
 import dev.quiblo.player.ui.QuibloApp
-import dev.quiblo.player.ui.theme.QuibloTheme
 import org.koin.android.ext.android.inject
 
 /**

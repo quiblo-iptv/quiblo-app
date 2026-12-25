@@ -43,6 +43,14 @@ asks for that rule before it shows the first code: it starts itself once more as
 another program to Windows and asks again. To take the rule away:
 `netsh advfirewall firewall delete rule name=Quiblo`, as an administrator.
 
+## Quiblo Remote
+
+On Windows the program is a Bluetooth receiver of its own for the phone app Quiblo Remote: `src/bluetooth.rs` is the
+radio, and `bridge/src/remote.rs` is what the two say to each other. It is the same language as `:core:remote` speaks in
+Kotlin, and both are tested against one recorded conversation. The radio is on only once a phone is known, or while the
+page for a new one is open. On Linux and macOS nobody has written it yet (`src/no_bluetooth.rs`), and the QR code is
+there.
+
 ## The frame of the window
 
 On Windows and Linux the app draws the top of its window itself (`web/src/ui/frame.tsx`) and the program does what was

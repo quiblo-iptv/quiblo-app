@@ -95,7 +95,9 @@ import dev.quiblo.core.model.MaxBitrateCap
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.SeekInterval
+import dev.quiblo.designsystem.THIRD_PARTY_LICENSES
 import dev.quiblo.designsystem.TMDB_API_KEY_URL
+import dev.quiblo.designsystem.ThirdPartyLicense
 import dev.quiblo.designsystem.openLink
 import dev.quiblo.feature.browse.labelRes
 import dev.quiblo.feature.player.headline
@@ -105,8 +107,6 @@ import dev.quiblo.feature.settings.BackupUiState
 import dev.quiblo.feature.settings.PlaybackLogViewModel
 import dev.quiblo.feature.settings.ProfilesViewModel
 import dev.quiblo.feature.settings.SettingsViewModel
-import dev.quiblo.feature.settings.THIRD_PARTY_LICENSES
-import dev.quiblo.feature.settings.ThirdPartyLicense
 import dev.quiblo.feature.settings.TmdbCheck
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R

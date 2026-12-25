@@ -783,3 +783,42 @@ alone, for TCP, and for devices on the same network.
 as an administrator: what does is a second start that adds the rule and ends.
 
 AC-REMOTE-07 is added to `ACCEPTANCE.md`.
+
+### Amendment 19 — Quiblo Remote, a third Android app, and Quiblo's own Bluetooth receiver (2026-12-25)
+
+**Ships in.** The next release.
+**Release class.** Minor (`FEAT-052`).
+
+**Decision.** `:app-remote` is a small phone app that is a remote and a keyboard and nothing else. It talks over Bluetooth
+to a receiver inside Quiblo: on Android TV, and in the desktop program on Windows. Its APK is on the releases page
+beside the other two, with the same version and the same key.
+
+**Rationale.** Amendment 16's two ways each stop somewhere. The QR code needs a network that lets the phone through,
+and not every home, browser or firewall does. The Bluetooth keyboard needs nothing, but a keyboard sends keys and not
+letters: it cannot write Arabic, and it types into whatever is open, in Quiblo or not. A receiver of our own takes text
+as text and gives it to Quiblo alone.
+
+**What this amends.**
+
+- **§3, Distribution.** Three APKs and three application ids.
+- **§3, minSdk.** Android 12 for `:app-remote` alone. Before it, Android calls looking for a Bluetooth device
+  *location* and asks for that. A remote that asks where you are is not one we want to publish. Quiblo itself stays on
+  Android 11, on the phone and on the television.
+- **AC-NFR-04.** The television gets the phone's Bluetooth permissions: `BLUETOOTH_CONNECT` and `BLUETOOTH_ADVERTISE`, and
+  on Android 11 alone `BLUETOOTH` and `BLUETOOTH_ADMIN`. Quiblo Remote has `BLUETOOTH_SCAN`, marked as never used for
+  location, beside the first two, and **nothing else: no `INTERNET`**. An app that holds what you type should not be able
+  to send it anywhere, and Android sees to it that this one cannot.
+
+**What does not change.** §2: no server, no account, nothing measured. Nothing about the television or the computer is
+paired in the system's own settings. The QR code stays, for iPhones and for Linux and macOS, and so does the keyboard,
+for LG and Samsung.
+
+**Four constraints, all of them decisions:**
+
+1. **A phone is let in by a number on both screens**, and by a yes on both. Neither side can choose the number, so a third
+   device between them shows another one.
+2. **Every press is sealed** with a key that only the two of them have, and one that was heard and sent again does nothing.
+3. **The radio is on only while Quiblo is open**, and then only once a phone is known or the page for a new one is open.
+4. **What is typed is kept nowhere.** The phone's keyboard is asked not to learn from the field either.
+
+AC-REMOTE-08…12 are added to `ACCEPTANCE.md`.

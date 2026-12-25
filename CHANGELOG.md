@@ -24,6 +24,11 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The desktop program has a frame of its own (`FEAT-051`).** No more bar of the system over a dark
   room: the picture begins at the very top, and three quiet buttons float in the corner. They leave
   with the controls while you watch. On macOS the system's bar stays for now.
+- **Quiblo Remote, an app of its own for your phone (`FEAT-052`).** The arrows, the volume and your
+  own keyboard, in any language. It talks to Quiblo on Android TV and on Windows over Bluetooth: no
+  Wi-Fi, no firewall, nothing to pair in the system's settings. Open *Quiblo Remote* in Quiblo's
+  settings, compare a number once, and from then on it connects by itself. It cannot go online at
+  all. For LG and Samsung it can be a Bluetooth keyboard, with English letters.
 
 ### Fixed
 

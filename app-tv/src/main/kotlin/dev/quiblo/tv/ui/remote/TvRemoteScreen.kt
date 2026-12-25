@@ -110,7 +110,7 @@ internal fun TvRemotePage(
             Question(question, onAnswer, first)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                QrPanel(APP_PAGE.takeIf { state.radio == RadioState.ON })
+                QrPanel(APP_PAGE.takeIf { state.radio != RadioState.NONE })
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.width(QR_TEXT_WIDTH)) {
                     HowItStands(state.radio)
                     Chips {

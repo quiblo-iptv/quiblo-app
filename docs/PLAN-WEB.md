@@ -41,14 +41,16 @@ The app reaches its machine through one interface, `web/src/platform/platform.ts
 | Raw MPEG-TS | mpegts.js | the set's own player | AVPlay | mpegts.js |
 | MP4, MKV | the web view, which has no Dolby | the set's own player | AVPlay | the browser |
 | Keys | a keyboard, a media remote | 461 is Back | `registerKey`, 10009 is Back | a keyboard |
-| Phone as a remote | QR code, any phone's browser | Bluetooth, the Quiblo phone app | Bluetooth, the Quiblo phone app | — |
+| Phone as a remote | Quiblo Remote over Bluetooth (Windows), or a QR code and any phone's browser | Bluetooth keyboard, Quiblo Remote | Bluetooth keyboard, Quiblo Remote | — |
 | Phone for setting up | QR code | Bluetooth keyboard | Bluetooth keyboard | — |
 | Oldest supported | WebView2, WebKitGTK 2.40, macOS 12 | webOS TV 5 (2020, Chromium 68) | Tizen 5.5 (2020, Chromium 69) | development only |
 
 **Why the QR code cannot work on LG and Samsung.** Scanning a code opens a link, and something has to be listening
 at the other end of it. LG's own staff say a webOS app cannot be a server, and Samsung documents no way to be one.
 A server of ours in the middle would do it, and `FREEZE.md` §2 says there is none. Both sets accept a Bluetooth
-keyboard, and an Android phone can be one: that is Amendment 16.
+keyboard, and an Android phone can be one: that is Amendment 16. The receiver
+of Amendment 19 is on Android TV and on Windows only. LG lets an app use Bluetooth from webOS TV 24 on and not on the
+sets before it, and a keyboard works on all of them.
 
 ## 4. Structure
 

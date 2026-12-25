@@ -98,10 +98,11 @@ class TvRemoteScreenTest {
     }
 
     @Test
-    fun `it asks for the permission only when it is pressed`() {
+    fun `it asks for the permission only when it is pressed, and says already where the app is`() {
         state = TvReceiverState(RadioState.NOT_ALLOWED)
         show()
         assertEquals(emptyList<String>(), done)
+        compose.onNodeWithContentDescription("QR code to open on your phone").assertExists()
 
         compose.onNodeWithText("Allow").assertIsFocused()
         press(Key.DirectionCenter)

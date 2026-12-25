@@ -54,6 +54,7 @@ Take the file for your device from [**the latest release**](https://github.com/q
 |---|---|
 | `quiblo-<version>.apk` | Phones and tablets |
 | `quiblo-tv-<version>.apk` | Android TV and Google TV |
+| `quiblo-remote-<version>.apk` | Your phone, **as the remote** of Quiblo on a television or a computer. Android 12 and later |
 | `quiblo-desktop-<version>-…` | Windows, macOS and Linux. **Preview.** Not every release has it |
 | `quiblo-webos-<version>.ipk` | LG televisions from 2020 on. **Preview**, [installed in developer mode](web/webos/README.md) |
 | `quiblo-tizen-<version>-unsigned.wgt` | Samsung televisions from 2020 on. **Preview**, [signed with your own certificate](web/tizen/README.md) |
@@ -63,8 +64,8 @@ desktop program has run on Windows only. If you have one, tell us how it goes. T
 Windows and macOS warn before they open it the first time.
 
 The phone APK installs happily on a television and then never appears in its launcher —
-only the TV build declares a leanback launcher entry. Both are signed with the same key and
-have separate application ids, so you can have both on one device.
+only the TV build declares a leanback launcher entry. All of them are signed with the same key and
+have separate application ids, so you can have them side by side on one device.
 
 Every release also ships a `.sha256` beside each file. Verify before installing:
 
@@ -117,7 +118,8 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
 | **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |
-| **The phone as a remote** | Your Android phone as a Bluetooth remote and keyboard for any television that takes one, with nothing to install on it. LG and Samsung included. For the desktop program, any phone: scan its QR code and the remote opens in the phone's browser |
+| **Quiblo Remote** | A small app of its own for your Android phone: the arrows, the volume, and your own keyboard in any language, Arabic included. It talks to Quiblo on Android TV and on Windows over Bluetooth, with no Wi-Fi and nothing to pair in the system's settings. You compare a number once, and after that it connects by itself |
+| **Other ways to a remote** | For the desktop program, any phone: scan its QR code and the remote opens in the phone's browser. For LG, Samsung and everything else that takes a Bluetooth keyboard, your Android phone can be one, with English letters |
 | **Computers, LG and Samsung** | The television app again as one web app, packaged for each: the same screens, driven with four arrows, OK and Back. Previews for now |
 | **Updates** | No store, so the app asks its own releases page once per launch and offers the newer version if there is one. Silent otherwise, and switchable off. On the television it downloads and verifies the published checksum before installing |
 | **Storage & Privacy** | Entirely on-device with zero telemetry |
@@ -190,12 +192,16 @@ is in [`docs/FREEZE.md`](docs/FREEZE.md) Amendment 13.
 Both of those are verifiable by packet capture on a clean install, and are release criteria
 (AC-NFR-03, AC-UPD-02, AC-UPD-05).
 
-Permissions requested: `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on both apps. The
-last is Android 17's, and you are only asked for it if a playlist is in your own home or you set the
-television up from your phone. The television alone has `REQUEST_INSTALL_PACKAGES`, because it has no
-store to update itself from. The phone alone has Bluetooth, for the remote, asked for on that screen.
-Nothing else: file access goes through the system
-document picker, so no storage permission is needed.
+Permissions requested: `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on the phone and
+the television. The last is Android 17's, and you are only asked for it if a playlist is in your own
+home or you set the television up from your phone. The television alone has `REQUEST_INSTALL_PACKAGES`,
+because it has no store to update itself from. Both have Bluetooth, for the remote, asked for on that
+screen. Nothing else: file access goes through the system document picker, so no storage permission is
+needed.
+
+**Quiblo Remote has Bluetooth and nothing else.** Without `INTERNET`, Android gives it no way to send
+what you type anywhere but to the Quiblo you chose. Every press is sealed with a key that only the two
+of them have.
 
 On a computer, the program listens on the home network only while the code for a phone is on the screen or a phone is
 the remote. What the phone sends is sealed with a key that is only in that code. On Windows it asks you first, once,
@@ -215,9 +221,10 @@ cd quiblo-app
 ./gradlew build detekt lint     # the same gate CI runs
 ./gradlew :app:installDebug     # phone and tablet
 ./gradlew :app-tv:installDebug  # Android TV / Google TV
+./gradlew :app-remote:installDebug  # the remote, on a phone
 ```
 
-Minimum supported device: **Android 11 (API 30)**.
+Minimum supported device: **Android 11 (API 30)**, and Android 12 for the remote.
 
 The app for computers, LG and Samsung is in [`web/`](web/README.md) and needs Node 22, and Rust for the desktop
 program. Nothing of Android's is needed for it.
@@ -227,10 +234,11 @@ program. Nothing of Android's is needed for it.
 > to JDK 25, which detekt cannot run on. Deleting it fixes the build; nothing is wrong with
 > the code.
 
-**There are two apps, and a release ships both APKs.** `:app` is the phone and tablet build
+**There are three apps, and a release ships every APK.** `:app` is the phone and tablet build
 (`dev.quiblo.player`); `:app-tv` is the television build (`dev.quiblo.tv`), with a D-pad
-interface and a leanback launcher entry. They are separate application ids, so both can be
-installed at once, and they share every layer below the UI.
+interface and a leanback launcher entry; `:app-remote` is Quiblo Remote (`dev.quiblo.remote`),
+which plays nothing. They are separate application ids, so all can be installed at once, and the
+first two share every layer below the UI.
 
 ## Architecture
 
@@ -239,7 +247,8 @@ Multi-module Kotlin, Jetpack Compose (Material 3), Media3/ExoPlayer, Room, Ktor,
 ```
 :app                 phone assembly, navigation graph, DI wiring, theme
 :app-tv              television assembly and its D-pad UI
-:core:*              model, common, database, datastore, network, media, data
+:app-remote          Quiblo Remote: finding a Quiblo, the arrows and the keyboard
+:core:*              model, common, database, datastore, network, media, data, remote
 :source:*            api, m3u, xtream, tmdb — the MediaSource abstraction and its implementations
 :feature:*           browse, sources, live, vod, series, player, favorites, settings, remote
 web/                 the television app for everything that is not Android: TypeScript, Preact, Tauri

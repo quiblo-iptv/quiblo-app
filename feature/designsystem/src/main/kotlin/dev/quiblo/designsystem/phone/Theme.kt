@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package dev.quiblo.player.ui.theme
+package dev.quiblo.designsystem.phone
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

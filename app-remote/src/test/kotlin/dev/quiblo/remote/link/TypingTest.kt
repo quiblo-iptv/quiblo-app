@@ -16,28 +16,26 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package dev.quiblo.player.ui.theme
+package dev.quiblo.remote.link
 
-import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-class ThemeTest {
+/** A field on the television that follows one on the phone (FEAT-052). */
+class TypingTest {
 
-    /**
-     * Guards the dark scheme against a partial edit.
-     *
-     * Comparing against the literal ARGB is the only assertion here worth making: a
-     * `Color` constant can never be null, so a not-null check on one passes whatever the
-     * value is.
-     */
     @Test
-    fun `dark theme colours keep their defined ARGB values`() {
-        assertEquals(Color(0xFF0B0C10), QuibloBackgroundDark)
-        // The television's room: the phone's surfaces are the same ink, not a near-miss of it.
-        assertEquals(Color(0xFF0B0C10), QuibloSurfaceDark)
-        assertEquals(Color(0xFF14161D), QuibloSurfaceVariantDark)
-        assertEquals(Color(0xFFF3F1EC), QuibloOnBackgroundDark)
-        assertEquals(Color(0xFFFFB648), QuibloPrimaryDark)
+    fun `only what changed is sent`() {
+        assertEquals(Typing(0, "ة"), Typing.between("قنا", "قناة"))
+        assertEquals(Typing(1, ""), Typing.between("قناة", "قنا"))
+        assertEquals(Typing(2, "lp"), Typing.between("hero", "help"))
+        assertEquals(Typing(0, ""), Typing.between("same", "same"))
+        assertEquals(Typing(4, ""), Typing.between("gone", ""))
+    }
+
+    @Test
+    fun `a letter of two characters is one letter, and is never cut in half`() {
+        assertEquals(Typing(1, ""), Typing.between("a😀", "a"))
+        assertEquals(Typing(1, "😁"), Typing.between("😀", "😁"))
     }
 }

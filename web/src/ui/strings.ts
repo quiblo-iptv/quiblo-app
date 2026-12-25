@@ -9,6 +9,10 @@ import { plurals, words } from './strings.android'
 const own = {
   web_loading: 'Loading',
   web_track: 'Track',
+  web_window_minimize: 'Minimise',
+  web_window_maximize: 'Maximise',
+  web_window_restore: 'Restore',
+  web_window_close: 'Close',
   web_phone_remote: 'Use your phone as the remote',
   web_phone_remote_detail: 'Scan the code with your phone’s camera, on the same Wi-Fi. The page that opens has the arrows, OK, Back and a keyboard.',
   web_phone_remote_on: 'Your phone is the remote now. It stops when you leave this screen or close Quiblo.',

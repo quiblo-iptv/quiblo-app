@@ -16,6 +16,8 @@ import {
   type Request,
   RequestError,
   type Response,
+  type WindowFrame,
+  type WindowSize,
 } from './platform'
 
 /** What Tauri puts in the page. Its own package is a wrapper round these two, so it is not taken. */
@@ -41,6 +43,7 @@ type PhoneEvent =
 export async function createDesktopPlatform(tauri: Tauri = window.__TAURI_INTERNALS__ as Tauri): Promise<Platform> {
   const relays = (await tauri.invoke('relays')) as readonly string[]
   const relay = (url: string) => relayed(relays, url)
+  const size = (await tauri.invoke('window_size')) as WindowSize | null
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'F11') return
     event.preventDefault()
@@ -59,11 +62,36 @@ export async function createDesktopPlatform(tauri: Tauri = window.__TAURI_INTERN
     openOutside: (url) => {
       if (isWeb(url)) void tauri.invoke('open_outside', { url })
     },
+    ...(size && { frame: windowFrame(tauri) }),
     phone: await phoneLink(tauri),
   }
 }
 
 const isWeb = (url: string) => /^https?:\/\//i.test(url)
+
+function windowFrame(tauri: Tauri): WindowFrame {
+  const does = (action: string) => () => void tauri.invoke('frame', { action })
+  return {
+    watch: (onSize) => {
+      let isWatching = true
+      // Each of the three has another size, so none is reached without this.
+      const look = async () => {
+        const size = (await tauri.invoke('window_size')) as WindowSize
+        if (isWatching) onSize(size)
+      }
+      void look()
+      window.addEventListener('resize', look)
+      return () => {
+        isWatching = false
+        window.removeEventListener('resize', look)
+      }
+    },
+    minimize: does('minimize'),
+    toggleMaximized: does('maximize'),
+    close: does('close'),
+    drag: does('drag'),
+  }
+}
 
 // --- Requests --------------------------------------------------------------------------------------------------
 

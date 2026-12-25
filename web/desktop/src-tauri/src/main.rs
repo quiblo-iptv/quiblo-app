@@ -17,11 +17,11 @@ use quiblo_bridge::phone::{PhoneServer, Purpose};
 use quiblo_bridge::relay::Relay;
 use quiblo_bridge::request::{Fetcher, Reason, Request};
 use quiblo_bridge::{api_client, home_address, stream_client};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use tauri::async_runtime::{Mutex, block_on};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, State, Url, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, Url, WebviewWindow, WebviewWindowBuilder};
 
 /// The page's own addresses, on Windows and on the others. In development it is Vite's.
 const ORIGINS: &[&str] = &[
@@ -137,6 +137,45 @@ fn toggle_full_screen(window: WebviewWindow) -> tauri::Result<()> {
     window.set_fullscreen(!window.is_fullscreen()?)
 }
 
+/// Whether the page draws the top of the window (`web/src/ui/frame.tsx`). On a Mac the system goes on doing it.
+const HAS_OWN_FRAME: bool = !cfg!(target_os = "macos");
+
+/// How the window is, for whoever draws its frame, and none where the system does.
+#[tauri::command]
+fn window_size(window: WebviewWindow) -> tauri::Result<Option<&'static str>> {
+    Ok(if !HAS_OWN_FRAME {
+        None
+    } else if window.is_fullscreen()? {
+        Some("full")
+    } else if window.is_maximized()? {
+        Some("maximized")
+    } else {
+        Some("normal")
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FrameAction {
+    Minimize,
+    Maximize,
+    Close,
+    /// Until the button of the mouse is let go.
+    Drag,
+}
+
+/// What somebody did with the frame.
+#[tauri::command]
+fn frame(window: WebviewWindow, action: FrameAction) -> tauri::Result<()> {
+    match action {
+        FrameAction::Minimize => window.minimize(),
+        FrameAction::Maximize if window.is_maximized()? => window.unmaximize(),
+        FrameAction::Maximize => window.maximize(),
+        FrameAction::Close => window.close(),
+        FrameAction::Drag => window.start_dragging(),
+    }
+}
+
 #[tauri::command]
 fn exit(app: AppHandle) {
     app.exit(0);
@@ -168,8 +207,15 @@ fn main() {
             stop_phone,
             open_outside,
             toggle_full_screen,
+            window_size,
+            frame,
             exit
         ])
+        .setup(|app| {
+            let window = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app.handle(), window)?.decorations(!HAS_OWN_FRAME).build()?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("a window");
 }

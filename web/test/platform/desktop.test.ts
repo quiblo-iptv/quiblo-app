@@ -107,6 +107,41 @@ describe('the relay', () => {
   })
 })
 
+describe('the frame of the window', () => {
+  it('is drawn by the app only where the system does not', async () => {
+    expect((await desktop({ window_size: () => null })).platform.frame).toBeUndefined()
+    expect((await desktop({ window_size: () => 'normal' })).platform.frame).toBeDefined()
+  })
+
+  it('tells how the window is each time it has another size, until nobody wants to know', async () => {
+    let size = 'normal'
+    const { platform } = await desktop({ window_size: () => size })
+    const heard: string[] = []
+    const stop = platform.frame?.watch((it) => heard.push(it))
+    await vi.waitFor(() => expect(heard).toEqual(['normal']))
+    size = 'full'
+    window.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() => expect(heard).toEqual(['normal', 'full']))
+    window.dispatchEvent(new Event('resize'))
+    stop?.()
+    window.dispatchEvent(new Event('resize'))
+    await new Promise((done) => setTimeout(done))
+    expect(heard).toHaveLength(2)
+  })
+
+  it('has the program do what was pressed', async () => {
+    const { platform, last } = await desktop({ window_size: () => 'normal' })
+    platform.frame?.minimize()
+    expect(last()).toEqual(['frame', { action: 'minimize' }])
+    platform.frame?.toggleMaximized()
+    expect(last()).toEqual(['frame', { action: 'maximize' }])
+    platform.frame?.drag()
+    expect(last()).toEqual(['frame', { action: 'drag' }])
+    platform.frame?.close()
+    expect(last()).toEqual(['frame', { action: 'close' }])
+  })
+})
+
 describe('the phone', () => {
   async function linked(handlers: PhoneHandlers, link: string | null = 'http://192.168.1.2:3/#key') {
     const program = await desktop({ start_phone: () => link })

@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "stop_phone",
     "open_outside",
     "toggle_full_screen",
+    "window_size",
+    "frame",
     "exit",
 ];
 

@@ -12,6 +12,7 @@ import { AmbientBackdrop, AmbientContext } from './artwork'
 import { Splash } from './brand'
 import { Consent, needsConsent } from './consent'
 import { FilmScreen } from './film'
+import { Frame } from './frame'
 import type { App as AppServices } from './hooks'
 import { AppContext, useLibrary, usePlatform, useTopics } from './hooks'
 import { forgetPlaces } from './lists'
@@ -48,6 +49,7 @@ export function App(services: AppServices) {
         </div>
       )}
       {hasSplash && <Splash version={__VERSION__} ready={isOpen} onDone={() => setSplash(false)} />}
+      {platform.frame && <Frame frame={platform.frame} />}
     </AppContext.Provider>
   )
 }

@@ -43,6 +43,11 @@ asks for that rule before it shows the first code: it starts itself once more as
 another program to Windows and asks again. To take the rule away:
 `netsh advfirewall firewall delete rule name=Quiblo`, as an administrator.
 
+## The frame of the window
+
+On Windows and Linux the app draws the top of its window itself (`web/src/ui/frame.tsx`) and the program does what was
+pressed there (`frame` in `main.rs`). It lies over the screens and takes no room. On macOS the system draws it.
+
 ## It does not open
 
 The window is drawn by a part of the system. When that part is missing or damaged, Quiblo opens this page in your

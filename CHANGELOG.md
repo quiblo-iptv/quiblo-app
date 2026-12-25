@@ -21,6 +21,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   used to keep phones away from the QR code's page without saying so. Quiblo now looks first, and
   when it would, the screen has an *Allow* button. Press it, say Yes to Windows, and the code
   appears. It is for Quiblo alone and for devices on your own network.
+- **The desktop program has a frame of its own (`FEAT-051`).** No more bar of the system over a dark
+  room: the picture begins at the very top, and three quiet buttons float in the corner. They leave
+  with the controls while you watch. On macOS the system's bar stays for now.
 
 ### Fixed
 

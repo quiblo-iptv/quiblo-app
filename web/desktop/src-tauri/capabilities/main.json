@@ -13,6 +13,8 @@
     "allow-stop-phone",
     "allow-open-outside",
     "allow-toggle-full-screen",
+    "allow-window-size",
+    "allow-frame",
     "allow-exit",
     "core:event:allow-listen"
   ]

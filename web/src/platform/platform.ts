@@ -46,8 +46,24 @@ export interface Platform {
   /** Opens an address outside the app. Absent on a television, where there is nowhere to open it. */
   openOutside?(url: string): void
 
+  /** The top of the window, for the app to draw. Absent where the system draws it, and where there is no window. */
+  readonly frame?: WindowFrame
+
   /** A phone as a remote and a keyboard, by a QR code (FEAT-046). Absent where nothing can listen for one. */
   readonly phone?: PhoneLink
+}
+
+export type WindowSize = 'normal' | 'maximized' | 'full'
+
+export interface WindowFrame {
+  /** Tells how the window is, now and each time that changes. Gives the way to stop. */
+  watch(onSize: (size: WindowSize) => void): () => void
+  minimize(): void
+  /** As large as the screen has room for, or back again. */
+  toggleMaximized(): void
+  close(): void
+  /** The window goes with the mouse until its button is let go. */
+  drag(): void
 }
 
 export interface Request {

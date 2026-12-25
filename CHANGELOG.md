@@ -179,6 +179,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **A package for LG televisions (`FEAT-048`), as a preview.** An `.ipk` for sets from 2020 on, on
   the releases page. It is installed in LG's developer mode, and `web/webos/README.md` has the
   steps.
+- **A package for Samsung televisions (`FEAT-049`), as a preview.** A `.wgt` for sets from 2020 on,
+  on the releases page. Samsung wants every app signed with your own certificate, and
+  `web/tizen/README.md` has the steps.
 
 ## 0.37.0
 

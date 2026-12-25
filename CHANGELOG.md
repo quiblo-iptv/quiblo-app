@@ -15,6 +15,12 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **Every release has a file for your computer (`BUG-144`).** 0.39.1 came out without one for Windows, macOS or
+  Linux, so its Back button and its sound never reached the computers they were made for. Here they are, and
+  from now on they come with every release. For Android, LG and Samsung this is 0.39.1 again.
+
 ## 0.39.1
 
 ### Fixed

@@ -27,6 +27,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **The screen with the QR code says what to do when its page does not open (`BUG-140`).** Android
   17 and iPhones can keep your phone's browser away from your own network, and the browser only says
   that it cannot connect. The screen now names the permission to allow.
+- **The light round the search field is the television app's (`BUG-141`).** On computers, LG and
+  Samsung it was a white dash going round. Now it is a point that glows, fades behind itself and
+  flies round the corners.
 
 ## 0.38.0
 

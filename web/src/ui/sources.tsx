@@ -240,7 +240,7 @@ function FormButtons({ save, cancel, onSave, onCancel }: { save: string; cancel:
   return (
     // Entered at Save. Cancel is nearer to the middle of the field above, and would throw away what was just typed.
     <div class="form-buttons" data-group>
-      <div class="glowing"><FocusRow current onPress={onSave}>{save}</FocusRow><Glow radius={10} faint /></div>
+      <div class="glowing"><FocusRow current onPress={onSave}>{save}</FocusRow><Glow radius={10} intensity={0.6} /></div>
       <FocusRow onPress={onCancel}>{cancel}</FocusRow>
     </div>
   )

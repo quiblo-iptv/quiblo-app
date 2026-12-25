@@ -294,9 +294,10 @@ input.field { position: absolute; top: 0; left: 0; user-select: text; -webkit-us
   font-size: 1.5rem; line-height: 2rem; background: rgba(255,255,255,.1); white-space: nowrap; }
 .detail-button.worded { padding: .9rem 1.8rem; }
 .detail-button .icon + span { margin-left: .8rem; }
-.detail-button.primary { background: rgba(255,255,255,.22); font-weight: 600; animation: glow 3.2s ease-in-out infinite; }
-.detail-button:focus { background: #fff; color: #000; font-weight: 600; animation: none; }
-@keyframes glow { 0%, 100% { box-shadow: 0 0 .4rem rgba(255,255,255,.06); } 50% { box-shadow: 0 0 1.4rem rgba(255,255,255,.34); } }
+.detail-button.primary { background: rgba(255,255,255,.22); font-weight: 600; position: relative; }
+.detail-button.primary .glow { opacity: 1; }
+.detail-button.primary:focus .glow { opacity: 0; }
+.detail-button:focus { background: #fff; color: #000; font-weight: 600; }
 .outcome { font-size: 1.4rem; opacity: .75; margin-top: 1rem; }
 .outcome.refused { color: #FF8A80; opacity: 1; }
 .versions { margin-top: 1.4rem; }

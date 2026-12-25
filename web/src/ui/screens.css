@@ -20,11 +20,12 @@
 
 .glowing, .search-field { position: relative; }
 .glow { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .3s; }
-.glow rect { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 16 84; animation: travel 6s linear infinite; }
+.glow rect { fill: none; stroke: #fff; }
+.glow .light { fill: #fff; transform-origin: 0 0; animation: travel 6s linear infinite; }
 .search-field .glow { opacity: 1; }
 .search-field:focus-within .glow { opacity: 0; }
-.glowing:focus-within .glow { opacity: .6; }
-@keyframes travel { to { stroke-dashoffset: -100; } }
+.glowing:focus-within .glow { opacity: 1; }
+@keyframes travel { to { transform: rotate(360deg); } }
 
 /* --- A phone's code ------------------------------------------------------------------------------------------------ */
 .phone-setup { display: flex; align-items: flex-start; }

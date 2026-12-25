@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.39.2
+
 ### Fixed
 
 - **Every release has a file for your computer (`BUG-144`).** 0.39.1 came out without one for Windows, macOS or

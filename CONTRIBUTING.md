@@ -59,6 +59,9 @@ cd quiblo
 That runs compilation, unit tests, detekt, and Android Lint. It must be green before you
 open a PR; CI runs the same thing.
 
+For anything in `web/` you need Node 22 and none of the above. `npm ci && npm run check` there is what CI runs, and
+[`web/CONVENTIONS.md`](web/CONVENTIONS.md) has the rules that are its own.
+
 Useful targets:
 
 ```bash

@@ -77,7 +77,7 @@ web/
 |---|---|---|
 | FEAT-045 | The web app | Every screen of the television app, driven by arrows alone, against the made-up provider |
 | FEAT-046 | The phone as a remote | A browser drives the desktop app from a QR code; the phone app is a Bluetooth remote and keyboard |
-| FEAT-047 | Desktop | An installer that plays HLS, MPEG-TS and MP4 |
+| FEAT-047 | Desktop | An installer that plays HLS, MPEG-TS and MP4. `desktop.yml` makes it, and it has run on Windows only |
 | FEAT-048 | LG webOS | An `.ipk` that `ares-package` accepts |
 | FEAT-049 | Samsung Tizen | A `.wgt` ready to be signed |
 

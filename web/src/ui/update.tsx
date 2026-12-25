@@ -14,6 +14,8 @@ import { t } from './strings'
 /** The public release manifest of this project (`ReleaseChecker.kt`), and the page a person is sent to. */
 const MANIFEST = 'https://api.github.com/repos/quiblo-iptv/quiblo-app/releases/latest'
 export const RELEASES_PAGE = 'https://github.com/quiblo-iptv/quiblo-app/releases/latest'
+/** What `desktop.yml` calls the installers. It is not run for every release. */
+const INSTALLER = 'quiblo-desktop-'
 const TIMEOUT_MILLIS = 15_000
 
 export type UpdateCheck =
@@ -24,8 +26,8 @@ export type UpdateCheck =
 /**
  * Asks which release is the newest, and compares here (AC-UPD-05): what is sent says nothing about who asks.
  *
- * What the release has in it does not matter to this app. It cannot install anything, and only says there is
- * something.
+ * This app cannot install anything and only says that there is something, so a release with nothing for a computer in it
+ * is no news.
  */
 export async function checkForUpdate(platform: Platform): Promise<UpdateCheck> {
   let body: string
@@ -37,15 +39,18 @@ export async function checkForUpdate(platform: Platform): Promise<UpdateCheck> {
     return { kind: 'failed', reason: 'unreachable' }
   }
   let tag: unknown
+  let hasInstaller = false
   try {
-    tag = (JSON.parse(body) as { tag_name?: unknown } | null)?.tag_name
+    const release = JSON.parse(body) as { tag_name?: unknown; assets?: readonly { name?: unknown }[] } | null
+    tag = release?.tag_name
+    hasInstaller = Boolean(release?.assets?.some((it) => typeof it.name === 'string' && it.name.startsWith(INSTALLER)))
   } catch {
     return { kind: 'failed', reason: 'malformed' }
   }
   const latest = typeof tag === 'string' ? parseVersion(tag) : null
   const running = parseVersion(versionNumber(platform.version))
   if (!latest || !running) return { kind: 'failed', reason: 'malformed' }
-  return isNewer(latest, running) ? { kind: 'available', version: tag as string } : { kind: 'current' }
+  return hasInstaller && isNewer(latest, running) ? { kind: 'available', version: tag as string } : { kind: 'current' }
 }
 
 type Version = readonly [major: number, minor: number, patch: number, isRelease: number]

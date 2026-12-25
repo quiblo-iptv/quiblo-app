@@ -158,7 +158,7 @@ describe('what belongs to the app', () => {
   })
 
   it('switches the check on launch off, and checks when asked', async () => {
-    const request = vi.fn(async () => ({ status: 200, url: '', text: async () => '{"tag_name":"v0.39.0"}' }))
+    const request = vi.fn(async () => ({ status: 200, url: '', text: async () => '{"tag_name":"v0.39.0","assets":[{"name":"quiblo-desktop-v0.39.0-linux.deb"}]}' }))
     const openOutside = vi.fn()
     await openApp({}, fakePlatform({ request, openOutside }))
     await walkTo(t('tv_settings_on'))

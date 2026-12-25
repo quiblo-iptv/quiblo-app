@@ -13,7 +13,7 @@
 
 # Quiblo
 
-**A free, open source IPTV player for Android phones and TV. Bring your own playlist.**
+**A free, open source IPTV player for Android phones, televisions and computers. Bring your own playlist.**
 
 [![Release](https://img.shields.io/github/v/release/quiblo-iptv/quiblo-app?include_prereleases&sort=semver&label=release&color=FFB648)](https://github.com/quiblo-iptv/quiblo-app/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/quiblo-iptv/quiblo-app/total?label=downloads&color=FF6A3D)](https://github.com/quiblo-iptv/quiblo-app/releases)
@@ -47,19 +47,26 @@ ours anywhere in the path.
 
 ## Install
 
-Grab the APK from [**the latest release**](https://github.com/quiblo-iptv/quiblo-app/releases/latest).
-**There are two, and they are not interchangeable:**
+Take the file for your device from [**the latest release**](https://github.com/quiblo-iptv/quiblo-app/releases/latest).
+**They are not interchangeable:**
 
 | File | Install it on |
 |---|---|
 | `quiblo-<version>.apk` | Phones and tablets |
 | `quiblo-tv-<version>.apk` | Android TV and Google TV |
+| `quiblo-desktop-<version>-…` | Windows, macOS and Linux. **Preview.** Not every release has it |
+| `quiblo-webos-<version>.ipk` | LG televisions from 2020 on. **Preview**, [installed in developer mode](web/webos/README.md) |
+| `quiblo-tizen-<version>-unsigned.wgt` | Samsung televisions from 2020 on. **Preview**, [signed with your own certificate](web/tizen/README.md) |
+
+**A preview has not been driven on the real thing by us.** Nobody on this project owns an LG or a Samsung, and the
+desktop program has run on Windows only. If you have one, tell us how it goes. The desktop program is not signed, so
+Windows and macOS warn before they open it the first time.
 
 The phone APK installs happily on a television and then never appears in its launcher —
 only the TV build declares a leanback launcher entry. Both are signed with the same key and
 have separate application ids, so you can have both on one device.
 
-Every release also ships a `.sha256` beside each APK. Verify before installing:
+Every release also ships a `.sha256` beside each file. Verify before installing:
 
 ```bash
 sha256sum -c quiblo-<version>.apk.sha256
@@ -110,14 +117,15 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
 | **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |
-| **The phone as a remote** | Your Android phone as a Bluetooth remote and keyboard for any television that takes one, with nothing to install on it. LG and Samsung included |
+| **The phone as a remote** | Your Android phone as a Bluetooth remote and keyboard for any television that takes one, with nothing to install on it. LG and Samsung included. For the desktop program, any phone: scan its QR code and the remote opens in the phone's browser |
+| **Computers, LG and Samsung** | The television app again as one web app, packaged for each: the same screens, driven with four arrows, OK and Back. Previews for now |
 | **Updates** | No store, so the app asks its own releases page once per launch and offers the newer version if there is one. Silent otherwise, and switchable off. On the television it downloads and verifies the published checksum before installing |
 | **Storage & Privacy** | Entirely on-device with zero telemetry |
 
 Not yet implemented, in rough priority order: an EPG time-grid, a quick-zap overlay,
 catchup/timeshift, and picture-in-picture. Several are Phase 2 in
-[`docs/PLAN.md`](docs/PLAN.md) §6. Desktop, browser and the other TV platforms are planned
-in [`agile/007`](agile/007_Version_2_of_Quiblo_—_the_platforms_beyond_Android.md).
+[`docs/PLAN.md`](docs/PLAN.md) §6. The desktop, LG and Samsung are in
+[`docs/PLAN-WEB.md`](docs/PLAN-WEB.md), with what they leave out and why. Xbox is still to come.
 
 ## Learn from this repository
 
@@ -156,7 +164,7 @@ actually been verified as opposed to assumed:
 
 | Read this | For |
 |---|---|
-| [`docs/FREEZE.md`](docs/FREEZE.md) | The frozen scope, with thirteen dated amendments arguing every change to it |
+| [`docs/FREEZE.md`](docs/FREEZE.md) | The frozen scope, with seventeen dated amendments arguing every change to it |
 | [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | Definition of done, as numbered binary criteria |
 | [`docs/ACCEPTANCE-SWEEP.md`](docs/ACCEPTANCE-SWEEP.md) | What is genuinely verified on hardware — and what is not |
 | [`docs/RELEASE-MANAGEMENT.md`](docs/RELEASE-MANAGEMENT.md) | What a version number means here, and what alpha, beta and RC each promise |
@@ -189,6 +197,9 @@ store to update itself from. The phone alone has Bluetooth, for the remote, aske
 Nothing else: file access goes through the system
 document picker, so no storage permission is needed.
 
+On a computer, the program listens on the home network only while the code for a phone is on the screen or a phone is
+the remote. What the phone sends is sealed with a key that is only in that code.
+
 Xtream credentials are stored encrypted on-device and are never written to logs, export
 files, or crash traces.
 
@@ -206,6 +217,9 @@ cd quiblo-app
 ```
 
 Minimum supported device: **Android 11 (API 30)**.
+
+The app for computers, LG and Samsung is in [`web/`](web/README.md) and needs Node 22, and Rust for the desktop
+program. Nothing of Android's is needed for it.
 
 > **If `detekt` fails with a bare version number** such as `> 25.0.4`, check for
 > `gradle/gradle-daemon-jvm.properties`. Android Studio can generate it pinning the daemon
@@ -227,6 +241,7 @@ Multi-module Kotlin, Jetpack Compose (Material 3), Media3/ExoPlayer, Room, Ktor,
 :core:*              model, common, database, datastore, network, media, data
 :source:*            api, m3u, xtream, tmdb — the MediaSource abstraction and its implementations
 :feature:*           browse, sources, live, vod, series, player, favorites, settings, remote
+web/                 the television app for everything that is not Android: TypeScript, Preact, Tauri
 ```
 
 `:core:*` and `:source:*` contain no UI code and never import Compose — enforced by the

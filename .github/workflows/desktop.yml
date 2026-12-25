@@ -1,0 +1,119 @@
+# Quiblo — a free, open source IPTV player.
+# Copyright (C) 2026 The Quiblo Authors
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+
+# The desktop program for Windows, macOS and Linux, added to a release that is already out
+# (`FREEZE.md` Amendment 15).
+#
+# **Run by hand, and not by a merge.** Each system builds its own, so this is three machines for a
+# quarter of an hour, and most releases change nothing in it. From the Actions tab, or:
+#
+#   gh workflow run desktop.yml -f tag=v1.2.3
+#
+# Nothing is signed. Windows and macOS warn before they open it, and the README says so.
+name: Desktop installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release to add the installers to (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    strategy:
+      # One system that fails is no reason for the others to go without.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, machine: windows-latest, arguments: '' }
+          # One program for both kinds of Mac.
+          - { name: macos, machine: macos-latest, arguments: '--target universal-apple-darwin' }
+          # The oldest there is: a program built on it opens on every newer system, and not the
+          # other way round.
+          - { name: linux, machine: ubuntu-22.04, arguments: '' }
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+
+      - name: Install the web view's headers
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential file libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev patchelf xdg-utils
+
+      - name: Build
+        working-directory: web
+        env:
+          ARGUMENTS: ${{ matrix.arguments }}
+        run: |
+          set -euo pipefail
+          npm ci
+          cd desktop
+          npm ci
+          # Unquoted: it is empty, or two words.
+          # shellcheck disable=SC2086
+          npm run build -- $ARGUMENTS
+          cd src-tauri
+          cargo test --locked --workspace
+
+      - name: Name and checksum
+        env:
+          TAG: ${{ inputs.tag }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir installers
+          while IFS= read -r FILE; do
+            case "$FILE" in
+              *.exe) END='-setup.exe' ;;
+              *) END=".${FILE##*.}" ;;
+            esac
+            cp "$FILE" "installers/quiblo-desktop-$TAG-$NAME$END"
+          done < <(find web/desktop/src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \))
+          cd installers
+          [ -n "$(ls)" ] || { echo "::error::No installer was made."; exit 1; }
+          for FILE in *; do
+            if command -v sha256sum >/dev/null; then sha256sum "$FILE"; else shasum -a 256 "$FILE"; fi > "$FILE.sha256"
+          done
+          ls -l
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" installers/* --clobber

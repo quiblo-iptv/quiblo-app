@@ -6,3 +6,4 @@
 - `web/test/platform/desktop.test.ts`: the page's half, against a made-up Tauri.
 - `web/test/platform/crates.test.ts`: nothing is asked for that the settings do not name.
 - `web/test/ui/sources.test.tsx`: a phone's text in a field that is selected, and in one that is open.
+- `web/test/ui/update.test.tsx`: a release with no installer in it is not offered.

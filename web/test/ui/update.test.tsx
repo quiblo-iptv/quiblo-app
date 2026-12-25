@@ -18,13 +18,14 @@ let screen: Screen
 afterEach(() => screen.close())
 
 const answer = (body: string, status = 200): Platform['request'] => vi.fn(async () => ({ status, url: '', text: async () => body }))
-/** What the real manifest names: packages for Android and nothing for this app. */
-const release = (tag: string) => JSON.stringify({ tag_name: tag, assets: [{ name: 'quiblo-tv-arm64-v8a.apk' }] })
+const release = (tag: string, ...names: string[]) =>
+  JSON.stringify({ tag_name: tag, assets: [`quiblo-tv-${tag}.apk`, ...names].map((name) => ({ name })) })
+const withInstaller = (tag: string) => release(tag, `quiblo-desktop-${tag}-windows-setup.exe`)
 const isShown = () => screen.root.textContent?.includes(t('tv_update_available_title')) ?? false
 
 describe('the update prompt', () => {
   it('asks once for the life of the app, and opens the releases (AC-UPD-01, AC-UPD-04)', async () => {
-    const request = answer(release('v0.39.0'))
+    const request = answer(withInstaller('v0.39.0'))
     const openOutside = vi.fn()
     const platform = fakePlatform({ request, openOutside })
     screen = await show(<UpdatePrompt />, { platform })
@@ -40,13 +41,13 @@ describe('the update prompt', () => {
   })
 
   it('goes away with Back', async () => {
-    screen = await show(<UpdatePrompt />, { platform: fakePlatform({ request: answer(release('v1.0.0')), openOutside: vi.fn() }) })
+    screen = await show(<UpdatePrompt />, { platform: fakePlatform({ request: answer(withInstaller('v1.0.0')), openOutside: vi.fn() }) })
     await keys('back')
     expect(isShown()).toBe(false)
   })
 
   it('is still there on the next screen when it was not answered', async () => {
-    const platform = fakePlatform({ request: answer(release('v1.0.0')), openOutside: vi.fn() })
+    const platform = fakePlatform({ request: answer(withInstaller('v1.0.0')), openOutside: vi.fn() })
     screen = await show(<UpdatePrompt />, { platform })
     await screen.close()
     screen = await show(<UpdatePrompt />, { platform })
@@ -54,7 +55,7 @@ describe('the update prompt', () => {
   })
 
   it('asks nobody when it is switched off or nothing can be opened (AC-UPD-02)', async () => {
-    const request = answer(release('v1.0.0'))
+    const request = answer(withInstaller('v1.0.0'))
     const library = fakeLibrary({}, { settings: { checkUpdates: false } })
     screen = await show(<UpdatePrompt />, { library, platform: fakePlatform({ request, openOutside: vi.fn() }) })
     await screen.close()
@@ -64,8 +65,9 @@ describe('the update prompt', () => {
   })
 
   it.each([
-    ['the same version', answer(release('v0.38.0'))],
-    ['an older one', answer(release('v0.9.9'))],
+    ['the same version', answer(withInstaller('v0.38.0'))],
+    ['an older one', answer(withInstaller('v0.9.9'))],
+    ['a newer one with nothing for a computer in it', answer(release('v1.0.0'))],
     ['no network', vi.fn(async () => { throw new RequestError('offline') })],
     ['a refusal', answer('rate limited', 403)],
     ['something that is not a manifest', answer('<html>')],

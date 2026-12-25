@@ -7,18 +7,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      AC-NFR-04: Bluetooth, and nothing else. There is no INTERNET here, so what is typed on this
-      phone cannot go anywhere but to the television. Adding a permission needs a matching amendment
-      to docs/FREEZE.md.
+      AC-NFR-04. Adding a permission needs a matching amendment to docs/FREEZE.md.
 
       SCAN and CONNECT find a Quiblo and talk to it (FREEZE.md Amendment 19). ADVERTISE is for being a
       Bluetooth keyboard, for a television whose Quiblo cannot hear this app (Amendment 16).
+
+      The other three are for a Quiblo on an LG, which has no Bluetooth for an app and is spoken to over
+      the network at home (Amendment 20). Android has no permission for that alone, so INTERNET it is.
+      The app calls no address outside the house: HomeProtocol.isAtHome.
     -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <uses-feature
         android:name="android.hardware.bluetooth_le"

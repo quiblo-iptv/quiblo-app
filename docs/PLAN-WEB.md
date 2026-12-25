@@ -41,27 +41,30 @@ The app reaches its machine through one interface, `web/src/platform/platform.ts
 | Raw MPEG-TS | mpegts.js | the set's own player | AVPlay | mpegts.js |
 | MP4, MKV | the web view, which has no Dolby | the set's own player | AVPlay | the browser |
 | Keys | a keyboard, a media remote | 461 is Back | `registerKey`, 10009 is Back | a keyboard |
-| Phone as a remote | Quiblo Remote over Bluetooth (Windows), or a QR code and any phone's browser | Bluetooth keyboard, Quiblo Remote | Bluetooth keyboard, Quiblo Remote | — |
-| Phone for setting up | QR code | Bluetooth keyboard | Bluetooth keyboard | — |
+| Phone as a remote | Quiblo Remote over Bluetooth (Windows), or a QR code and any phone's browser | Quiblo Remote over Wi-Fi | Bluetooth keyboard, from the phone app or Quiblo Remote | — |
+| Phone for setting up | QR code | Quiblo Remote | Bluetooth keyboard | — |
 | Oldest supported | WebView2, WebKitGTK 2.40, macOS 12 | webOS TV 5 (2020, Chromium 68) | Tizen 5.5 (2020, Chromium 69) | development only |
 
-**Why the QR code cannot work on LG and Samsung.** Scanning a code opens a link, and something has to be listening
+**Why there is no QR code on LG and Samsung.** Scanning a code opens a link, and something has to be listening
 at the other end of it. LG's own staff say a webOS app cannot be a server, and Samsung documents no way to be one.
-A server of ours in the middle would do it, and `FREEZE.md` §2 says there is none. Both sets accept a Bluetooth
-keyboard, and an Android phone can be one: that is Amendment 16. The receiver
-of Amendment 19 is on Android TV and on Windows only. LG lets an app use Bluetooth from webOS TV 24 on and not on the
-sets before it, and a keyboard works on all of them.
+A server of ours in the middle would do it, and `FREEZE.md` §2 says there is none. Samsung accepts a Bluetooth
+keyboard, and an Android phone can be one: that is Amendment 16.
+
+**LG has a receiver of its own (Amendment 20).** The first real set showed two things. A phone that is paired as a keyboard
+connects, and its keys go nowhere. And a service that is packed with an app may listen on the network after all, though
+nothing of LG's says so. It is too little for a phone's browser, which wants a page and a door that stays open, and enough
+for Quiblo Remote: `webos/service/` carries sealed messages, and `src/core/remote/` holds the conversation.
 
 ## 4. Structure
 
 ```
 web/
-  src/core/       parsers, Xtream, titles, catalogue, guide, history, suggestions — no page, no player
+  src/core/       parsers, Xtream, titles, catalogue, guide, history, suggestions, Quiblo Remote — no page, no player
   src/platform/   the machine: browser, desktop, webOS, Tizen
   src/player/     two engines: <video> with hls.js and mpegts.js, and Samsung's AVPlay
   src/ui/         the screens (Preact), the remote's focus, one stylesheet
   desktop/        Tauri: requests, the stream relay, the page for the phone
-  webos/ tizen/   the manifest and icons of each
+  webos/ tizen/   the manifest and icons of each, and LG's service for Quiblo Remote
   scripts/        packaging, and a made-up provider to develop against
 ```
 
@@ -82,6 +85,7 @@ web/
 | FEAT-047 | Desktop | An installer that plays HLS, MPEG-TS and MP4. `desktop.yml` makes it, and it has run on Windows only |
 | FEAT-048 | LG webOS | An `.ipk` that `ares-package` accepts |
 | FEAT-049 | Samsung Tizen | A `.wgt` ready to be signed |
+| FEAT-053 | Quiblo Remote on LG | A phone drives Quiblo on a real LG over Wi-Fi, with Arabic letters |
 
 ## 6. Not here, and why
 
@@ -94,7 +98,7 @@ web/
 
 | Risk | What is done about it |
 |---|---|
-| No LG or Samsung set to test on | The packages are checked by LG's tool and against Samsung's schema, and the engines against fakes of the documented interfaces. **Neither has run on a television, and the README says so until one has** |
+| One LG set to test on, and no Samsung | The packages are checked by LG's tool and against Samsung's schema, and the engines against fakes of the documented interfaces. **The README says what has run on what** |
 | Samsung wants every package signed with the installer's own certificate | The `.wgt` is published unsigned with the steps to sign it. Nobody else's certificate can do it |
 | Dolby sound in a desktop web view | It says the format is not supported, rather than playing silently |
 | Two codebases drift | The conventions above; a ported file names its original |

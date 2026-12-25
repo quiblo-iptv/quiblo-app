@@ -17,8 +17,8 @@
  */
 
 // A plain JVM module, not an Android one: what the phone and Quiblo say to each other, and nothing about the radio
-// that carries it. Both ends are tested against one another here, and the desktop's end, which is written in Rust,
-// is held to the same recorded conversation.
+// that carries it. Both ends are tested against one another here, and the ends of the desktop and of LG, which are
+// written in Rust and in TypeScript, are held to the same recorded conversation.
 plugins {
     id("quiblo.jvm.library")
 }

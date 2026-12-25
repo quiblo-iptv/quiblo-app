@@ -39,11 +39,13 @@ class RemoteLinkTest {
     private val wall = FakeQuiblo(1, "On the wall", "A1")
     private val desk = FakeQuiblo(2, "On the desk", "B2")
     private val radio = FakeQuibloRadio(wall, desk)
+    private val lg = FakeQuiblo(3, "LG", "192.168.1.9:40000")
+    private val home = FakeQuibloRadio(lg)
     private var written: String? = null
 
     /** As when the app is started, with what was written the last time. */
     private fun TestScope.link() = RemoteLink(
-        radio = radio,
+        radios = mapOf(Way.BLUETOOTH to radio, Way.HOME_NETWORK to home),
         phoneName = { "Pixel" },
         read = { written },
         write = { written = it },
@@ -54,12 +56,12 @@ class RemoteLinkTest {
     private fun test(body: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = body)
 
     /** What stays true with somebody at each end who does as they are asked. */
-    private fun pair(link: RemoteLink, quiblo: FakeQuiblo) {
-        radio.hear()
+    private fun pair(link: RemoteLink, quiblo: FakeQuiblo, over: FakeQuibloRadio = radio) {
+        over.hear()
         quiblo.receiver.isWaitingForNew = true
         link.choose(quiblo.id)
         link.confirm()
-        radio.accept(quiblo)
+        over.accept(quiblo)
         quiblo.receiver.isWaitingForNew = false
     }
 
@@ -260,16 +262,66 @@ class RemoteLinkTest {
     fun `nothing is on while the app is away, and turning Bluetooth on is noticed`() = test {
         radio.state = RadioState.OFF
         val link = link().apply { open() }
-        assertEquals(RadioState.OFF, link.state.value.radio)
+        assertEquals(RadioState.OFF, link.state.value.radios[Way.BLUETOOTH])
         assertFalse(radio.isLooking)
 
-        radio.state = RadioState.ON
-        radio.change()
-        assertEquals(RadioState.ON, link.state.value.radio)
+        radio.change(RadioState.ON)
+        assertEquals(RadioState.ON, link.state.value.radios[Way.BLUETOOTH])
         assertTrue(radio.isLooking)
 
         link.close()
         assertFalse(radio.isLooking)
+        assertFalse(home.isLooking)
         assertEquals(RemoteState(), link.state.value)
+    }
+
+    @Test
+    fun `a television at home is found and driven beside the ones over Bluetooth`() = test {
+        val link = link().apply { open() }
+        radio.hear()
+        home.hear()
+        assertEquals(listOf("LG", "On the desk", "On the wall"), link.state.value.quiblos.map { it.name })
+
+        pair(link, lg, over = home)
+        link.press(RemoteButton.OK, ButtonState.DOWN)
+
+        assertEquals("LG", (link.state.value.step as Step.Connected).name)
+        assertEquals(listOf("OK DOWN"), lg.done)
+        assertFalse(radio.isLooking, "nothing else is wanted now")
+
+        link.leave()
+        assertTrue(radio.isLooking && home.isLooking)
+        link.choose(wall.id)
+        assertEquals(listOf("192.168.1.9:40000", "192.168.1.9:40000"), home.calls)
+        assertEquals("A1", radio.calls.last())
+    }
+
+    @Test
+    fun `Bluetooth going off does not touch the television at home`() = test {
+        val link = link().apply { open() }
+        pair(link, lg, over = home)
+
+        radio.change(RadioState.OFF)
+        radio.change(RadioState.ON)
+        link.press(RemoteButton.UP, ButtonState.DOWN)
+
+        assertEquals(listOf("UP DOWN"), lg.done)
+        assertFalse(radio.isLooking)
+    }
+
+    @Test
+    fun `a television at home comes back when the Wi-Fi does`() = test {
+        val link = link().apply { open() }
+        pair(link, lg, over = home)
+
+        home.change(RadioState.OFF)
+        assertEquals(Step.Looking(), link.state.value.step)
+        assertTrue(radio.isLooking)
+        assertFalse(home.isLooking)
+        lg.address = "192.168.1.9:41111"
+        home.change(RadioState.ON)
+        home.hear()
+
+        assertEquals("LG", (link.state.value.step as Step.Connected).name)
     }
 }

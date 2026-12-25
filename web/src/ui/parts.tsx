@@ -5,7 +5,7 @@
  */
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { useListener, useRemote } from './hooks'
+import { useListener, usePlatform, useRemote } from './hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
 import { focus, move, TEXT_EVENT, TYPED_EVENT } from './remote'
@@ -82,6 +82,7 @@ export interface TextFieldProps {
  */
 export function TextField({ value, onChange, label, type = 'text', first, last, onEnter }: TextFieldProps) {
   const [isEditing, setEditing] = useState(false)
+  const { hasScreenKeyboard } = usePlatform()
   const box = useRemote<HTMLDivElement>((key) => {
     if (!isEditing) return false
     if (key === 'up' || key === 'down') {
@@ -130,7 +131,8 @@ export function TextField({ value, onChange, label, type = 'text', first, last, 
       } else {
         latest.current = text === null ? withoutLast(latest.current) : latest.current + text
         onChange(latest.current)
-        setEditing(true)
+        // The phone is the keyboard. The television's own would come up over what is being found.
+        if (!hasScreenKeyboard) setEditing(true)
       }
     }
     whole?.addEventListener(TYPED_EVENT, typed)

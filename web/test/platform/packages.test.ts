@@ -46,6 +46,15 @@ describe('the packages for the televisions', () => {
     expect(info).toMatchObject({ id: 'dev.quiblo.webos', type: 'web', main: 'index.html', disableBackHistoryAPI: true })
   })
 
+  it('gives an LG the service that the app looks for, under the app’s own name', () => {
+    const { id } = JSON.parse(read('webos/appinfo.json')) as { id: string }
+    const name = `${id}.remote`
+    expect(JSON.parse(read('webos/service/package.json'))).toMatchObject({ name, main: 'link.js' })
+    expect(JSON.parse(read('webos/service/services.json'))).toMatchObject({ id: name, services: [{ name }] })
+    expect(read('webos/service/link.js')).toContain(`new Service('${name}')`)
+    expect(read('src/platform/webos-remote.ts')).toContain(`'luna://${name}'`)
+  })
+
   it('asks a Samsung for the network and for the keys, and for nothing else', () => {
     const asked = [...read('tizen/config.xml').matchAll(/<tizen:privilege name="([^"]+)"/g)].map((it) => it[1])
     expect(asked).toEqual(['http://tizen.org/privilege/internet', 'http://tizen.org/privilege/tv.inputdevice'])
@@ -53,6 +62,7 @@ describe('the packages for the televisions', () => {
 
   it('leaves the version to the scripts, which look for exactly this', () => {
     expect(read('webos/appinfo.json')).toContain('"version": "0.0.0"')
+    expect(read('webos/service/package.json')).toContain('"version": "0.0.0"')
     expect(read('tizen/config.xml')).toContain(' version="0.0.0"')
   })
 })

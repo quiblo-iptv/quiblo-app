@@ -822,3 +822,37 @@ for LG and Samsung.
 4. **What is typed is kept nowhere.** The phone's keyboard is asked not to learn from the field either.
 
 AC-REMOTE-08…12 are added to `ACCEPTANCE.md`.
+
+### Amendment 20 — Quiblo Remote speaks to an LG over the network at home (2026-12-25)
+
+**Ships in.** The next release, with Amendment 19.
+**Release class.** Minor (`FEAT-053`).
+
+**Decision.** Quiblo on LG has a receiver for Quiblo Remote, and the two talk over the home network instead of Bluetooth.
+Quiblo Remote gets `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` for it.
+
+**Rationale.** Amendments 16 and 19 left LG to the Bluetooth keyboard. On the first LG this was tried on (webOS TV 6) that
+does not work: the set hides phones from its list, and once paired from the phone it takes no key from it. LG lets an app
+use Bluetooth itself only from webOS TV 24 on. The network is what is left, and it takes more than a workaround would:
+a small service packed with the app may listen, on a set that was never opened up.
+
+**What this amends.**
+
+- **AC-NFR-04**, and Amendment 19's *nothing else: no `INTERNET`*. Android has no permission for the home network alone, so
+  the system no longer guarantees that this app cannot send what is typed anywhere. **That is a real loss.** What stands in
+  its place is constraint 1 below, in one function with a test of its own, and in code anyone can read.
+- **Amendment 16's QR code on LG stays out.** A page opened by a phone's browser would need more than this does.
+
+**What does not change.** §2: no server of ours, no account, nothing measured. Android TV and Windows stay on Bluetooth
+alone. The number on both screens, the sealed presses and the rule about typed text are Amendment 19's, unchanged, and so
+is the conversation: it is the same one, with a length before each message.
+
+**Four constraints, all of them decisions:**
+
+1. **The phone calls only an address of the house**, one that no router carries further, and only one that answered as a
+   Quiblo there. The television answers only such an address.
+2. **The television listens only while Quiblo is in front.** Behind another app, or closed, both ports are shut.
+3. **The service holds no key and decides nothing.** It passes sealed bytes to the app and back.
+4. **Permission is asked for once**, with Bluetooth's: Android 17 counts both as *nearby devices*.
+
+AC-REMOTE-13…15 are added to `ACCEPTANCE.md`.

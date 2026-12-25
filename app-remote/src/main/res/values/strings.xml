@@ -9,14 +9,15 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
 
-    <string name="allow_intro">This phone can be the remote and the keyboard of Quiblo on a television or a computer. It talks to it over Bluetooth, and needs no Wi-Fi.</string>
-    <string name="allow_why">Android calls this “nearby devices”. The app looks for Quiblo and for nothing else, and it cannot go online at all.</string>
-    <string name="allow_button">Allow Bluetooth</string>
+    <string name="allow_intro">This phone can be the remote and the keyboard of Quiblo on a television or a computer. It talks to it over Bluetooth, and to an LG over your own Wi-Fi.</string>
+    <string name="allow_why">Android calls this “nearby devices”. The app looks for Quiblo and for nothing else, and nothing you press or type leaves your home.</string>
+    <string name="allow_button">Allow nearby devices</string>
     <string name="allow_refused">Android did not give the permission. If it no longer asks, you can allow it in the system’s settings for Quiblo Remote.</string>
     <string name="allow_open_settings">Open settings</string>
-    <string name="bluetooth_off">Bluetooth is off.</string>
+    <string name="bluetooth_off">Bluetooth is off. Android televisions and computers are found over it.</string>
     <string name="bluetooth_turn_on">Turn on Bluetooth</string>
     <string name="bluetooth_none">This phone has no Bluetooth that this app can use.</string>
+    <string name="wifi_off">This phone is on no Wi-Fi. An LG is found over it.</string>
 
     <string name="find_yours">Yours</string>
     <string name="find_near">Near you</string>
@@ -24,16 +25,16 @@
     <string name="find_awaited">Looking for it…</string>
     <string name="find_away">Not near, or Quiblo is not open there</string>
     <string name="find_looking">Looking for Quiblo…</string>
-    <string name="find_help">On the television or the computer, open Quiblo, then Settings, then Quiblo Remote. Leave that page open and it shows up here.</string>
+    <string name="find_help">On the television or the computer, open Quiblo, then Settings, then Quiblo Remote. Leave that page open and it shows up here. An LG has to be on the same Wi-Fi as this phone.</string>
     <string name="find_forget">Forget %1$s</string>
     <string name="find_forget_question">Forget %1$s?</string>
     <string name="find_forget_detail">To use it again, you compare a number on both screens as you did the first time.</string>
     <string name="find_forget_yes">Forget</string>
-    <string name="find_other">LG, Samsung, or no Quiblo at all</string>
+    <string name="find_other">Samsung, or no Quiblo at all</string>
     <string name="find_other_detail">There, this phone can be a Bluetooth keyboard. It types English letters only.</string>
     <string name="find_licences">Free software, GPLv3 · %1$s</string>
 
-    <string name="notice_lost">%1$s did not answer. Go nearer to it and tap it again.</string>
+    <string name="notice_lost">%1$s did not answer. See that Quiblo is open there, and tap it again.</string>
     <string name="notice_refused">Somebody said no on %1$s.</string>
     <string name="notice_not_waiting">%1$s does not know this phone. Open Settings, then Quiblo Remote there, and tap it here again.</string>
     <string name="notice_other_version">%1$s and this app are too far apart in age. Bring both up to date.</string>

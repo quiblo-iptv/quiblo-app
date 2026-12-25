@@ -21,6 +21,7 @@ export interface ReceiverState {
  * only while the screen that asks for one is there. Nobody who has no such phone has a radio turned on for it.
  */
 export interface Receiver {
+  readonly way: RemoteLink['way']
   state(): ReceiverState
   watch(onChange: () => void): () => void
   start(): Promise<void>
@@ -77,6 +78,7 @@ export function createReceiver(link: RemoteLink, secrets: RemoteSecrets): Receiv
   // Bluetooth is turned on in another window, and coming back from there is the sign that it may have been.
   window.addEventListener('focus', () => { if (state.radio === 'off') void inTurn(settle) })
   return {
+    way: link.way,
     state: () => state,
     watch: (onChange) => {
       watchers.add(onChange)

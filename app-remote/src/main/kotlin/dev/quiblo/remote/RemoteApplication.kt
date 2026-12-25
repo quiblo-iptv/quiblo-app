@@ -25,15 +25,19 @@ import android.os.SystemClock
 import android.provider.Settings
 import dev.quiblo.core.datastore.EncryptedRecord
 import dev.quiblo.feature.remote.di.remoteModule
+import dev.quiblo.remote.link.AndroidHomeNetwork
 import dev.quiblo.remote.link.BluetoothQuibloRadio
+import dev.quiblo.remote.link.HomeQuibloRadio
 import dev.quiblo.remote.link.RemoteLink
+import dev.quiblo.remote.link.Way
+import dev.quiblo.remote.link.mayUseHomeNetwork
 import kotlinx.coroutines.MainScope
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
-/** Quiblo Remote: a phone as the remote and the keyboard of a Quiblo that is near. It never goes online (AC-NFR-04). */
+/** Quiblo Remote: a phone as the remote and the keyboard of a Quiblo in the same home, and it calls nothing else. */
 class RemoteApplication : Application() {
 
     override fun onCreate() {
@@ -49,12 +53,16 @@ internal val linkModule: Module = module {
     single {
         val context = get<Context>()
         val record = EncryptedRecord(context, "quiblo_televisions")
+        val scope = MainScope()
         RemoteLink(
-            radio = BluetoothQuibloRadio(context),
+            radios = mapOf(
+                Way.BLUETOOTH to BluetoothQuibloRadio(context),
+                Way.HOME_NETWORK to HomeQuibloRadio(AndroidHomeNetwork(context), context::mayUseHomeNetwork, scope),
+            ),
             phoneName = context::phoneName,
             read = record::read,
             write = record::write,
-            scope = MainScope(),
+            scope = scope,
             now = SystemClock::elapsedRealtime,
         )
     }

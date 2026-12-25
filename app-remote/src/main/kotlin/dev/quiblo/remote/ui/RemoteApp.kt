@@ -45,7 +45,7 @@ import dev.quiblo.remote.R
 import dev.quiblo.remote.link.NEARBY_PERMISSIONS
 import dev.quiblo.remote.link.RemoteLink
 import dev.quiblo.remote.link.Step
-import dev.quiblo.remote.link.mayUseBluetooth
+import dev.quiblo.remote.link.mayLookNearby
 import org.koin.compose.koinInject
 
 private enum class Page { QUIBLOS, KEYBOARD, LICENCES }
@@ -80,7 +80,7 @@ private fun Quiblos(link: RemoteLink, onAsk: (Ask) -> Unit, modifier: Modifier) 
     val context = LocalContext.current
     var wasRefused by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        wasRefused = !context.mayUseBluetooth()
+        wasRefused = !context.mayLookNearby()
         link.restart()
     }
     val system = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}

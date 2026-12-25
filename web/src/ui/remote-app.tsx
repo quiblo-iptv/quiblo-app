@@ -22,10 +22,22 @@ function useReceiver(): readonly [Receiver, ReceiverState] {
   return [receiver, state]
 }
 
+/** What differs with what carries it. */
+const WORDS = {
+  bluetooth: {
+    find: 'tv_remote_step_find', starting: 'tv_remote_starting', off: 'web_remote_app_off', none: 'web_remote_app_none',
+  },
+  home: {
+    find: 'web_remote_home_find', starting: 'web_remote_home_starting', off: 'web_remote_home_none',
+    none: 'web_remote_home_none',
+  },
+} as const
+
 /** The phone app Quiblo Remote: how to get it, the number that has to match, and the phones that may press (FEAT-052). */
 export function RemoteAppScreen() {
   const [receiver, { radio, phones, connected, question }] = useReceiver()
   const navigation = useNavigation()
+  const words = WORDS[receiver.way]
   useEffect(() => receiver.invite(), [receiver])
   const leave = () => navigation.pop()
   return (
@@ -46,12 +58,12 @@ export function RemoteAppScreen() {
             {radio === 'on' ? (
               <>
                 <p>{t('tv_remote_step_install')}</p>
-                <p>{t('tv_remote_step_find')}</p>
+                <p>{t(words.find)}</p>
                 <p>{t('tv_remote_step_number')}</p>
                 <p class="quiet">{t('tv_remote_private')}</p>
               </>
             ) : (
-              <p>{t(radio === 'off' ? 'web_remote_app_off' : radio === 'none' ? 'web_remote_app_none' : 'tv_remote_starting')}</p>
+              <p>{t(words[radio])}</p>
             )}
             <div class="chips"><Chip label={t('player_back')} selected first onPress={leave} /></div>
           </Code>

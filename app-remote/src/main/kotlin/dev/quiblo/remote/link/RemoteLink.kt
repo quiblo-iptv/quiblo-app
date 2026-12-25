@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
  * All of it on the main thread.
  */
 internal class RemoteLink(
-    private val radio: QuibloRadio,
+    private val radios: Map<Way, QuibloRadio>,
     private val phoneName: () -> String,
     private val read: suspend () -> String?,
     private val write: suspend (String) -> Unit,
@@ -75,10 +75,9 @@ internal class RemoteLink(
         session = scope.launch {
             val quiblos = known ?: QuibloMemory.decode(read()).also { known = it }
             awaited = quiblos.firstOrNull()?.id?.asText()
-            val state = radio.start(calls)
-            show { it.copy(radio = state) }
-            if (state != RadioState.ON) return@launch
-            radio.look(true)
+            val states = radios.mapValues { (way, radio) -> radio.start(Listener(way, radio)) }
+            show { it.copy(radios = states) }
+            lookFor(true)
             while (true) {
                 delay(LIST_MILLIS)
                 if (call == null) show { it }
@@ -91,7 +90,7 @@ internal class RemoteLink(
         session = null
         patience?.cancel()
         call = null
-        radio.stop()
+        radios.values.forEach { it.stop() }
         met.clear()
         owners.clear()
         silent.clear()
@@ -113,7 +112,7 @@ internal class RemoteLink(
         if (there == null) {
             show { it.copy(step = Step.Looking()) }
         } else {
-            call(there.address, Chosen(there.name))
+            call(there.radio, there.address, Chosen(there.name))
         }
     }
 
@@ -140,22 +139,22 @@ internal class RemoteLink(
     fun press(button: RemoteButton, state: ButtonState) {
         val call = call ?: return
         // A press that is held catches up by leaving out, not by going on after it was let go of.
-        if (state == ButtonState.REPEAT && radio.isBehind(call.address)) return
-        call.side.button(button, state)?.let { radio.send(call.address, it) }
+        if (state == ButtonState.REPEAT && call.radio.isBehind(call.address)) return
+        call.side.button(button, state)?.let(call::send)
     }
 
     fun type(text: String) {
         val call = call ?: return
-        call.side.text(text).forEach { radio.send(call.address, it) }
+        call.side.text(text).forEach(call::send)
     }
 
-    private fun call(address: String, chosen: Chosen? = null) {
+    private fun call(radio: QuibloRadio, address: String, chosen: Chosen? = null) {
         val side = PhoneSide(
             phoneName = phoneName(),
             known = { id -> quiblo(id.asText()).takeIf { chosen != null || id.asText() == awaited } },
             mayPair = chosen != null,
         )
-        val next = Call(address, side, chosen)
+        val next = Call(radio, address, side, chosen)
         call = next
         chosen?.let { show { state -> state.copy(step = Step.Connecting(it.name)) } }
         patience = scope.launch {
@@ -166,7 +165,7 @@ internal class RemoteLink(
     }
 
     private fun follow(call: Call, heard: Heard<PhoneEvent>) {
-        heard.answer?.let { radio.send(call.address, it) }
+        heard.answer?.let(call::send)
         when (val event = heard.event) {
             is PhoneEvent.Met -> meet(call, event.quiblo)
             is PhoneEvent.Compare -> {
@@ -185,7 +184,7 @@ internal class RemoteLink(
     /** Its name is all that was wanted of it. */
     private fun meet(call: Call, quiblo: QuibloCard) {
         val id = quiblo.id.asText()
-        met[id] = Met(call.address, quiblo.name, heardAt = now())
+        met[id] = Met(call.radio, call.address, quiblo.name, heardAt = now())
         owners[call.address] = id
         silent -= call.address
         // It has forgotten this phone, and would say so again and again.
@@ -198,9 +197,9 @@ internal class RemoteLink(
         val id = quiblo.id.asText()
         val name = quiblo.name
         patience?.cancel()
-        radio.look(false)
+        lookFor(false)
         silent -= call.address
-        met[id] = Met(call.address, name, heardAt = now())
+        met[id] = Met(call.radio, call.address, name, heardAt = now())
         owners[call.address] = id
         awaited = id
         call.isConnected = true
@@ -225,7 +224,7 @@ internal class RemoteLink(
             // Bluetooth now and then loses the first try.
             chosen.isFirstTry && state.value.step is Step.Connecting -> {
                 drop(call)
-                call(call.address, Chosen(chosen.name, isFirstTry = false))
+                call(call.radio, call.address, Chosen(chosen.name, isFirstTry = false))
             }
             else -> end(call, Notice.Reason.LOST)
         }
@@ -245,11 +244,15 @@ internal class RemoteLink(
     private fun drop(call: Call) {
         patience?.cancel()
         this.call = null
-        radio.hangUp(call.address)
+        call.radio.hangUp(call.address)
+    }
+
+    private fun lookFor(isLooking: Boolean) = radios.forEach { (way, radio) ->
+        if (!isLooking || state.value.radios[way] == RadioState.ON) radio.look(isLooking)
     }
 
     private fun look(notice: Notice?) {
-        radio.look(true)
+        lookFor(true)
         show { it.copy(step = Step.Looking(notice)) }
     }
 
@@ -285,20 +288,21 @@ internal class RemoteLink(
         return mine + others.sortedBy { it.name.lowercase() }
     }
 
-    private val calls = object : QuibloRadio.Listener {
+    private inner class Listener(private val way: Way, private val radio: QuibloRadio) : QuibloRadio.Listener {
         override fun onFound(address: String) {
             val id = owners[address]
             met[id]?.let {
+                it.radio = radio
                 it.address = address
                 it.heardAt = now()
             }
             val isWorthACall = id == null || id == awaited
             val mayAsk = silent[address]?.let { now() >= it.until } ?: true
-            if (call == null && isWorthACall && mayAsk) call(address)
+            if (call == null && isWorthACall && mayAsk) call(radio, address)
         }
 
         override fun onOpen(address: String) {
-            call?.takeIf { it.address == address }?.let { radio.send(address, it.side.start()) }
+            call?.takeIf { it.address == address }?.let { it.send(it.side.start()) }
         }
 
         override fun onMessage(address: String, message: ByteArray) {
@@ -309,19 +313,24 @@ internal class RemoteLink(
             call?.takeIf { it.address == address }?.let(::lost)
         }
 
-        override fun onChange() = restart()
+        override fun onChange(state: RadioState) {
+            show { it.copy(radios = it.radios + (way to state)) }
+            if (state == RadioState.ON && call?.isConnected != true) radio.look(true)
+        }
     }
 
     private val RemoteState.notice get() = (step as? Step.Looking)?.notice
 
-    private class Met(var address: String, val name: String, var heardAt: Long)
+    private class Met(var radio: QuibloRadio, var address: String, val name: String, var heardAt: Long)
 
     /** Somebody tapped it, under [name]. */
     private class Chosen(val name: String, val isFirstTry: Boolean = true)
 
-    private class Call(val address: String, val side: PhoneSide, val chosen: Chosen?) {
+    private class Call(val radio: QuibloRadio, val address: String, val side: PhoneSide, val chosen: Chosen?) {
         val name = chosen?.name.orEmpty()
         var isConnected = false
+
+        fun send(message: ByteArray) = radio.send(address, message)
     }
 
     /** Asked [tries] times for nothing. */

@@ -63,6 +63,10 @@ export const LICENCES: readonly Licence[] = [
     url: 'https://github.com/borisirota/webworkify-webpack', notes: 'Lets mpegts.js work beside the screen and not in its way.',
   },
   {
+    name: 'noble ciphers', coordinates: 'npm: @noble/ciphers', licence: MIT, url: 'https://github.com/paulmillr/noble-ciphers',
+    notes: 'Seals what Quiblo Remote presses and types on its way to an LG.',
+  },
+  {
     name: 'QR Code Generator', coordinates: 'npm: qrcode-generator', licence: MIT,
     url: 'https://github.com/kazuhikoarase/qrcode-generator',
     notes: 'Draws the code a phone scans. QR Code is a registered trademark of DENSO WAVE INCORPORATED.',

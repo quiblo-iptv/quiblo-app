@@ -22,7 +22,8 @@ import dev.quiblo.core.remote.RemoteButton
 
 /** What there is to show. */
 internal data class RemoteState(
-    val radio: RadioState = RadioState.STARTING,
+    /** Nothing before the app has asked. */
+    val radios: Map<Way, RadioState> = emptyMap(),
     val quiblos: List<ListedQuiblo> = emptyList(),
     val step: Step = Step.Looking(),
 )

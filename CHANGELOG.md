@@ -27,8 +27,13 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 - **Quiblo Remote, an app of its own for your phone (`FEAT-052`).** The arrows, the volume and your
   own keyboard, in any language. It talks to Quiblo on Android TV and on Windows over Bluetooth: no
   Wi-Fi, no firewall, nothing to pair in the system's settings. Open *Quiblo Remote* in Quiblo's
-  settings, compare a number once, and from then on it connects by itself. It cannot go online at
-  all. For LG and Samsung it can be a Bluetooth keyboard, with English letters.
+  settings, compare a number once, and from then on it connects by itself. Whatever you
+  type is sealed for that Quiblo alone. For Samsung it can be a Bluetooth keyboard, with English
+  letters.
+- **Quiblo Remote works on LG televisions too (`FEAT-053`).** An LG lets an app use no Bluetooth, so
+  there the two talk over your own Wi-Fi: the same app, the same number to compare once, and your
+  keyboard in any language. The phone has to be on the same Wi-Fi as the television. It calls nothing
+  outside your home, and the television listens only while Quiblo is open in front of you.
 
 ### Fixed
 

@@ -5,7 +5,8 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesktopPlatform, PHONE_KEYS } from '../../src/platform/desktop'
+import { createDesktopPlatform } from '../../src/platform/desktop'
+import { PHONE_KEYS } from '../../src/platform/press'
 import type { Tauri } from '../../src/platform/desktop'
 import type { PhoneHandlers, RemoteKey } from '../../src/platform/platform'
 

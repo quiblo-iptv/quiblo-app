@@ -232,15 +232,18 @@ function AppHalf() {
       <Heading id="tv_settings_remote" />
       {platform.remote && (
         <ActionRow
-          label={t('tv_remote_app')} detail={t('tv_remote_app_detail')} action={t('tv_remote_open')}
+          label={t('tv_remote_app')} action={t('tv_remote_open')}
+          detail={t(platform.remote.way === 'home' ? 'web_remote_home_detail' : 'tv_remote_app_detail')}
           onPress={() => navigation.push({ kind: 'remote-app' })}
         />
       )}
-      <ActionRow
-        label={t('web_phone_remote')}
-        detail={t(isRemote ? 'web_phone_remote_kept' : platform.phone ? 'web_phone_remote_detail' : 'web_phone_remote_bluetooth')}
-        action={t('tv_remote_open')} onPress={() => navigation.push({ kind: 'phone' })}
-      />
+      {(platform.phone || !platform.remote) && (
+        <ActionRow
+          label={t('web_phone_remote')}
+          detail={t(isRemote ? 'web_phone_remote_kept' : platform.phone ? 'web_phone_remote_detail' : 'web_phone_remote_bluetooth')}
+          action={t('tv_remote_open')} onPress={() => navigation.push({ kind: 'phone' })}
+        />
+      )}
 
       <Heading id="tv_settings_metadata" />
       <TmdbKeyRow check={check} />

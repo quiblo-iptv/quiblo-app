@@ -59,6 +59,7 @@ import dev.quiblo.remote.link.Notice
 import dev.quiblo.remote.link.RadioState
 import dev.quiblo.remote.link.RemoteState
 import dev.quiblo.remote.link.Step
+import dev.quiblo.remote.link.Way
 
 /** What is near, or what stands in the way of finding out. */
 @Composable
@@ -75,25 +76,37 @@ internal fun FindPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Brand(Modifier.padding(vertical = 12.dp))
-        when (state.radio) {
-            RadioState.STARTING -> Unit
-            RadioState.NONE -> Paragraph(stringResource(R.string.bluetooth_none))
-            RadioState.NOT_ALLOWED -> AskForBluetooth(wasRefused, onAsk)
-            RadioState.OFF -> {
-                Paragraph(stringResource(R.string.bluetooth_off))
-                Button(onClick = { onAsk(Ask.BLUETOOTH) }) { Text(stringResource(R.string.bluetooth_turn_on)) }
-            }
-            RadioState.ON -> {
-                (state.step as? Step.Looking)?.notice?.let { Told(it) }
-                Quiblos(state.quiblos, onChoose, onForget)
+        when {
+            state.radios.isEmpty() -> Unit
+            RadioState.NOT_ALLOWED in state.radios.values -> AskForNearby(wasRefused, onAsk)
+            else -> {
+                if (RadioState.ON in state.radios.values) {
+                    (state.step as? Step.Looking)?.notice?.let { Told(it) }
+                    Quiblos(state.quiblos, onChoose, onForget)
+                }
+                WhatIsOff(state.radios, onAsk)
             }
         }
-        if (state.radio != RadioState.STARTING) Others(onAsk)
+        if (state.radios.isNotEmpty()) Others(onAsk)
     }
 }
 
+/** A Quiblo can be heard over one of the two and not over the other, so each that is off is said. */
 @Composable
-private fun AskForBluetooth(wasRefused: Boolean, onAsk: (Ask) -> Unit) {
+private fun WhatIsOff(radios: Map<Way, RadioState>, onAsk: (Ask) -> Unit) {
+    when (radios[Way.BLUETOOTH]) {
+        RadioState.OFF -> {
+            Paragraph(stringResource(R.string.bluetooth_off))
+            Button(onClick = { onAsk(Ask.BLUETOOTH) }) { Text(stringResource(R.string.bluetooth_turn_on)) }
+        }
+        RadioState.NONE -> Paragraph(stringResource(R.string.bluetooth_none))
+        else -> Unit
+    }
+    if (radios[Way.HOME_NETWORK] == RadioState.OFF) Quiet(stringResource(R.string.wifi_off))
+}
+
+@Composable
+private fun AskForNearby(wasRefused: Boolean, onAsk: (Ask) -> Unit) {
     Paragraph(stringResource(R.string.allow_intro))
     Quiet(stringResource(R.string.allow_why))
     // Android stops asking after the second refusal and answers no by itself, so there has to be another way.

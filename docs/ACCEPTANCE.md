@@ -83,7 +83,7 @@ IDs are stable — reference them in commits and issues (`fix: AC-PL-04 crash on
 | AC-NFR-01 | Cold start to interactive: under 2s on a mid-range Android 11 device. |
 | AC-NFR-02 | Release APK under 25 MB. |
 | AC-NFR-03 | Zero network requests to any host the user did not configure, with one named exception. Verifiable by packet capture on a clean install. A metadata service the user has enabled by entering their own key counts as configured; with no key entered, a packet capture must show no contact with it at all. **The exception is the launch update check** (`FREEZE.md` Amendment 13): one `GET` for this project's public release manifest per launch, carrying nothing about the device or the viewer, and making no request at all when the setting is off — see AC-UPD-02 and AC-UPD-05. Any other unconfigured host fails this criterion. |
-| AC-NFR-04 | This project declares `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on the phone and the television, `REQUEST_INSTALL_PACKAGES` on the television only, and `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` and, up to Android 11, `BLUETOOTH` and `BLUETOOTH_ADMIN` on both. Quiblo Remote declares `BLUETOOTH_SCAN` (never for location), `BLUETOOTH_CONNECT` and `BLUETOOTH_ADVERTISE`, its merged manifest adds the receiver permission of androidx.core, and `INTERNET` in it fails this criterion. The other two merged manifests additionally contain `WAKE_LOCK` (Media3), `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core), and `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED` (WorkManager) — those four and no others. No storage permission (SAF instead), no location, no contacts, no camera, no microphone. `REQUEST_INSTALL_PACKAGES` in the phone's merged manifest fails this criterion. A permission from any source that is not on this list fails it until it is examined and named in `FREEZE.md` — see Amendments 11, 14, 16, 17 and 19 for the current list and why each is there. |
+| AC-NFR-04 | This project declares `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` on the phone and the television, `REQUEST_INSTALL_PACKAGES` on the television only, and `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` and, up to Android 11, `BLUETOOTH` and `BLUETOOTH_ADMIN` on both. Quiblo Remote declares `BLUETOOTH_SCAN` (never for location), `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`, `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK`, and its merged manifest adds the receiver permission of androidx.core and nothing else. The other two merged manifests additionally contain `WAKE_LOCK` (Media3), `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core), and `FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED` (WorkManager) — those four and no others. No storage permission (SAF instead), no location, no contacts, no camera, no microphone. `REQUEST_INSTALL_PACKAGES` in the phone's merged manifest fails this criterion. A permission from any source that is not on this list fails it until it is examined and named in `FREEZE.md` — see Amendments 11, 14, 16, 17, 19 and 20 for the current list and why each is there. |
 | AC-NFR-05 | Passes `./gradlew lint detekt test` with zero errors in CI. |
 | AC-NFR-06 | `:core:*` modules have no dependency on Compose or any `:feature:*` module — enforced by a build-level dependency check, not convention. |
 | AC-NFR-07 | Parser modules (M3U, Xtream) have unit test coverage above 80%, including the malformed-input cases in AC-PL-04. |
@@ -148,7 +148,7 @@ apply to these apps wherever `PLAN-WEB.md` §6 does not take the thing they desc
 
 ## AC-REMOTE — A phone as the remote
 
-`FREEZE.md` Amendments 16, 18 and 19.
+`FREEZE.md` Amendments 16, 18, 19 and 20.
 
 | ID | Criterion |
 |---|---|
@@ -164,6 +164,9 @@ apply to these apps wherever `PLAN-WEB.md` §6 does not take the thing they desc
 | AC-REMOTE-10 | Text in any script arrives as it was written, in the field the remote is on. |
 | AC-REMOTE-11 | A press that is not sealed with the pair's key, or is sent a second time, does nothing. |
 | AC-REMOTE-12 | No press reaches anything but Quiblo, and with Quiblo closed or behind another app its radio is off. |
+| AC-REMOTE-13 | Quiblo Remote finds Quiblo on an LG on the same Wi-Fi, and AC-REMOTE-08 to 12 hold there with the network in the place of Bluetooth. |
+| AC-REMOTE-14 | Quiblo Remote calls no address but one of the house, and only one that answered as Quiblo. With Quiblo on the LG closed or behind another app, neither of its ports answers. |
+| AC-REMOTE-15 | Bluetooth being off costs the LG nothing, and Wi-Fi being off costs the others nothing. |
 
 ## AC-META — Film and series information
 

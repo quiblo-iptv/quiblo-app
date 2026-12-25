@@ -10,7 +10,7 @@
 
     <!-- This phone as a television's Bluetooth remote: FEAT-046 -->
     <string name="settings_remote_title">Phone as a remote</string>
-    <string name="settings_remote_summary">Use this phone as the remote and the keyboard of a television, over Bluetooth. LG, Samsung, Android TV or any other that takes a Bluetooth keyboard.</string>
+    <string name="settings_remote_summary">Use this phone as the remote and the keyboard of a television, over Bluetooth. Samsung, Android TV or any other that takes a Bluetooth keyboard. Not every LG listens to one: for LG there is Quiblo Remote.</string>
     <string name="settings_remote_open">Open the remote</string>
 
     <!-- Backup: AC-DATA-01 to 04 -->

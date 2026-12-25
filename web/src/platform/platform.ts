@@ -34,6 +34,9 @@ export interface Platform {
   /** What a key press means here, or null when it means nothing to this app. */
   remoteKey(event: KeyboardEvent): RemoteKey | null
 
+  /** A field with the focus brings up a keyboard over half of the screen, as on a television. */
+  readonly hasScreenKeyboard?: boolean
+
   /** Leaves the app, from the last screen there is. Absent where a page cannot. */
   exit?(): void
 
@@ -52,7 +55,7 @@ export interface Platform {
   /** A phone as a remote and a keyboard, by a QR code (FEAT-046). Absent where nothing can listen for one. */
   readonly phone?: PhoneLink
 
-  /** The phone app Quiblo Remote, over Bluetooth (FEAT-052). Absent where nothing here can be found by it. */
+  /** The phone app Quiblo Remote (FEAT-052). Absent where nothing here can be found by it. */
   readonly remote?: RemoteLink
 }
 
@@ -99,6 +102,9 @@ export type RemoteKey =
   | 'channelUp' | 'channelDown' | 'info'
   | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 
+/** A key that is held says so again and again until it is let go of. */
+export type KeyState = 'down' | 'repeat' | 'up'
+
 /** What the phone sent. The keys arrive as key presses of their own and need nobody's attention. */
 export interface PhoneSetup {
   readonly name: string
@@ -141,7 +147,9 @@ export interface RemoteHandlers {
 }
 
 export interface RemoteLink {
-  /** Can be found by phones from now on, unless Bluetooth is off or there is none. [id] is this Quiblo's own. */
+  /** What carries it: Bluetooth, or where that is not an app's to use, the network at home (FEAT-053). */
+  readonly way: 'bluetooth' | 'home'
+  /** Can be found by phones from now on, unless that is off or there is none. [id] is this Quiblo's own. */
   open(id: readonly number[], phones: readonly KnownPhone[], handlers: RemoteHandlers): Promise<'on' | 'off' | 'none'>
   close(): Promise<void>
   /** Whether a phone that is not known may ask. */

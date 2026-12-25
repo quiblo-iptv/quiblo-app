@@ -59,8 +59,8 @@ Take the file for your device from [**the latest release**](https://github.com/q
 | `quiblo-webos-<version>.ipk` | LG televisions from 2020 on. **Preview**, [installed in developer mode](web/webos/README.md) |
 | `quiblo-tizen-<version>-unsigned.wgt` | Samsung televisions from 2020 on. **Preview**, [signed with your own certificate](web/tizen/README.md) |
 
-**A preview has not been driven on the real thing by us.** Nobody on this project owns an LG or a Samsung, and the
-desktop program has run on Windows only. If you have one, tell us how it goes. The desktop program is not signed, so
+**A preview has been on one real thing at most.** The LG app runs on one set from 2021, the desktop program on one
+Windows computer, and nobody on this project owns a Samsung. If you have one of these, tell us how it goes. The desktop program is not signed, so
 Windows and macOS warn before they open it the first time.
 
 The phone APK installs happily on a television and then never appears in its launcher —
@@ -118,8 +118,8 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
 | **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |
-| **Quiblo Remote** | A small app of its own for your Android phone: the arrows, the volume, and your own keyboard in any language, Arabic included. It talks to Quiblo on Android TV and on Windows over Bluetooth, with no Wi-Fi and nothing to pair in the system's settings. You compare a number once, and after that it connects by itself |
-| **Other ways to a remote** | For the desktop program, any phone: scan its QR code and the remote opens in the phone's browser. For LG, Samsung and everything else that takes a Bluetooth keyboard, your Android phone can be one, with English letters |
+| **Quiblo Remote** | A small app of its own for your Android phone: the arrows, the volume, and your own keyboard in any language, Arabic included. It talks to Quiblo on Android TV and on Windows over Bluetooth, and on an LG over your own Wi-Fi, with nothing to pair in the system's settings. You compare a number once, and after that it connects by itself |
+| **Other ways to a remote** | For the desktop program, any phone: scan its QR code and the remote opens in the phone's browser. For Samsung and everything else that takes a Bluetooth keyboard, your Android phone can be one, with English letters |
 | **Computers, LG and Samsung** | The television app again as one web app, packaged for each: the same screens, driven with four arrows, OK and Back. Previews for now |
 | **Updates** | No store, so the app asks its own releases page once per launch and offers the newer version if there is one. Silent otherwise, and switchable off. On the television it downloads and verifies the published checksum before installing |
 | **Storage & Privacy** | Entirely on-device with zero telemetry |
@@ -199,9 +199,13 @@ because it has no store to update itself from. Both have Bluetooth, for the remo
 screen. Nothing else: file access goes through the system document picker, so no storage permission is
 needed.
 
-**Quiblo Remote has Bluetooth and nothing else.** Without `INTERNET`, Android gives it no way to send
-what you type anywhere but to the Quiblo you chose. Every press is sealed with a key that only the two
-of them have.
+**Quiblo Remote has Bluetooth and your home network.** An LG lets an app use nothing else, and Android has
+no permission for the home network alone, so `INTERNET` is on its list. It calls only addresses inside
+your home, and every press is sealed with a key that only your phone and the Quiblo you chose have. The
+reasoning is in [`docs/FREEZE.md`](docs/FREEZE.md) Amendment 20.
+
+Quiblo on an LG listens for that app on the home network while it is open and in front, and at no other
+time.
 
 On a computer, the program listens on the home network only while the code for a phone is on the screen or a phone is
 the remote. What the phone sends is sealed with a key that is only in that code. On Windows it asks you first, once,

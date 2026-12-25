@@ -23,7 +23,8 @@ import java.security.GeneralSecurityException
 import java.util.UUID
 
 /**
- * What Quiblo Remote and Quiblo say to each other over Bluetooth Low Energy (`FREEZE.md` Amendment 19).
+ * What Quiblo Remote and Quiblo say to each other over Bluetooth Low Energy (`FREEZE.md` Amendment 19). An LG has it
+ * over the network at home instead, which is [HomeProtocol].
  *
  * Quiblo is the one that is found: it offers [SERVICE], the phone writes to [TO_QUIBLO] and hears from [TO_PHONE].
  * One write or one notification is one message, and its first byte says which. None is longer than

@@ -30,6 +30,7 @@ import dev.quiblo.remote.link.Notice
 import dev.quiblo.remote.link.RadioState
 import dev.quiblo.remote.link.RemoteState
 import dev.quiblo.remote.link.Step
+import dev.quiblo.remote.link.Way
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -49,10 +50,10 @@ class FindPageTest {
 
     @Test
     fun `the permission is asked for only when it is pressed`() {
-        show(RemoteState(RadioState.NOT_ALLOWED))
+        show(RemoteState(near(bluetooth = RadioState.NOT_ALLOWED)))
         assertEquals(emptyList<String>(), done)
 
-        compose.onNodeWithText("Allow Bluetooth").performClick()
+        compose.onNodeWithText("Allow nearby devices").performClick()
 
         assertEquals(listOf("PERMISSION"), done)
         compose.onNodeWithText("Open settings").assertDoesNotExist()
@@ -60,7 +61,7 @@ class FindPageTest {
 
     @Test
     fun `after a no there is another way`() {
-        show(RemoteState(RadioState.NOT_ALLOWED), wasRefused = true)
+        show(RemoteState(near(home = RadioState.NOT_ALLOWED)), wasRefused = true)
 
         compose.onNodeWithText("Open settings").performClick()
 
@@ -71,7 +72,7 @@ class FindPageTest {
     fun `it says where each one is, and a tap chooses it`() {
         show(
             RemoteState(
-                RadioState.ON,
+                near(),
                 listOf(
                     ListedQuiblo("1", "Living room", isKnown = true, isNear = false, isAwaited = true),
                     ListedQuiblo("2", "Bedroom", isKnown = true, isNear = false),
@@ -91,7 +92,7 @@ class FindPageTest {
     @Test
     fun `forgetting is asked about first`() {
         val quiblo = ListedQuiblo("1", "Living room", isKnown = true, isNear = true)
-        show(RemoteState(RadioState.ON, listOf(quiblo)))
+        show(RemoteState(near(), listOf(quiblo)))
 
         compose.onNodeWithContentDescription("Forget Living room").performClick()
         assertEquals(emptyList<String>(), done)
@@ -103,7 +104,7 @@ class FindPageTest {
     @Test
     fun `it says what went wrong, and what to do about it`() {
         val notice = Notice(Notice.Reason.NOT_WAITING, "Living room")
-        show(RemoteState(RadioState.ON, step = Step.Looking(notice)))
+        show(RemoteState(near(), step = Step.Looking(notice)))
 
         compose
             .onNodeWithText("Living room does not know this phone.", substring = true)
@@ -112,13 +113,35 @@ class FindPageTest {
 
     @Test
     fun `a television that cannot hear it has the other way, also with Bluetooth off`() {
-        show(RemoteState(RadioState.OFF))
+        show(RemoteState(near(bluetooth = RadioState.OFF, home = RadioState.OFF)))
 
+        compose.onNodeWithText("Looking for Quiblo…").assertDoesNotExist()
         compose.onNodeWithText("Turn on Bluetooth").performClick()
-        compose.onNodeWithText("LG, Samsung, or no Quiblo at all").performScrollTo().performClick()
+        compose.onNodeWithText("Samsung, or no Quiblo at all").performScrollTo().performClick()
 
         assertEquals(listOf("BLUETOOTH", "KEYBOARD"), done)
     }
+
+    @Test
+    fun `what is found over one of the two is there while the other is off, and both are said`() {
+        val set = ListedQuiblo("1", "LG", isKnown = false, isNear = true)
+        show(RemoteState(near(bluetooth = RadioState.OFF), listOf(set)))
+
+        compose.onNodeWithText("LG").assertIsDisplayed()
+        compose.onNodeWithText("Bluetooth is off.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("This phone is on no Wi-Fi.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `without Wi-Fi it says which televisions are not found`() {
+        show(RemoteState(near(home = RadioState.OFF)))
+
+        compose.onNodeWithText("Looking for Quiblo…").assertIsDisplayed()
+        compose.onNodeWithText("This phone is on no Wi-Fi.", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun near(bluetooth: RadioState = RadioState.ON, home: RadioState = RadioState.ON) =
+        mapOf(Way.BLUETOOTH to bluetooth, Way.HOME_NETWORK to home)
 
     private fun show(state: RemoteState, wasRefused: Boolean = false) {
         compose.setContent {

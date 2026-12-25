@@ -32,7 +32,7 @@
 ```
 :app                      — assembly, navigation graph, DI wiring, theme
 :app-tv                   — the television app ([`PLAN-TV.md`](PLAN-TV.md))
-:app-remote               — Quiblo Remote: the phone as the remote of Quiblo, over Bluetooth
+:app-remote               — Quiblo Remote: the phone as the remote of Quiblo, over Bluetooth, or over Wi-Fi for an LG
 
 :core:model               — pure Kotlin. Channel, VodItem, Series, Programme, Category, Source
 :core:common              — Result types, dispatchers, extensions
@@ -41,7 +41,7 @@
 :core:network             — Ktor client, the shared OkHttpClient, error mapping
 :core:media               — PlayerController interface + Media3 implementation
 :core:data                — repositories; the only layer features talk to
-:core:remote              — what Quiblo Remote and Quiblo say to each other. Plain Kotlin, and in Rust for the desktop
+:core:remote              — what Quiblo Remote and Quiblo say to each other. Plain Kotlin, in Rust for the desktop, and in TypeScript for LG
 
 :source:api               — MediaSource interface + shared DTO contract
 :source:m3u               — M3U/M3U8 parser + tests

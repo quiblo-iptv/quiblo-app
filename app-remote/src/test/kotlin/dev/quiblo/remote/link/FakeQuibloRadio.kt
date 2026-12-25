@@ -92,7 +92,12 @@ internal class FakeQuibloRadio(vararg val quiblos: FakeQuiblo) : QuibloRadio {
         listener?.onClosed(quiblo.address)
     }
 
-    fun change() = listener?.onChange()
+    fun change(state: RadioState) {
+        this.state = state
+        goAway()
+        isLooking = false
+        listener?.onChange(state)
+    }
 
     override fun isBehind(address: String) = isBehind
 

@@ -137,7 +137,11 @@ internal class BluetoothQuibloRadio(private val context: Context) : QuibloRadio 
     private val power = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-            if (state == BluetoothAdapter.STATE_ON || state == BluetoothAdapter.STATE_OFF) listener?.onChange()
+            if (state != BluetoothAdapter.STATE_ON && state != BluetoothAdapter.STATE_OFF) return
+            lines.values.toList().forEach(::lose)
+            look(false)
+            found.clear()
+            listener?.onChange(if (state == BluetoothAdapter.STATE_ON) RadioState.ON else RadioState.OFF)
         }
     }
 
@@ -296,10 +300,14 @@ internal class BluetoothQuibloRadio(private val context: Context) : QuibloRadio 
     }
 }
 
-/** Both are "Nearby devices", which Android asks about once. */
-internal val NEARBY_PERMISSIONS: Array<String> =
-    arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+internal fun Context.mayUseBluetooth(): Boolean =
+    has(Manifest.permission.BLUETOOTH_SCAN) && has(Manifest.permission.BLUETOOTH_CONNECT)
 
-internal fun Context.mayUseBluetooth(): Boolean = NEARBY_PERMISSIONS.all {
-    ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-}
+/** All of them are "Nearby devices", which Android asks about once. */
+internal val NEARBY_PERMISSIONS: Array<String> = listOfNotNull(
+    Manifest.permission.BLUETOOTH_SCAN,
+    Manifest.permission.BLUETOOTH_CONNECT,
+    Manifest.permission.ACCESS_LOCAL_NETWORK.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN },
+).toTypedArray()
+
+internal fun Context.mayLookNearby(): Boolean = mayUseBluetooth() && mayUseHomeNetwork()

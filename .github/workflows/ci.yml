@@ -346,8 +346,9 @@ jobs:
           # finds (FREEZE.md Amendments 16 and 19).
           BLUETOOTH='^android\.permission\.BLUETOOTH(_CONNECT|_ADVERTISE|_ADMIN)?$'
           TV_ONLY='^android\.permission\.REQUEST_INSTALL_PACKAGES$'
-          # Quiblo Remote does not get the shared list. It has no network at all.
-          REMOTE='^(android\.permission\.BLUETOOTH_(SCAN|CONNECT|ADVERTISE)|dev\.quiblo\.remote(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
+          # Quiblo Remote does not get the shared list. It has Bluetooth and the network at home
+          # (FREEZE.md Amendments 19 and 20).
+          REMOTE='^(android\.permission\.(BLUETOOTH_(SCAN|CONNECT|ADVERTISE)|INTERNET|ACCESS_NETWORK_STATE|ACCESS_LOCAL_NETWORK)|dev\.quiblo\.remote(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
           # Test variants are excluded deliberately, not for convenience: the unit-test
           # manifest merges REORDER_TASKS from the test runner, and nothing in it is packaged
           # into an APK a user installs. The criterion is about what ships.

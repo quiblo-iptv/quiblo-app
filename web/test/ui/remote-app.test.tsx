@@ -14,7 +14,7 @@ import { addText, eraseText } from '../../src/ui/remote'
 import { RemoteAppScreen } from '../../src/ui/remote-app'
 import { t } from '../../src/ui/strings'
 import type { Screen } from './fakes'
-import { at, choose, fakeRemote, layOutInOrder, show, walkTo } from './fakes'
+import { at, choose, fakePlatform, fakeRemote, layOutInOrder, show, walkTo } from './fakes'
 
 beforeAll(layOutInOrder)
 let screen: Screen | null = null
@@ -24,8 +24,8 @@ afterEach(async () => {
 })
 
 /** As when the app is opened, with what [kept] still has from the last time. */
-async function opened(radio: Parameters<typeof fakeRemote>[0] = 'on', kept: { memory: RemoteMemory | null } = { memory: null }) {
-  const remote = fakeRemote(radio)
+async function opened(radio: Parameters<typeof fakeRemote>[0] = 'on', kept: { memory: RemoteMemory | null } = { memory: null }, way?: 'home') {
+  const remote = fakeRemote(radio, way)
   const receiver = createReceiver(remote.link, {
     remote: async () => kept.memory,
     setRemote: async (memory) => { kept.memory = memory },
@@ -111,6 +111,17 @@ describe('Quiblo Remote', () => {
     expect(text()).toContain(t('web_remote_app_none'))
     expect(screen?.root.querySelector('.qr svg')).toBeNull()
   })
+
+  it('speaks of the Wi-Fi, and not of Bluetooth, where that is what carries it', async () => {
+    const { page } = await opened('on', { memory: null }, 'home')
+    await page()
+    expect(text()).toContain(t('web_remote_home_find'))
+    await screen?.close()
+    const without = await opened('none', { memory: null }, 'home')
+    await without.page()
+    expect(text()).toContain(t('web_remote_home_none'))
+    expect(text()).not.toContain('Bluetooth')
+  })
 })
 
 describe('a field and what Quiblo Remote types', () => {
@@ -135,6 +146,13 @@ describe('a field and what Quiblo Remote types', () => {
     expect(await now(() => addText('!'))).toBe('أهـلا بك!')
     field.setSelectionRange(1, 3)
     expect(await now(() => addText('ه'))).toBe('أهلا بك!')
+  })
+
+  it('is not opened by the phone on a television, whose keyboard would cover the screen', async () => {
+    screen = await show(<Field />, { platform: fakePlatform({ hasScreenKeyboard: true }) })
+    await walkTo('أهـ')
+    expect(await now(() => addText('لا '), () => addText('بك'), eraseText)).toBe('أهـلا ب')
+    expect(screen.root.querySelector('input')).toBeNull()
   })
 
   it('loses its last letter, however many characters that is, and never more than it has', async () => {

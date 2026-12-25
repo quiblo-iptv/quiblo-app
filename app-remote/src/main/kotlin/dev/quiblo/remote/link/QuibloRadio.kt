@@ -18,14 +18,17 @@
 
 package dev.quiblo.remote.link
 
-/** How this phone's Bluetooth is. */
-internal enum class RadioState { STARTING, ON, OFF, NOT_ALLOWED, NONE }
+/** What can carry a message. Which of the two a Quiblo can hear depends on what its television allows an app. */
+internal enum class Way { BLUETOOTH, HOME_NETWORK }
+
+/** How one of them is on this phone. */
+internal enum class RadioState { ON, OFF, NOT_ALLOWED, NONE }
 
 /**
  * What carries messages to a Quiblo and back. What they say is `:core:remote`.
  *
- * A Quiblo has no address of its own to be remembered by: what Bluetooth calls it changes every few minutes, which is
- * how it keeps from being followed around.
+ * A Quiblo has no address of its own to be remembered by. What Bluetooth calls it changes every few minutes, which is
+ * how it keeps from being followed around, and at home it is on another port each time.
  */
 internal interface QuibloRadio {
 
@@ -42,8 +45,8 @@ internal interface QuibloRadio {
         /** The call is over, or never got through. Not told after [hangUp]. */
         fun onClosed(address: String)
 
-        /** Bluetooth went on or off, and everything has to be asked again. */
-        fun onChange()
+        /** It went on or off. What was open is closed, and nothing is looked for until it is asked to again. */
+        fun onChange(state: RadioState)
     }
 
     fun start(listener: Listener): RadioState

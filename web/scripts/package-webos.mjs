@@ -23,8 +23,14 @@ try {
   for (const name of ['icon.png', 'largeIcon.png', 'splash.png']) copyFileSync(join(web, 'webos', name), join(app, name))
   copyFileSync(licence, join(app, 'LICENSE'))
 
+  const service = join(work, 'service')
+  mkdirSync(service)
+  for (const name of ['home.js', 'link.js', 'services.json']) copyFileSync(join(web, 'webos/service', name), join(service, name))
+  const about = readFileSync(join(web, 'webos/service/package.json'), 'utf8')
+  writeFileSync(join(service, 'package.json'), change(about, '"version": "0.0.0"', `"version": "${plainVersion}"`))
+
   // It would run the script through a minifier of its own, and what was tested is this one.
-  execFileSync(process.execPath, [packager, '--no-minify', '--outdir', work, app], { stdio: 'inherit' })
+  execFileSync(process.execPath, [packager, '--no-minify', '--outdir', work, app, service], { stdio: 'inherit' })
   const target = join(out, `quiblo-webos-${version}.ipk`)
   rmSync(target, { force: true })
   renameSync(join(work, `${JSON.parse(info).id}_${plainVersion}_all.ipk`), target)

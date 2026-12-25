@@ -223,7 +223,7 @@ export function fakePhone(url = 'http://example.invalid:49152/#0123') {
 }
 
 /** The radio's side of Quiblo Remote: what was asked of it, and a way to be a phone. */
-export function fakeRemote(radio: 'on' | 'off' | 'none' = 'on') {
+export function fakeRemote(radio: 'on' | 'off' | 'none' = 'on', way: RemoteLink['way'] = 'bluetooth') {
   const paired: KnownPhone = { name: 'Pixel', key: [1] }
   const remote = {
     radio: radio as Awaited<ReturnType<RemoteLink['open']>>,
@@ -234,6 +234,7 @@ export function fakeRemote(radio: 'on' | 'off' | 'none' = 'on') {
     paired,
   }
   const link: RemoteLink = {
+    way,
     open: async (id, phones, handlers) => {
       remote.asked.push(`open ${phones.length}`)
       remote.id = id

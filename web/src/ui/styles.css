@@ -63,6 +63,14 @@ html.playing .frame:not(.awake) { opacity: 0; }
 .window-button.close:hover i { color: var(--ink); background: var(--glow); }
 .window-button.close:active i { background: #FF6A3D; }
 
+/* --- Back, for a mouse ------------------------------------------------------------------------------------------ */
+/* In the margin at the left, on the line of the bar, and under whatever opens over the screen. */
+.back-button { position: absolute; top: 2.4rem; left: .8rem; width: 3.2rem; height: 3.2rem; z-index: 4; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; color: var(--paper); background: rgba(243, 241, 236, .14); transition: background .15s, color .15s; }
+.back-button svg { width: 2rem; height: 2rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.back-button:hover { color: var(--ink); background: var(--glow); }
+.back-button:active { background: #FF6A3D; }
+
 /* --- Splash ------------------------------------------------------------------------------------------------ */
 .splash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 90; background: var(--ink);
   display: flex; align-items: center; justify-content: center; transition: opacity .45s; }

@@ -7,6 +7,7 @@ import type { RefObject } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Channel, Episode, Season, SeriesDetails, WatchOrigin } from '../core/model'
 import { useAmbientSink } from './artwork'
+import { BackButton } from './back'
 import {
   DetailButton, DetailHeader, FavouriteButton, OpinionButtons, ratingLabel, RefreshButton, RefreshOutcomeLine, runtimeLabel,
   useEnriched, Versions,
@@ -31,6 +32,7 @@ export function SeriesScreen({ channel: opened, origin }: { channel: Channel; or
   const page = useRemote<HTMLDivElement>((key) => key === 'back' && (navigation.pop(), true))
   return (
     <div ref={page} class="page">
+      <BackButton />
       {details
         ? <Loaded key={channel.key} channel={channel} details={details} origin={origin} onSelectVersion={setChannel} />
         : <div class="fill" data-f tabIndex={-1}>{settled ? <Message>{t('tv_series_unavailable')}</Message> : <Spinner />}</div>}

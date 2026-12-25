@@ -5,6 +5,7 @@
  */
 import type { ComponentChildren, RefObject } from 'preact'
 import { useId, useLayoutEffect, useRef } from 'preact/hooks'
+import { BackButton } from './back'
 import { useRemote } from './hooks'
 import { currentLayer, focus, focusFirst, wasPointed } from './remote'
 import './screens.css'
@@ -45,6 +46,7 @@ export function Page({ onBack, branch, class: name = '', children }: {
   return (
     <div ref={ref} tabIndex={-1} class={`page ${name}`} onFocusIn={(event) => { last.current = event.target as Node }}>
       {children}
+      <BackButton />
     </div>
   )
 }

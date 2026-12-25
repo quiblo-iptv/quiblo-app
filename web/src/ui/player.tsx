@@ -9,6 +9,7 @@ import type { AspectMode, Channel, Settings } from '../core/model'
 import type { EngineState, PlayRequest, RemoteKey } from '../platform/platform'
 import type { Pools } from './artwork'
 import { poolsOf, PoolsBackdrop } from './artwork'
+import { BackButton } from './back'
 import { DetailButton } from './details'
 import { useLibrary, useRemote, useTopics } from './hooks'
 import type { IconName } from './icons'
@@ -158,6 +159,8 @@ export function PlayerScreen({ request }: { request: PlayRequest }) {
           onMenu={setMenuAt} onAspect={cycleAspect} onInfo={() => setInfoUp((it) => !it)}
         />
       )}
+      {/* Back puts the controls away first, and a mouse brings them out again by moving. So this one leaves. */}
+      {(areControlsUp || isOffering) && !hasFailed && <BackButton onPress={navigation.pop} />}
       {menuAt && !hasFailed && (
         <TrackMenu
           sections={sections} openAt={menuAt} onDismiss={() => setMenuAt(null)}

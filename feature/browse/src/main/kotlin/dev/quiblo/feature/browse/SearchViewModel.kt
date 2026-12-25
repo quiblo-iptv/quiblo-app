@@ -30,6 +30,7 @@ import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.suggestionKey
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -174,7 +175,7 @@ class SearchViewModel(
 
     /** The source being searched. Multi-source selection is post-v1, as everywhere else. */
     private val activeSourceId: StateFlow<Long?> = sourceRepository.observeSources()
-        .map { sources -> sources.firstOrNull()?.id }
+        .map { sources -> sources.active()?.id }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {

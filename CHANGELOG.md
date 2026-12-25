@@ -165,6 +165,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   own favourites, and the live format chosen for each.
 - **The number beside a category no longer counts titles in a hidden writing system (`BUG-137`),**
   and a category with nothing else in it is not offered.
+- **A playlist that was mistyped no longer hides the right one (`BUG-138`).** The failed one was
+  kept in front, and every screen was empty although the second had loaded.
 
 ### Added
 

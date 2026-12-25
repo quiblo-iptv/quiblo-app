@@ -62,6 +62,25 @@ describe('adding a source', () => {
     await settled(made.library.sources.remove(1))
     expect(namesOf(made.library.catalogue.browse('LIVE', null))).toEqual(['Of the list'])
   })
+
+  it('does not leave the screens empty behind one that was mistyped (BUG-138)', async () => {
+    const made = await world()
+    let first: string | RequestError = new RequestError('unreachable')
+    made.other = (url) => {
+      if (!url.href.includes('mistyped')) return `#EXTM3U\n${entry('Of the right one', '1.ts')}`
+      if (typeof first === 'string') return first
+      throw first
+    }
+    expect(await add(made.library, { ...PLAYLIST, url: 'http://mistyped.example.invalid/a.m3u' })).toMatchObject({ ok: false })
+    expect(made.library.sources.active()?.id).toBe(1)
+    expect(await add(made.library, PLAYLIST)).toMatchObject({ ok: true, sourceId: 2 })
+    expect(namesOf(made.library.catalogue.browse('LIVE', null))).toEqual(['Of the right one'])
+    const again = await made.reopened()
+    expect(namesOf(again.catalogue.browse('LIVE', null))).toEqual(['Of the right one'])
+    first = `#EXTM3U\n${entry('Of the first, after all', '2.ts')}`
+    await settled(made.library.sources.refresh(1))
+    expect(namesOf(made.library.catalogue.browse('LIVE', null))).toEqual(['Of the first, after all'])
+  })
 })
 
 describe('editing a source', () => {

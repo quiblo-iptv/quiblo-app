@@ -41,6 +41,7 @@ import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.PlayerSettings
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.core.model.ThemeMode
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -136,7 +137,7 @@ class SettingsViewModel(
      * that without asking a viewer to scroll through their entire catalogue first.
      */
     fun startMetadataScan() = viewModelScope.launch {
-        val sourceId = sourceRepository.observeSources().first().firstOrNull()?.id ?: return@launch
+        val sourceId = sourceRepository.observeSources().first().active()?.id ?: return@launch
         metadataScanner.start(sourceId)
     }
 
@@ -158,7 +159,7 @@ class SettingsViewModel(
     val categories: StateFlow<List<Category>> = combine(
         sourceRepository.observeSources(),
         categoryKind,
-    ) { sources, kind -> sources.firstOrNull()?.id to kind }
+    ) { sources, kind -> sources.active()?.id to kind }
         .flatMapLatest { (sourceId, kind) ->
             if (sourceId == null) flowOf(emptyList()) else categoryRepository.observeAllCategories(sourceId, kind)
         }

@@ -56,7 +56,8 @@ export function createSources(
 ): SourceStore {
   let held: Held = { list: [], nextId: 1 }
   const find = (id: number) => held.list.find((source) => source.id === id)
-  const active = () => held.list[0] ?? null
+  /** The first that has ever loaded, when one has: a mistyped one is kept, and has nothing in it (BUG-138). */
+  const active = () => held.list.find((source) => source.lastRefreshedAt !== null) ?? held.list[0] ?? null
 
   const save = (list: readonly Source[], nextId = held.nextId) => {
     held = { list, nextId }
@@ -64,7 +65,7 @@ export function createSources(
     return storage.set(RECORD, held)
   }
 
-  /** Whatever the first source is now is the one on the screens. */
+  /** Whatever the active source is now is the one on the screens. */
   async function show() {
     const id = active()?.id ?? null
     await Promise.all([catalogue.open(id), guide.open(id)])
@@ -104,11 +105,13 @@ export function createSources(
       await catalogue.store(id, listings, unread, isMerge)
       if (!find(id)) return BROKEN
       if (change) await secrets.setCredentials(id, change.credentials)
+      const before = active()?.id
       await save(held.list.map((it) => {
         if (it.id !== id) return it
         const kept = change ? { ...it, name: source.name, url: source.url, liveFormat: source.liveFormat } : it
         return { ...kept, lastRefreshedAt: now(), allowedLiveFormats: liveFormats ?? it.allowedLiveFormats }
       }))
+      if (active()?.id !== before) await show()
       return { ok: true, sourceId: id, count: listings.length, skipped }
     })
   }

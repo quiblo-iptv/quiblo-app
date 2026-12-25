@@ -49,6 +49,7 @@ import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.Programme
 import dev.quiblo.core.model.TitleMetadata
+import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -405,7 +406,6 @@ class BrowseViewModel(
 
     val currentQuery: StateFlow<String> = query.asStateFlow()
 
-    /** M3 browses the first configured source. Multi-source selection is post-v1. */
     /**
      * Which source is active, wrapped so "not asked yet" is not indistinguishable from
      * "there are none". A nullable id cannot express the difference, and that is exactly
@@ -417,7 +417,7 @@ class BrowseViewModel(
     }
 
     private val activeSourceId: StateFlow<ActiveSource> = sourceRepository.observeSources()
-        .map { sources -> ActiveSource.Resolved(sources.firstOrNull()?.id) }
+        .map { sources -> ActiveSource.Resolved(sources.active()?.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ActiveSource.Unknown)
 
     val uiState: StateFlow<BrowseUiState> = combine(

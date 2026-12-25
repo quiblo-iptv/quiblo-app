@@ -144,14 +144,18 @@ jobs:
 
           # A trailing ! on the type, or a BREAKING CHANGE footer. Either is a claim that
           # something a user relies on stops working, and that is not ours to automate.
-          if echo "$SUBJECTS" | grep -qE '^[a-z]+(\([^)]*\))?!:' || echo "$BODIES" | grep -q '^BREAKING CHANGE:'; then
+          #
+          # `<<<` and not `echo |`. `grep -q` leaves at the first match, and under `pipefail` an
+          # `echo` that was still writing then fails the whole test: a long list of commits with a
+          # feat: on top could have come out as one without.
+          if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$SUBJECTS" || grep -q '^BREAKING CHANGE:' <<<"$BODIES"; then
             echo "::error::A breaking change is present, and a major is never inferred. Set the major version by hand in both build files and merge again — see docs/RELEASE-MANAGEMENT.md §2."
             exit 1
           fi
 
-          if echo "$SUBJECTS" | grep -qE '^feat(\([^)]*\))?:'; then
+          if grep -qE '^feat(\([^)]*\))?:' <<<"$SUBJECTS"; then
             CLASS=minor
-          elif echo "$SUBJECTS" | grep -qE '^fix(\([^)]*\))?:'; then
+          elif grep -qE '^fix(\([^)]*\))?:' <<<"$SUBJECTS"; then
             CLASS=patch
           else
             CLASS=none

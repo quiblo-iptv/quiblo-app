@@ -144,6 +144,8 @@ class TvConsentReachableTest {
         repeat(3) { press(Key.DirectionCenter) }
 
         compose.onNodeWithText(TYPE_INSTEAD).assertIsDisplayed()
+        // With the code and its steps there is no room for it, and the button would be under the edge.
+        compose.onNodeWithText("Add the M3U playlist", substring = true).assertDoesNotExist()
         compose.onNodeWithText(TYPE_INSTEAD).requestFocus()
         press(Key.DirectionCenter)
 

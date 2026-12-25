@@ -208,13 +208,16 @@ private fun PlaylistPage(viewModel: SourcesViewModel, settingsViewModel: Setting
 
     Heading(stringResource(R.string.tv_consent_playlist_title))
 
-    Text(
-        text = stringResource(R.string.tv_consent_playlist_body),
-        color = BODY_COLOUR,
-        fontSize = 17.sp,
-        lineHeight = 26.sp,
-        modifier = Modifier.width(BODY_WIDTH),
-    )
+    // The code and what goes with it are as high as the screen, and this was read on the way to them.
+    if (entry != Entry.PHONE || addState !is AddSourceState.Idle) {
+        Text(
+            text = stringResource(R.string.tv_consent_playlist_body),
+            color = BODY_COLOUR,
+            fontSize = 17.sp,
+            lineHeight = 26.sp,
+            modifier = Modifier.width(BODY_WIDTH),
+        )
+    }
 
     Spacer(modifier = Modifier.height(6.dp))
 

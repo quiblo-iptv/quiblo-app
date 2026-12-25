@@ -163,6 +163,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   (`BUG-135`).**
 - **A backup brings back both accounts of two with the same provider (`BUG-136`),** each with its
   own favourites, and the live format chosen for each.
+- **The number beside a category no longer counts titles in a hidden writing system (`BUG-137`),**
+  and a category with nothing else in it is not offered.
 
 ### Added
 

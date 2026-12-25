@@ -424,15 +424,20 @@ interface ChannelDao {
      * Merged, a title is counted once among the categories this profile shows, where the list has
      * it, and once more among the hidden ones (`BUG-080`). The second is for the screen that hides
      * them: a category that counted nothing would drop out of it, and could not be shown again.
+     *
+     * [hiddenMask] is as in every list above. A title in a writing system the viewer has hidden is not
+     * in the list, so it is not in the number beside it either (`BUG-137`).
      */
     @Query(
         """
         SELECT groupTitle, COUNT(*) AS itemCount FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = :kind
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
           AND (:mergeDuplicates = 0 OR c.searchTitle = '' OR c.id = (
                 SELECT v.id FROM channels v
                 WHERE v.sourceId = c.sourceId AND v.kind = c.kind
                   AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                   AND (v.groupTitle IN (
                         SELECT o.originalTitle FROM category_overrides o
                         WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
@@ -444,11 +449,14 @@ interface ChannelDao {
         ORDER BY MIN(COALESCE(c.categoryIndex, 2147483647)) ASC, MIN(c.sortIndex) ASC
         """,
     )
+    @Suppress("LongParameterList")
     fun observeCategoriesByKind(
         profileId: Long,
         sourceId: Long,
         kind: String,
         mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
     ): Flow<List<CategoryCount>>
 
     /**

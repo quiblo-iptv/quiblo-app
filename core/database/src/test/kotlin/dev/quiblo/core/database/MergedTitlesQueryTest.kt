@@ -22,6 +22,7 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
 import dev.quiblo.core.common.TitleScript
+import dev.quiblo.core.database.dao.CategoryCount
 import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.entity.CategoryOverrideEntity
 import dev.quiblo.core.database.entity.ChannelEntity
@@ -119,13 +120,11 @@ class MergedTitlesQueryTest {
 
         assertEquals(
             listOf(6),
-            db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 0).first()
-                .map { it.itemCount },
+            counts(mergeDuplicates = 0).map { it.itemCount },
         )
         assertEquals(
             listOf(4),
-            db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 1).first()
-                .map { it.itemCount },
+            counts(mergeDuplicates = 1).map { it.itemCount },
         )
     }
 
@@ -210,9 +209,30 @@ class MergedTitlesQueryTest {
 
     private fun List<ChannelWithFavorite>.names() = map { it.channel.name }
 
-    private suspend fun mergedCounts(): Map<String, Int> =
-        db.channelDao().observeCategoriesByKind(PROFILE_ID, SOURCE_ID, "VOD", mergeDuplicates = 1).first()
-            .associate { it.groupTitle to it.itemCount }
+    /** A category with nothing to show is not offered, and the copy that stands for a film is one that is shown. */
+    @Test
+    fun `titles in a hidden writing system are not counted`() = runTest {
+        seedCategories()
+        val arabic = TitleScript.Arabic.bit
+
+        assertEquals(mapOf("HD" to 1, "4K" to 2), countsWithout(arabic, mergeDuplicates = 0))
+        assertEquals(mapOf("HD" to 1, "4K" to 1), countsWithout(arabic, mergeDuplicates = 1))
+    }
+
+    private suspend fun countsWithout(hiddenMask: Int, mergeDuplicates: Int): Map<String, Int> =
+        counts(mergeDuplicates, hiddenMask).associate { it.groupTitle to it.itemCount }
+
+    private suspend fun mergedCounts(): Map<String, Int> = countsWithout(hiddenMask = 0, mergeDuplicates = 1)
+
+    private suspend fun counts(mergeDuplicates: Int, hiddenMask: Int = 0): List<CategoryCount> =
+        db.channelDao().observeCategoriesByKind(
+            profileId = PROFILE_ID,
+            sourceId = SOURCE_ID,
+            kind = "VOD",
+            mergeDuplicates = mergeDuplicates,
+            hiddenMask = hiddenMask,
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        ).first()
 
     private suspend fun hide(category: String) = db.categoryOverrideDao().upsert(
         CategoryOverrideEntity(profileId = PROFILE_ID, kind = "VOD", originalTitle = category, isHidden = true),

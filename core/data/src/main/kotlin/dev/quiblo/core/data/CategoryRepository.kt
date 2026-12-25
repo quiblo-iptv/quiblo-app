@@ -18,6 +18,9 @@
 
 package dev.quiblo.core.data
 
+import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
+import dev.quiblo.core.common.TitleScript
+import dev.quiblo.core.common.toMask
 import dev.quiblo.core.database.dao.CategoryOverrideDao
 import dev.quiblo.core.database.dao.ChannelDao
 import dev.quiblo.core.database.entity.CategoryOverrideEntity
@@ -63,6 +66,8 @@ class CategoryRepository(
      * is broken.
      */
     private val mergeDuplicates: Flow<Boolean> = flowOf(false),
+    /** The writing systems not shown (`ScriptFilterRepository`). The counts depend on them for the same reason. */
+    private val hiddenScripts: Flow<Set<TitleScript>> = flowOf(emptySet()),
 ) {
 
     /**
@@ -72,11 +77,15 @@ class CategoryRepository(
      * derived by grouping channels — so the provider's title is the only key available.
      */
     fun observeCategories(sourceId: Long, kind: MediaKind): Flow<List<Category>> =
-        withOverrides(sourceId, kind).map { categories -> categories.filterNot { it.isHidden } }
+        withOverrides(sourceId, kind, hiddenScripts).map { categories -> categories.filterNot { it.isHidden } }
 
-    /** Every category including hidden ones, for the screen that edits them. */
+    /**
+     * Every category including hidden ones, for the screen that edits them.
+     *
+     * Whatever its titles are written in: a category missing from here could not be edited at all.
+     */
     fun observeAllCategories(sourceId: Long, kind: MediaKind): Flow<List<Category>> =
-        withOverrides(sourceId, kind)
+        withOverrides(sourceId, kind, flowOf(emptySet()))
 
     suspend fun setCategoryHidden(kind: MediaKind, originalTitle: String, hidden: Boolean) {
         val existing = currentOverride(kind, originalTitle)
@@ -175,18 +184,29 @@ class CategoryRepository(
      * the last person's hiding until something else happened to reload it would be the one place
      * it was not.
      */
-    private fun withOverrides(sourceId: Long, kind: MediaKind): Flow<List<Category>> =
+    private fun withOverrides(
+        sourceId: Long,
+        kind: MediaKind,
+        without: Flow<Set<TitleScript>>,
+    ): Flow<List<Category>> =
         profiles.activeProfile.flatMapLatest { profile ->
-            overridden(sourceId, kind, profile?.id ?: Profile.NONE_ID)
+            overridden(sourceId, kind, profile?.id ?: Profile.NONE_ID, without)
         }
 
-    private fun overridden(sourceId: Long, kind: MediaKind, profileId: Long): Flow<List<Category>> = combine(
-        mergeDuplicates.flatMapLatest { merge ->
+    private fun overridden(
+        sourceId: Long,
+        kind: MediaKind,
+        profileId: Long,
+        without: Flow<Set<TitleScript>>,
+    ): Flow<List<Category>> = combine(
+        combine(mergeDuplicates, without, ::Pair).flatMapLatest { (merge, hidden) ->
             channelDao.observeCategoriesByKind(
                 profileId = profileId,
                 sourceId = sourceId,
                 kind = kind.name,
                 mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
+                hiddenMask = hidden.toMask(),
+                unknownMask = SCRIPT_MASK_UNKNOWN,
             )
         },
         categoryOverrideDao.observeForKind(profileId, kind.name),

@@ -166,6 +166,7 @@ val dataModule: Module = module {
             categoryOverrideDao = get(),
             profiles = get(),
             mergeDuplicates = get<PlayerSettingsRepository>().mergeDuplicateTitles,
+            hiddenScripts = get<ScriptFilterRepository>().hiddenScripts,
         )
     }
     // Named, unlike the four positional `get()`s this replaced: the fifth argument is a

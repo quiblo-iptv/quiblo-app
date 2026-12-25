@@ -43,7 +43,7 @@ class MergeLeavesChannelsAloneTest {
             flowOf(emptyList())
         every { observeCategoryRows(any(), any(), any(), any(), any(), any(), any(), any()) } returns
             flowOf(emptyList())
-        every { observeCategoriesByKind(any(), any(), any(), any()) } returns flowOf(emptyList())
+        every { observeCategoriesByKind(any(), any(), any(), any(), any(), any()) } returns flowOf(emptyList())
     }
     private val overrides: CategoryOverrideDao = mockk {
         every { observeForKind(any(), any()) } returns flowOf(emptyList())
@@ -67,7 +67,7 @@ class MergeLeavesChannelsAloneTest {
             verify(exactly = 1) {
                 channelDao.observeBrowse(any(), any(), kind.name, any(), any(), any(), any(), merged, any(), any())
                 channelDao.observeCategoryRows(any(), any(), kind.name, any(), any(), merged, any(), any())
-                channelDao.observeCategoriesByKind(any(), any(), kind.name, merged)
+                channelDao.observeCategoriesByKind(any(), any(), kind.name, merged, any(), any())
             }
         }
     }

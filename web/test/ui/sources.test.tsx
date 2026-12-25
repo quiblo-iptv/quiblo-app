@@ -123,6 +123,13 @@ describe('the phone', () => {
     expect(at()).toBe(t('tv_sources_url'))
     await act(async () => handlers?.onText?.('http://example.invalid'))
     expect(at()).toBe('http://example.invalid')
+
+    // Opened with OK first, which is what somebody with a phone in their hand does.
+    await keys('ok')
+    await act(async () => handlers?.onText?.(':8080'))
+    expect((document.activeElement as HTMLInputElement).value).toBe('http://example.invalid:8080')
+    await keys('ok', 'up')
+    expect(at()).toBe('http://example.invalid:8080')
   })
 
   it('says how a phone can be the remote where nothing can listen for one', async () => {

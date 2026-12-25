@@ -173,6 +173,9 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
   the same screens, built for everything that is not Android and driven with four arrows, OK and
   Back. **These are previews.** Nobody on this project owns an LG or a Samsung, so neither has run
   on a real one yet: if you have one, we would like to hear.
+- **Quiblo for Windows, macOS and Linux (`FEAT-047`).** Installed like any other program, with
+  nothing to host. Scan the QR code on its screen and your phone fills in your account, or becomes
+  its remote, in the phone's own browser with nothing to install.
 
 ## 0.37.0
 

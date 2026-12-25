@@ -104,7 +104,7 @@ export function TextField({ value, onChange, label, type = 'text', first, last, 
   const rest = useListener<HTMLDivElement>(TEXT_EVENT, (event) => {
     event.preventDefault()
     const text = (event as CustomEvent<string>).detail
-    // What a phone or a keyboard sends to a field that is only selected goes on the end of what is there.
+    // To a field that is only selected, a phone sends all of it. A letter from a keyboard goes on the end.
     if (text.length > 1) onChange(text)
     else {
       onChange(latest.current + text)
@@ -116,10 +116,19 @@ export function TextField({ value, onChange, label, type = 'text', first, last, 
     if (rest.current) focus(rest.current)
   }
   useLayoutEffect(() => {
-    if (!isEditing || !input.current) return
-    input.current.focus({ preventScroll: true })
-    const end = input.current.value.length
-    if (type !== 'url') input.current.setSelectionRange(end, end)
+    const field = input.current
+    if (!isEditing || !field) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(field.value.length, field.value.length)
+    // A phone's text goes in where the next letter would.
+    const insert = (event: Event) => {
+      event.preventDefault()
+      const end = field.value.length
+      field.setRangeText((event as CustomEvent<string>).detail, field.selectionStart ?? end, field.selectionEnd ?? end, 'end')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    field.addEventListener(TEXT_EVENT, insert)
+    return () => field.removeEventListener(TEXT_EVENT, insert)
   }, [isEditing])
 
   const typed = {

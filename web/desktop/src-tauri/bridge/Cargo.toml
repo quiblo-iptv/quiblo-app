@@ -27,6 +27,7 @@ hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 netdev = { version = "0.48", default-features = false, features = ["gateway"] }
 reqwest = { version = "0.13", default-features = false, features = ["gzip", "rustls-no-provider", "system-proxy"] }
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

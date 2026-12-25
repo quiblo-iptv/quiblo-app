@@ -102,6 +102,8 @@ describe('the first launch', () => {
     await keys('ok', 'ok', 'ok')
     expect(phone.purposes).toEqual(['setup'])
     expect(screen.root.querySelector('.qr path')).not.toBeNull()
+    // There is no room for both, and it was read a moment ago.
+    expect(screen.root.textContent).not.toContain(t('tv_consent_playlist_body').slice(0, 20))
     const form = { name: 'Home', url: 'http://example.invalid', username: '', password: '', tmdbKey: 'a-key' }
     const { handlers } = phone
     // Sent twice by an impatient thumb.

@@ -1,0 +1,7 @@
+{
+  "name": "dev.quiblo.webos.remote",
+  "version": "0.0.0",
+  "description": "Lets a phone with Quiblo Remote reach Quiblo on an LG.",
+  "license": "GPL-3.0-or-later",
+  "main": "link.js"
+}

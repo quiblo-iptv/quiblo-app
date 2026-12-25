@@ -31,6 +31,23 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
+      So that the phone app Quiblo Remote can find this television and talk to it (FEAT-052, FREEZE.md
+      Amendment 19). Asked for on the page of Quiblo Remote and nowhere else. Quiblo looks for nothing itself:
+      it has no permission to scan. The first two are for Android 12 and later, the others for Android 11.
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+
+    <!--
       A television has no touchscreen and Android assumes one unless told otherwise, so
       without both of these the app is filtered off every TV in the store. leanback is what
       makes it a TV app; leanback_only would exclude tablets, and there is no reason to.

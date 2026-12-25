@@ -27,6 +27,8 @@ export const REMOTE_EVENT = 'remote'
 export const LONG_PRESS_EVENT = 'longpress'
 /** Text from a phone, for the field that has the focus. */
 export const TEXT_EVENT = 'remotetext'
+/** The next letters for that field, or null for the last one to go. */
+export const TYPED_EVENT = 'remotetyped'
 
 let backHandler: () => void = () => {}
 /** Where the focus last was, and on which layer. */
@@ -285,4 +287,18 @@ export function isTyping(): boolean {
 export function typeText(text: string, cause?: Event): void {
   const at = focused()
   if (at && !send(at, TEXT_EVENT, text)) cause?.preventDefault()
+}
+
+/** Puts [text] where the next letter goes in the field with the focus, and opens it if it was only selected. */
+export function addText(text: string): void {
+  sendTyped(text)
+}
+
+export function eraseText(): void {
+  sendTyped(null)
+}
+
+function sendTyped(text: string | null) {
+  const at = focused()
+  if (at) send(at, TYPED_EVENT, text)
 }

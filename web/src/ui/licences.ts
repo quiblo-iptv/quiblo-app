@@ -63,6 +63,10 @@ export const LICENCES: readonly Licence[] = [
     url: 'https://github.com/borisirota/webworkify-webpack', notes: 'Lets mpegts.js work beside the screen and not in its way.',
   },
   {
+    name: 'noble ciphers', coordinates: 'npm: @noble/ciphers', licence: MIT, url: 'https://github.com/paulmillr/noble-ciphers',
+    notes: 'Seals what Quiblo Remote presses and types on its way to an LG.',
+  },
+  {
     name: 'QR Code Generator', coordinates: 'npm: qrcode-generator', licence: MIT,
     url: 'https://github.com/kazuhikoarase/qrcode-generator',
     notes: 'Draws the code a phone scans. QR Code is a registered trademark of DENSO WAVE INCORPORATED.',
@@ -126,4 +130,16 @@ export const DESKTOP_LICENCES: readonly Licence[] = [
   ),
   crate('netdev', 'netdev', MIT, 'https://github.com/shellrow/netdev', 'Finds this computer on the home network.'),
   crate('Serde', 'serde, serde_json', EITHER, 'https://serde.rs', 'Reads and writes JSON.'),
+  crate(
+    'runas', 'runas', 'Apache License 2.0', 'https://github.com/mitsuhiko/rust-runas',
+    'Has Windows ask you before a phone is let in.',
+  ),
+  crate(
+    'windows-registry', 'windows-registry', EITHER, 'https://github.com/microsoft/windows-rs',
+    'Reads whether the firewall of Windows lets a phone in.',
+  ),
+  crate(
+    'windows', 'windows', EITHER, 'https://github.com/microsoft/windows-rs',
+    'Lets Quiblo Remote find this computer over Bluetooth.',
+  ),
 ]

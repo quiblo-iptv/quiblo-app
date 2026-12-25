@@ -763,3 +763,96 @@ permission cannot open a playlist on the computer beside it, which v1.0 could al
 
 **What this amends.** **AC-NFR-04**. It is asked for when a source at such an address is about to load, or when the
 television shows its QR code, and never otherwise. A viewer whose playlists are on the internet does not see it.
+
+### Amendment 18 — the desktop program may ask to open Windows' firewall for itself (2026-12-25)
+
+**Ships in.** The next release.
+**Release class.** Minor (`FEAT-050`).
+
+**Decision.** On Windows the program may start itself once as an administrator, to add one rule to the firewall. It does
+so only when somebody presses *Allow* where the QR code would be, and Windows asks them again.
+
+**Rationale.** Amendments 14 and 16 give the desktop a page for a phone, and Windows keeps the phone out. Its own
+question is easy to miss, is asked once, and turns into a no when it is closed. The other way is to send people into
+the firewall's settings, where the easy thing to do is to turn all of it off.
+
+**What this amends.** Amendment 15, under which the program had no use for an administrator. The rule is for Quiblo
+alone, for TCP, and for devices on the same network.
+
+**What does not change.** The program listens only while a code is on the screen or a phone is the remote. It never runs
+as an administrator: what does is a second start that adds the rule and ends.
+
+AC-REMOTE-07 is added to `ACCEPTANCE.md`.
+
+### Amendment 19 — Quiblo Remote, a third Android app, and Quiblo's own Bluetooth receiver (2026-12-25)
+
+**Ships in.** The next release.
+**Release class.** Minor (`FEAT-052`).
+
+**Decision.** `:app-remote` is a small phone app that is a remote and a keyboard and nothing else. It talks over Bluetooth
+to a receiver inside Quiblo: on Android TV, and in the desktop program on Windows. Its APK is on the releases page
+beside the other two, with the same version and the same key.
+
+**Rationale.** Amendment 16's two ways each stop somewhere. The QR code needs a network that lets the phone through,
+and not every home, browser or firewall does. The Bluetooth keyboard needs nothing, but a keyboard sends keys and not
+letters: it cannot write Arabic, and it types into whatever is open, in Quiblo or not. A receiver of our own takes text
+as text and gives it to Quiblo alone.
+
+**What this amends.**
+
+- **§3, Distribution.** Three APKs and three application ids.
+- **§3, minSdk.** Android 12 for `:app-remote` alone. Before it, Android calls looking for a Bluetooth device
+  *location* and asks for that. A remote that asks where you are is not one we want to publish. Quiblo itself stays on
+  Android 11, on the phone and on the television.
+- **AC-NFR-04.** The television gets the phone's Bluetooth permissions: `BLUETOOTH_CONNECT` and `BLUETOOTH_ADVERTISE`, and
+  on Android 11 alone `BLUETOOTH` and `BLUETOOTH_ADMIN`. Quiblo Remote has `BLUETOOTH_SCAN`, marked as never used for
+  location, beside the first two, and **nothing else: no `INTERNET`**. An app that holds what you type should not be able
+  to send it anywhere, and Android sees to it that this one cannot.
+
+**What does not change.** §2: no server, no account, nothing measured. Nothing about the television or the computer is
+paired in the system's own settings. The QR code stays, for iPhones and for Linux and macOS, and so does the keyboard,
+for LG and Samsung.
+
+**Four constraints, all of them decisions:**
+
+1. **A phone is let in by a number on both screens**, and by a yes on both. Neither side can choose the number, so a third
+   device between them shows another one.
+2. **Every press is sealed** with a key that only the two of them have, and one that was heard and sent again does nothing.
+3. **The radio is on only while Quiblo is open**, and then only once a phone is known or the page for a new one is open.
+4. **What is typed is kept nowhere.** The phone's keyboard is asked not to learn from the field either.
+
+AC-REMOTE-08…12 are added to `ACCEPTANCE.md`.
+
+### Amendment 20 — Quiblo Remote speaks to an LG over the network at home (2026-12-25)
+
+**Ships in.** The next release, with Amendment 19.
+**Release class.** Minor (`FEAT-053`).
+
+**Decision.** Quiblo on LG has a receiver for Quiblo Remote, and the two talk over the home network instead of Bluetooth.
+Quiblo Remote gets `INTERNET`, `ACCESS_NETWORK_STATE` and `ACCESS_LOCAL_NETWORK` for it.
+
+**Rationale.** Amendments 16 and 19 left LG to the Bluetooth keyboard. On the first LG this was tried on (webOS TV 6) that
+does not work: the set hides phones from its list, and once paired from the phone it takes no key from it. LG lets an app
+use Bluetooth itself only from webOS TV 24 on. The network is what is left, and it takes more than a workaround would:
+a small service packed with the app may listen, on a set that was never opened up.
+
+**What this amends.**
+
+- **AC-NFR-04**, and Amendment 19's *nothing else: no `INTERNET`*. Android has no permission for the home network alone, so
+  the system no longer guarantees that this app cannot send what is typed anywhere. **That is a real loss.** What stands in
+  its place is constraint 1 below, in one function with a test of its own, and in code anyone can read.
+- **Amendment 16's QR code on LG stays out.** A page opened by a phone's browser would need more than this does.
+
+**What does not change.** §2: no server of ours, no account, nothing measured. Android TV and Windows stay on Bluetooth
+alone. The number on both screens, the sealed presses and the rule about typed text are Amendment 19's, unchanged, and so
+is the conversation: it is the same one, with a length before each message.
+
+**Four constraints, all of them decisions:**
+
+1. **The phone calls only an address of the house**, one that no router carries further, and only one that answered as a
+   Quiblo there. The television answers only such an address.
+2. **The television listens only while Quiblo is in front.** Behind another app, or closed, both ports are shut.
+3. **The service holds no key and decides nothing.** It passes sealed bytes to the app and back.
+4. **Permission is asked for once**, with Bluetooth's: Android 17 counts both as *nearby devices*.
+
+AC-REMOTE-13…15 are added to `ACCEPTANCE.md`.

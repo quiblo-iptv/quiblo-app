@@ -101,6 +101,7 @@ dependencies {
     implementation(projects.core.network)
     implementation(projects.core.model)
     implementation(projects.core.media)
+    implementation(projects.core.remote)
 
     // The one feature module whose composables this app does use: the shape scale both
     // themes read, so a phone and a television cannot round their corners differently.

@@ -34,6 +34,9 @@ export interface Platform {
   /** What a key press means here, or null when it means nothing to this app. */
   remoteKey(event: KeyboardEvent): RemoteKey | null
 
+  /** A field with the focus brings up a keyboard over half of the screen, as on a television. */
+  readonly hasScreenKeyboard?: boolean
+
   /** Leaves the app, from the last screen there is. Absent where a page cannot. */
   exit?(): void
 
@@ -46,8 +49,27 @@ export interface Platform {
   /** Opens an address outside the app. Absent on a television, where there is nowhere to open it. */
   openOutside?(url: string): void
 
+  /** The top of the window, for the app to draw. Absent where the system draws it, and where there is no window. */
+  readonly frame?: WindowFrame
+
   /** A phone as a remote and a keyboard, by a QR code (FEAT-046). Absent where nothing can listen for one. */
   readonly phone?: PhoneLink
+
+  /** The phone app Quiblo Remote (FEAT-052). Absent where nothing here can be found by it. */
+  readonly remote?: RemoteLink
+}
+
+export type WindowSize = 'normal' | 'maximized' | 'full'
+
+export interface WindowFrame {
+  /** Tells how the window is, now and each time that changes. Gives the way to stop. */
+  watch(onSize: (size: WindowSize) => void): () => void
+  minimize(): void
+  /** As large as the screen has room for, or back again. */
+  toggleMaximized(): void
+  close(): void
+  /** The window goes with the mouse until its button is let go. */
+  drag(): void
 }
 
 export interface Request {
@@ -80,6 +102,9 @@ export type RemoteKey =
   | 'channelUp' | 'channelDown' | 'info'
   | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 
+/** A key that is held says so again and again until it is let go of. */
+export type KeyState = 'down' | 'repeat' | 'up'
+
 /** What the phone sent. The keys arrive as key presses of their own and need nobody's attention. */
 export interface PhoneSetup {
   readonly name: string
@@ -90,6 +115,8 @@ export interface PhoneSetup {
 }
 
 export interface PhoneLink {
+  /** What may keep a phone out before it has said a word: the firewall. Absent where nothing does. */
+  readonly door?: PhoneDoor
   /**
    * Starts listening and gives the link for the QR code.
    *
@@ -97,6 +124,45 @@ export interface PhoneLink {
    */
   start(purpose: 'setup' | 'remote', handlers: PhoneHandlers): Promise<string>
   stop(): void
+}
+
+/** A phone that may be the remote, and the key only it and this Quiblo have. */
+export interface KnownPhone {
+  readonly name: string
+  readonly key: readonly number[]
+}
+
+/** A phone that wants to be the remote. It shows [number] too, if it is the one it says it is. */
+export interface RemoteQuestion {
+  readonly phone: string
+  readonly number: string
+}
+
+/** Key presses arrive as key presses of their own. */
+export interface RemoteHandlers {
+  onState(state: { readonly question: RemoteQuestion | null; readonly connected: readonly string[] }): void
+  /** What comes next in the field with the focus. */
+  onText(text: string): void
+  onErase(): void
+}
+
+export interface RemoteLink {
+  /** What carries it: Bluetooth, or where that is not an app's to use, the network at home (FEAT-053). */
+  readonly way: 'bluetooth' | 'home'
+  /** Can be found by phones from now on, unless that is off or there is none. [id] is this Quiblo's own. */
+  open(id: readonly number[], phones: readonly KnownPhone[], handlers: RemoteHandlers): Promise<'on' | 'off' | 'none'>
+  close(): Promise<void>
+  /** Whether a phone that is not known may ask. */
+  wait(isWaiting: boolean): Promise<void>
+  /** Answers the question. Gives the phone to remember. */
+  answer(isYes: boolean): Promise<KnownPhone | null>
+  forget(phone: KnownPhone): Promise<void>
+}
+
+export interface PhoneDoor {
+  isOpen(): Promise<boolean>
+  /** Has the system ask its owner, and gives how it is afterwards. */
+  open(): Promise<boolean>
 }
 
 export interface PhoneHandlers {

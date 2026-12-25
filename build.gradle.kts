@@ -66,13 +66,13 @@ tasks.register("coverageAll") {
  * is attribution missing from every release after it, and no test fails. `agile/009` E2 calls
  * that failure mode silent and permanent, and this is the answer to it.
  *
- * Both applications are read, not one. They ship different graphs — the television pulls
+ * Every application is read, not one. They ship different graphs — the television pulls
  * `androidx.tv`, the phone does not — and the obligation is per artefact a user installs.
  */
-val shippedApplications = listOf(":app", ":app-tv")
+val shippedApplications = listOf(":app", ":app-tv", ":app-remote")
 
 /**
- * Every external module that reaches a release build of either application, `group:name`.
+ * Every external module that reaches a release build of any application, `group:name`.
  *
  * Read from what each application wrote about itself. A configuration belongs to the project
  * that owns it — reading `:app`'s classpath from here is cross-project resolution and Gradle
@@ -102,7 +102,7 @@ fun shippedModules(): List<String> =
  * screen is the thing with the legal obligation attached.
  */
 fun claimedPrefixes(): List<String> {
-    val source = file("feature/settings/src/main/kotlin/dev/quiblo/feature/settings/ThirdPartyLicense.kt")
+    val source = file("feature/designsystem/src/main/kotlin/dev/quiblo/designsystem/ThirdPartyLicense.kt")
     return Regex("""coordinates = "([^"]+)"""")
         .findAll(source.readText())
         .flatMap { it.groupValues[1].split(",").asSequence() }
@@ -128,9 +128,10 @@ fun inventoryText(): String = buildString {
     appendLine()
     appendLine("**Generated. Do not edit — run `./gradlew licenceInventory`.**")
     appendLine()
-    appendLine("Every external module on the release runtime classpath of either application:")
-    appendLine("what is inside `quiblo-<version>.apk` and `quiblo-tv-<version>.apk`, rather than")
-    appendLine("what is named in `gradle/libs.versions.toml`. The second list is about forty entries")
+    appendLine("Every external module on the release runtime classpath of any application: what is")
+    appendLine("inside `quiblo-<version>.apk`, `quiblo-tv-<version>.apk` and")
+    appendLine("`quiblo-remote-<version>.apk`, rather than what is named in")
+    appendLine("`gradle/libs.versions.toml`. The second list is about forty entries")
     appendLine("long and the first is what the attribution obligation actually attaches to.")
     appendLine()
     appendLine("The reader-facing list, with a note on what each component does, is in the apps'")
@@ -146,7 +147,7 @@ fun inventoryText(): String = buildString {
 
 tasks.register("licenceInventory") {
     group = "verification"
-    description = "Writes docs/LICENSES.md from what the two applications actually ship."
+    description = "Writes docs/LICENSES.md from what the applications actually ship."
     dependsOn(shippedApplications.map { "$it:licenceModules" })
     doLast { file("docs/LICENSES.md").writeText(inventoryText()) }
 }

@@ -5,7 +5,14 @@
 -->
 # Quiblo for LG televisions (webOS)
 
-**It has not run on a real television yet.** The package is made and its contents are checked, and that is all.
+**It has run on one real television**, from 2021 with webOS TV 6. The other years are untried.
+
+## The phone as the remote
+
+`service/` is a small service that is packed with the app, because a page cannot listen on the network and a service can.
+It answers Quiblo Remote on the home network and passes what it hears to the page, which holds the keys. It runs while
+Quiblo is in front, and the set ends it by itself a little later. It is written for the oldest Node a supported set has,
+which is 8.12, and uses nothing but what comes with it.
 
 ## Build it
 

@@ -161,6 +161,7 @@ fun TvTextField(
     } else {
         RestingField(
             value = value,
+            onValueChange = onValueChange,
             label = label,
             isPassword = isPassword,
             onStartEditing = { isEditing = true },
@@ -182,6 +183,7 @@ fun TvTextField(
 @Composable
 private fun RestingField(
     value: String,
+    onValueChange: (String) -> Unit,
     label: String,
     isPassword: Boolean,
     onStartEditing: () -> Unit,
@@ -191,6 +193,13 @@ private fun RestingField(
     val direction = LocalLayoutDirection.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+
+    // Its own copy, because a long text comes in pieces and the second can be here before the first is drawn.
+    var typed by remember(value) { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    WhileFocused(isFocused, isEditing = false) {
+        typed = typed.typed(it)
+        onValueChange(typed.text)
+    }
 
     FieldBox(
         isFocused = isFocused,
@@ -256,6 +265,10 @@ private fun EditingField(
     // be. Handed a plain string the field starts before the first one, and there is no finger here to
     // move it: every letter of the address had to be walked past first (`BUG-098`).
     var edited by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    WhileFocused(isFocused, isEditing = true) {
+        edited = edited.typed(it)
+        onValueChange(edited.text)
+    }
 
     BasicTextField(
         value = edited.copy(text = value),

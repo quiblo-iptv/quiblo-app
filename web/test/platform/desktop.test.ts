@@ -5,7 +5,8 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesktopPlatform, PHONE_KEYS } from '../../src/platform/desktop'
+import { createDesktopPlatform } from '../../src/platform/desktop'
+import { PHONE_KEYS } from '../../src/platform/press'
 import type { Tauri } from '../../src/platform/desktop'
 import type { PhoneHandlers, RemoteKey } from '../../src/platform/platform'
 
@@ -16,20 +17,20 @@ const RELAYS = ['http://127.0.0.1:1/key/', 'http://127.0.0.1:2/key/', 'http://12
 /** The program's half, with nothing behind it. */
 async function desktop(commands: Record<string, Command> = {}) {
   const asked: [string, Record<string, unknown> | undefined][] = []
-  let hear: (event: { payload: unknown }) => void = () => {}
-  const all: Record<string, Command> = { relays: () => RELAYS, 'plugin:event|listen': () => 1, ...commands }
+  const callbacks: ((event: { payload: unknown }) => void)[] = []
+  const listeners = new Map<unknown, unknown>()
+  const listen: Command = ({ event, handler }) => listeners.set(event, handler).size
+  const all: Record<string, Command> = { relays: () => RELAYS, 'plugin:event|listen': listen, ...commands }
   const tauri: Tauri = {
     invoke: async (command, args) => {
       asked.push([command, args])
       return all[command]?.(args ?? {})
     },
-    transformCallback: (callback) => {
-      hear = callback
-      return 7
-    },
+    transformCallback: (callback) => callbacks.push(callback) - 1,
   }
   const platform = await createDesktopPlatform(tauri)
-  return { platform, last: () => asked[asked.length - 1], names: () => asked.map(([name]) => name), hear: (payload: unknown) => hear({ payload }) }
+  const hear = (payload: unknown, event = 'phone') => callbacks[listeners.get(event) as number]?.({ payload })
+  return { platform, last: () => asked[asked.length - 1], names: () => asked.map(([name]) => name), hear }
 }
 
 const answer = (head: unknown, text: string) => {
@@ -107,6 +108,41 @@ describe('the relay', () => {
   })
 })
 
+describe('the frame of the window', () => {
+  it('is drawn by the app only where the system does not', async () => {
+    expect((await desktop({ window_size: () => null })).platform.frame).toBeUndefined()
+    expect((await desktop({ window_size: () => 'normal' })).platform.frame).toBeDefined()
+  })
+
+  it('tells how the window is each time it has another size, until nobody wants to know', async () => {
+    let size = 'normal'
+    const { platform } = await desktop({ window_size: () => size })
+    const heard: string[] = []
+    const stop = platform.frame?.watch((it) => heard.push(it))
+    await vi.waitFor(() => expect(heard).toEqual(['normal']))
+    size = 'full'
+    window.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() => expect(heard).toEqual(['normal', 'full']))
+    window.dispatchEvent(new Event('resize'))
+    stop?.()
+    window.dispatchEvent(new Event('resize'))
+    await new Promise((done) => setTimeout(done))
+    expect(heard).toHaveLength(2)
+  })
+
+  it('has the program do what was pressed', async () => {
+    const { platform, last } = await desktop({ window_size: () => 'normal' })
+    platform.frame?.minimize()
+    expect(last()).toEqual(['frame', { action: 'minimize' }])
+    platform.frame?.toggleMaximized()
+    expect(last()).toEqual(['frame', { action: 'maximize' }])
+    platform.frame?.drag()
+    expect(last()).toEqual(['frame', { action: 'drag' }])
+    platform.frame?.close()
+    expect(last()).toEqual(['frame', { action: 'close' }])
+  })
+})
+
 describe('the phone', () => {
   async function linked(handlers: PhoneHandlers, link: string | null = 'http://192.168.1.2:3/#key') {
     const program = await desktop({ start_phone: () => link })
@@ -114,6 +150,13 @@ describe('the phone', () => {
     if (!phone) throw new Error('no phone')
     return { ...program, phone, started: phone.start('remote', handlers) }
   }
+
+  it('is let in by the program, and an answer that is none is no', async () => {
+    const { platform, last } = await desktop({ phone_can_come: () => false, let_phone_come: () => undefined })
+    expect(await platform.phone?.door?.isOpen()).toBe(false)
+    expect(await platform.phone?.door?.open()).toBe(false)
+    expect(last()?.[0]).toBe('let_phone_come')
+  })
 
   it('gets a link, and what it sends is told', async () => {
     const heard: unknown[] = []
@@ -172,6 +215,54 @@ describe('the phone', () => {
 
   it('cannot reach a computer that is on no network', async () => {
     await expect((await linked({}, null)).started).rejects.toMatchObject({ reason: 'offline' })
+  })
+})
+
+describe('Quiblo Remote', () => {
+  const PHONE = { name: 'Pixel', key: [1, 2, 3] }
+
+  it('has no place where the program has no radio for it', async () => {
+    expect((await desktop()).platform.remote).toBeUndefined()
+  })
+
+  it('is opened, asked, answered and closed through the program', async () => {
+    const { platform, last } = await desktop({
+      has_remote: () => true, open_remote: () => 'off', answer_phone: ({ isYes }) => (isYes ? PHONE : null),
+    })
+    const remote = platform.remote
+    expect(await remote?.open([7], [PHONE], { onState: vi.fn(), onText: vi.fn(), onErase: vi.fn() })).toBe('off')
+    expect(last()).toEqual(['open_remote', { id: [7], phones: [PHONE] }])
+    await remote?.wait(true)
+    expect(last()).toEqual(['wait_for_phone', { isWaiting: true }])
+    expect([await remote?.answer(true), await remote?.answer(false)]).toEqual([PHONE, null])
+    await remote?.forget(PHONE)
+    expect(last()).toEqual(['forget_phone', { key: PHONE.key }])
+    await remote?.close()
+    expect(last()?.[0]).toBe('close_remote')
+  })
+
+  it('types, erases while it is held, and presses the keyboard’s own keys, until it is closed', async () => {
+    const { platform, hear } = await desktop({ has_remote: () => true })
+    const heard: unknown[] = []
+    const say = (event: unknown) => hear(event, 'remote')
+    await platform.remote?.open([], [], {
+      onState: ({ question, connected }) => heard.push([question?.number, ...connected]),
+      onText: (text) => heard.push(text),
+      onErase: () => heard.push('erase'),
+    })
+    document.addEventListener('keydown', (event) => heard.push(platform.remoteKey(event)), { once: true })
+
+    say({ type: 'state', question: { phone: 'Pixel', number: '012345' }, connected: ['Nexus'] })
+    say({ type: 'text', text: 'أهلا' })
+    say({ type: 'key', key: 'erase', state: 'down' })
+    say({ type: 'key', key: 'erase', state: 'repeat' })
+    say({ type: 'key', key: 'erase', state: 'up' })
+    say({ type: 'key', key: 'ok', state: 'down' })
+    expect(heard).toEqual([['012345', 'Nexus'], 'أهلا', 'erase', 'erase', 'ok'])
+
+    await platform.remote?.close()
+    say({ type: 'text', text: 'late' })
+    expect(heard).not.toContain('late')
   })
 })
 

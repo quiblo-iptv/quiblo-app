@@ -4,7 +4,7 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import type { ComponentChildren, RefObject } from 'preact'
-import { useLayoutEffect, useRef } from 'preact/hooks'
+import { useId, useLayoutEffect, useRef } from 'preact/hooks'
 import { useRemote } from './hooks'
 import { currentLayer, focus, focusFirst, wasPointed } from './remote'
 import './screens.css'
@@ -96,14 +96,47 @@ export function Strip({ children, class: name = '', centred = false }: {
   )
 }
 
+/** `TravellingGlow.kt`: the width and the brightness of each stroke, and how far the light reaches from its middle. */
+const BLOOM = [[13.5, 0.1], [7.2, 0.26], [3, 1]] as const
+const REACH = 0.08 * 2 * Math.PI
+/** So many that no step between two is seen. */
+const STEPS = 24
+/** Further than the corner of anything it is put in. */
+const FAR = 4000
+
 /**
- * A light that runs round the edge of whatever it is put in (`TravellingGlow.kt`).
- *
- * Three strokes, the widest faintest, because a blur is dear. Chromium 68 has no conic gradient to turn.
+ * The light as wedges about the middle, each narrower than the one before and all of them faint. Where they lie over
+ * one another it is bright, and from there it fades to nothing on both sides.
  */
-export function Glow({ radius, faint = false }: { radius: number; faint?: boolean }) {
-  const ring = (width: number, opacity: number) => (
-    <rect x="0" y="0" width="100%" height="100%" rx={rem(radius)} pathLength={100} stroke-width={rem(width)} opacity={opacity} />
+const wedges = Array.from({ length: STEPS }, (_, i) => {
+  const angle = REACH * (1 - i / STEPS)
+  const [x, y] = [Math.round(-FAR * Math.cos(angle)), Math.round(FAR * Math.sin(angle))]
+  // Each takes the brightness one step further, through all that lie under it.
+  return <path key={i} d={`M0 0L${x} ${y}V${-y}z`} opacity={1 / (STEPS - i)} />
+})
+
+/**
+ * A point of light that runs round the edge of whatever it is put in, and fades behind it (`TravellingGlow.kt`).
+ *
+ * As there, it is the light that turns, about the middle, and the edge stands still and shows what falls on it. So it
+ * is slow along the middle of a side and flies round the corners. Chromium 68 has no conic gradient, so the light is
+ * made of [wedges].
+ */
+export function Glow({ radius, intensity = 1 }: { radius: number; intensity?: number }) {
+  const edge = useId()
+  return (
+    <svg class="glow" aria-hidden="true">
+      <mask id={edge} maskUnits="userSpaceOnUse" x="-10%" y="-50%" width="120%" height="200%">
+        {BLOOM.map(([width, brightness]) => (
+          <rect
+            key={width} width="100%" height="100%" rx={rem(radius)} stroke-width={rem(width)}
+            stroke-opacity={brightness * intensity}
+          />
+        ))}
+      </mask>
+      <g mask={`url(#${edge})`}>
+        <svg x="50%" y="50%" overflow="visible"><g class="light">{wedges}</g></svg>
+      </g>
+    </svg>
   )
-  return <svg class={`glow ${faint ? 'faint' : ''}`} aria-hidden="true">{ring(13.5, 0.06)}{ring(7.2, 0.16)}{ring(3, 0.7)}</svg>
 }

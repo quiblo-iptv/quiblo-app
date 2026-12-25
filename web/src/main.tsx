@@ -11,6 +11,7 @@ import { createSecrets } from './core/secrets'
 import { openStorage } from './core/storage'
 import { createPlatform } from './platform/index'
 import { App } from './ui/app'
+import { createReceiver } from './ui/receiver'
 import { fitToScreen } from './ui/units'
 
 async function start() {
@@ -18,7 +19,11 @@ async function start() {
   const [platform, storage] = await Promise.all([createPlatform(), openStorage()])
   const secrets = await createSecrets(storage)
   const library = createLibrary({ request: (it) => platform.request(it), storage, secrets, version: platform.version })
-  render(<App library={library} platform={platform} storage={storage} />, document.getElementById('app') as HTMLElement)
+  const receiver = platform.remote && createReceiver(platform.remote, secrets)
+  render(
+    <App library={library} platform={platform} storage={storage} {...(receiver && { receiver })} />,
+    document.getElementById('app') as HTMLElement,
+  )
 }
 
 void start()

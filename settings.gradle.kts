@@ -51,6 +51,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
 include(":app-tv")
+include(":app-remote")
 
 // Pure Kotlin / Android core. Never depends on :feature:* and never imports Compose.
 include(":core:model")
@@ -60,6 +61,9 @@ include(":core:datastore")
 include(":core:network")
 include(":core:media")
 include(":core:data")
+//
+// What Quiblo Remote and Quiblo say to each other (FREEZE.md Amendment 19). Both applications have an end of it.
+include(":core:remote")
 
 // Source layer. MediaSource abstraction plus per-protocol implementations.
 include(":source:api")
@@ -92,8 +96,8 @@ include(":feature:player")
 include(":feature:favorites")
 include(":feature:settings")
 //
-// :feature:remote is the phone as a television's Bluetooth remote. Only :app may depend on it: the
-// permissions it needs are the phone's alone (FREEZE.md Amendment 16).
+// :feature:remote is the phone as a Bluetooth keyboard, for a television whose Quiblo cannot hear Quiblo Remote. Only
+// the two applications for phones may depend on it (FREEZE.md Amendments 16 and 19).
 include(":feature:remote")
 //
 // :feature:sync holds the scheduled work: the four-day catalogue sync and the popular-list check.

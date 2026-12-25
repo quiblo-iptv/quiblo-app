@@ -9,7 +9,7 @@ import qrcode from 'qrcode-generator'
 import type { PhoneHandlers, PhoneLink, PhoneSetup as SetupForm } from '../platform/platform'
 import { usePlatform } from './hooks'
 import { useNavigation } from './navigation'
-import { Page } from './pages'
+import { Page, useFocusOn } from './pages'
 import { Chip } from './parts'
 import { typeText } from './remote'
 import { t } from './strings'
@@ -72,6 +72,42 @@ function stop(phone: PhoneLink) {
   change(null)
 }
 
+type Door = 'unknown' | 'closed' | 'asking' | 'refused' | 'open'
+
+/**
+ * Whether a phone can come in. Asked before anything listens: Windows has a question of its own for a program that
+ * listens, it asks only once, and whoever closes it has said no for good.
+ */
+function useDoor(phone: PhoneLink | undefined): readonly [Door, () => void] {
+  const door = phone?.door
+  // A phone that is the remote has come in.
+  const [state, setState] = useState<Door>(door && !link?.isConnected ? 'unknown' : 'open')
+  const isShown = useRef(true)
+  useEffect(() => () => { isShown.current = false }, [])
+  const become = (next: Door) => { if (isShown.current) setState(next) }
+  useEffect(() => {
+    if (door && state === 'unknown') door.isOpen().then((isOpen) => become(isOpen ? 'open' : 'closed'), () => become('open'))
+  }, [door])
+  const allow = () => {
+    if (!door || state === 'asking') return
+    setState('asking')
+    door.open().then((isOpen) => become(isOpen ? 'open' : 'refused'), () => become('refused'))
+  }
+  return [state, allow]
+}
+
+const isShut = (door: Door) => door === 'closed' || door === 'asking' || door === 'refused'
+
+function DoorText({ door }: { door: Door }) {
+  if (door === 'asking') return <p>{t('web_phone_door_asking')}</p>
+  return (
+    <>
+      <p>{t(door === 'refused' ? 'web_phone_door_refused' : 'web_phone_door')}</p>
+      <p class="quiet">{t('web_phone_door_detail')}</p>
+    </>
+  )
+}
+
 function useLink(): Link | null {
   const [, redraw] = useState(0)
   useEffect(() => {
@@ -95,24 +131,30 @@ export function PhoneSetup({ onForm, onTypeInstead }: { onForm: (form: SetupForm
   deliver.current = onForm
   const [attempt, setAttempt] = useState(0)
   const shown = useLink()
+  const [door, allow] = useDoor(phone)
+  // Allow has the focus while it is there, and goes away under it.
+  const chips = useRef<HTMLDivElement>(null)
+  useFocusOn(chips, isShut(door))
   useEffect(() => {
-    if (!phone) return
+    if (!phone || door !== 'open') return
     start(phone, 'setup', { onSetup: (form) => deliver.current(form) })
     return () => { if (link?.purpose === 'setup') stop(phone) }
-  }, [phone, attempt])
+  }, [phone, attempt, door])
   const own = shown?.purpose === 'setup' ? shown : null
   return (
     <Code url={own?.url ?? null}>
-      {own?.hasFailed ? <p>{t('web_setup_no_network')}</p> : (
+      {isShut(door) ? <DoorText door={door} /> : own?.hasFailed ? <p>{t('web_setup_no_network')}</p> : (
         <>
           <p>{t('web_setup_step_network')}</p>
           <p>{t('tv_setup_step_scan')}</p>
           <p>{t('tv_setup_step_save')}</p>
           <p class="quiet">{t('web_setup_private')}</p>
+          <p class="quiet">{t('tv_setup_page_blocked')}</p>
         </>
       )}
-      <div class="chips">
-        <Chip label={t('tv_setup_type_instead')} selected first onPress={onTypeInstead} />
+      <div ref={chips} class="chips">
+        {isShut(door) && <Chip label={t('web_phone_door_allow')} selected first onPress={allow} />}
+        <Chip label={t('tv_setup_type_instead')} selected={!isShut(door)} first={!isShut(door)} onPress={onTypeInstead} />
         {own?.hasFailed && (
           <Chip label={t('tv_consent_playlist_retry')} selected={false} onPress={() => setAttempt((it) => it + 1)} />
         )}
@@ -121,10 +163,10 @@ export function PhoneSetup({ onForm, onTypeInstead }: { onForm: (form: SetupForm
   )
 }
 
-function Code({ url, children }: { url: string | null; children: ComponentChildren }) {
+export function Code({ url, instead, children }: { url: string | null; instead?: string; children: ComponentChildren }) {
   return (
     <div class="phone-setup">
-      <div class={`qr ${url ? 'ready' : ''}`}>{url && <QrCode text={url} />}</div>
+      <div class={`qr ${url ? 'ready' : ''}`}>{url ? <QrCode text={url} /> : instead && <strong>{instead}</strong>}</div>
       <div class="phone-text">{children}</div>
     </div>
   )
@@ -170,15 +212,16 @@ export function PhoneRemoteScreen() {
   const navigation = useNavigation()
   const [attempt, setAttempt] = useState(0)
   const shown = useLink()
+  const [door, allow] = useDoor(phone)
   useEffect(() => {
-    if (!phone) return
+    if (!phone || door !== 'open') return
     // No `onKey`: the platform then sends key presses with a down and an up, and holding OK on the phone is a long press.
     // Opened again while the phone is still the remote, this shows the same code and goes on.
     if (link?.purpose !== 'remote' || link.hasFailed) start(phone, 'remote', { onText: typeText })
     return () => { if (link?.purpose === 'remote' && !link.isKept) stop(phone) }
-  }, [phone, attempt])
+  }, [phone, attempt, door])
   const own = shown?.purpose === 'remote' ? shown : null
-  const face = !phone ? 'none' : own?.hasFailed ? 'failed' : own?.isConnected ? 'on' : 'waiting'
+  const face = !phone ? 'none' : isShut(door) ? 'shut' : own?.hasFailed ? 'failed' : own?.isConnected ? 'on' : 'waiting'
   const leave = () => navigation.pop()
   return (
     <Page onBack={leave} branch={face} class="phone-remote">
@@ -190,11 +233,15 @@ export function PhoneRemoteScreen() {
         </>
       ) : (
         <Code url={own?.url ?? null}>
-          <p>
-            {t(face === 'failed' ? 'web_phone_no_network' : face === 'waiting' ? 'web_phone_remote_detail'
-              : own?.isKept ? 'web_phone_remote_kept' : 'web_phone_remote_on')}
-          </p>
+          {face === 'shut' ? <DoorText door={door} /> : (
+            <p>
+              {t(face === 'failed' ? 'web_phone_no_network' : face === 'waiting' ? 'web_phone_remote_detail'
+                : own?.isKept ? 'web_phone_remote_kept' : 'web_phone_remote_on')}
+            </p>
+          )}
+          {face === 'waiting' && <p class="quiet">{t('tv_setup_page_blocked')}</p>}
           <div class="chips">
+            {face === 'shut' && <Chip label={t('web_phone_door_allow')} selected first onPress={allow} />}
             {face === 'on' && (
               <>
                 <Chip label={t('web_phone_remote_keep')} selected first onPress={() => { keep(); leave() }} />

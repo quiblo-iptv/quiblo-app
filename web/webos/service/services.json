@@ -1,0 +1,7 @@
+{
+  "id": "dev.quiblo.webos.remote",
+  "description": "Lets a phone with Quiblo Remote reach Quiblo",
+  "services": [
+    { "name": "dev.quiblo.webos.remote", "description": "Lets a phone with Quiblo Remote reach Quiblo" }
+  ]
+}

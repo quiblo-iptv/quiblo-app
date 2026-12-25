@@ -12,6 +12,7 @@ import { Artwork } from './artwork'
 import { useAsync, useLibrary } from './hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
+import { Glow } from './pages'
 import { Chip } from './parts'
 import { t } from './strings'
 
@@ -60,6 +61,7 @@ export function DetailButton({ icon, label, name, primary, first, onPress }: {
       class={`detail-button ${label ? 'worded' : ''} ${primary ? 'primary' : ''}`}
     >
       {icon && <Icon name={icon} size={20} />}{label && <span dir="auto">{label}</span>}
+      {primary && <Glow radius={10} intensity={0.34} />}
     </div>
   )
 }

@@ -342,13 +342,17 @@ jobs:
         run: |
           set -euo pipefail
           ALLOWED='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_LOCAL_NETWORK|WAKE_LOCK|FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED)|dev\.quiblo\.(player|tv)(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
-          # The phone as a television's Bluetooth remote (FREEZE.md Amendment 16).
-          PHONE_ONLY='^android\.permission\.BLUETOOTH(_CONNECT|_ADVERTISE|_ADMIN)?$'
+          # The phone as a television's Bluetooth remote, and the television that Quiblo Remote
+          # finds (FREEZE.md Amendments 16 and 19).
+          BLUETOOTH='^android\.permission\.BLUETOOTH(_CONNECT|_ADVERTISE|_ADMIN)?$'
           TV_ONLY='^android\.permission\.REQUEST_INSTALL_PACKAGES$'
+          # Quiblo Remote does not get the shared list. It has Bluetooth and the network at home
+          # (FREEZE.md Amendments 19 and 20).
+          REMOTE='^(android\.permission\.(BLUETOOTH_(SCAN|CONNECT|ADVERTISE)|INTERNET|ACCESS_NETWORK_STATE|ACCESS_LOCAL_NETWORK)|dev\.quiblo\.remote(\.debug)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
           # Test variants are excluded deliberately, not for convenience: the unit-test
           # manifest merges REORDER_TASKS from the test runner, and nothing in it is packaged
           # into an APK a user installs. The criterion is about what ships.
-          MANIFESTS=$(find app/build app-tv/build -path '*merged_manifest*' -name AndroidManifest.xml 2>/dev/null \
+          MANIFESTS=$(find app/build app-tv/build app-remote/build -path '*merged_manifest*' -name AndroidManifest.xml 2>/dev/null \
             | grep -viE 'unittest|androidtest' || true)
           if [ -z "$MANIFESTS" ]; then
             echo "::error::No merged manifest found — this step must run after Assemble."
@@ -361,14 +365,18 @@ jobs:
               # Each app's own list is the shared one plus what is its alone, which is what makes
               # "television only" and "phone only" facts rather than sentences in a document.
               case "$m" in
-                app-tv/*) PERMITTED="$ALLOWED|$TV_ONLY" ;;
-                *) PERMITTED="$ALLOWED|$PHONE_ONLY" ;;
+                app-tv/*) PERMITTED="$ALLOWED|$TV_ONLY|$BLUETOOTH" ;;
+                app-remote/*) PERMITTED="$REMOTE" ;;
+                *) PERMITTED="$ALLOWED|$BLUETOOTH" ;;
               esac
               if ! printf '%s' "$p" | grep -qE "$PERMITTED"; then
                 echo "::error file=$m::Unexpected permission '$p'. AC-NFR-04 names every permitted permission; anything else needs examining and naming in FREEZE.md."
                 UNEXPECTED=$((UNEXPECTED + 1))
               fi
-            done < <(grep -oE 'uses-permission android:name="[^"]*"' "$m" | sed 's/.*name="//; s/"$//' | sort -u)
+              # On one line first: an entry with a second attribute is written over several, and
+              # was passed over.
+            done < <(tr -s '[:space:]' ' ' < "$m" | grep -oE '<uses-permission[^>]*' \
+              | grep -oE 'android:name="[^"]*"' | sed 's/.*name="//; s/"$//' | sort -u)
           done
           if [ "$UNEXPECTED" -gt 0 ]; then
             echo "::error::$UNEXPECTED unexpected permission(s) in the merged manifests."

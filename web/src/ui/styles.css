@@ -48,6 +48,21 @@ p[dir=auto], span[dir=auto], h1[dir=auto], h2[dir=auto], div[dir=auto] { text-al
 .room.waiting { transform: scale(1.14); transition: none; }
 .layer.page { padding: 4.8rem; }
 
+/* --- The frame of a window on a desk --------------------------------------------------------------------------- */
+/* It lies over the margin that every screen leaves at the top, and takes no room of its own. */
+.frame { position: absolute; top: 0; left: 0; width: 100%; height: 2rem; z-index: 100; transition: opacity .2s; }
+html.playing .frame:not(.awake) { opacity: 0; }
+/* The buttons are the desk's, so they are in pixels, but never so high that they lie over a face in the bar. */
+.window-buttons { position: absolute; top: 0; right: 0; display: flex; height: 2.4rem; max-height: 34px; padding-right: 6px; }
+.window-button { display: flex; align-items: center; justify-content: center; width: 38px; height: 100%; color: var(--paper); }
+.window-button i { display: flex; align-items: center; justify-content: center; width: 32px; height: 22px; border-radius: 11px; opacity: .7;
+  filter: drop-shadow(0 0 2px rgba(0,0,0,.7)); transition: background .15s, color .15s, opacity .15s; }
+.window-button svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.window-button:hover i { opacity: 1; background: rgba(243, 241, 236, .14); }
+.window-button:active i { background: rgba(243, 241, 236, .24); }
+.window-button.close:hover i { color: var(--ink); background: var(--glow); }
+.window-button.close:active i { background: #FF6A3D; }
+
 /* --- Splash ------------------------------------------------------------------------------------------------ */
 .splash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 90; background: var(--ink);
   display: flex; align-items: center; justify-content: center; transition: opacity .45s; }
@@ -294,9 +309,10 @@ input.field { position: absolute; top: 0; left: 0; user-select: text; -webkit-us
   font-size: 1.5rem; line-height: 2rem; background: rgba(255,255,255,.1); white-space: nowrap; }
 .detail-button.worded { padding: .9rem 1.8rem; }
 .detail-button .icon + span { margin-left: .8rem; }
-.detail-button.primary { background: rgba(255,255,255,.22); font-weight: 600; animation: glow 3.2s ease-in-out infinite; }
-.detail-button:focus { background: #fff; color: #000; font-weight: 600; animation: none; }
-@keyframes glow { 0%, 100% { box-shadow: 0 0 .4rem rgba(255,255,255,.06); } 50% { box-shadow: 0 0 1.4rem rgba(255,255,255,.34); } }
+.detail-button.primary { background: rgba(255,255,255,.22); font-weight: 600; position: relative; }
+.detail-button.primary .glow { opacity: 1; }
+.detail-button.primary:focus .glow { opacity: 0; }
+.detail-button:focus { background: #fff; color: #000; font-weight: 600; }
 .outcome { font-size: 1.4rem; opacity: .75; margin-top: 1rem; }
 .outcome.refused { color: #FF8A80; opacity: 1; }
 .versions { margin-top: 1.4rem; }

@@ -10,7 +10,7 @@ import type { Settings } from '../../src/core/model'
 import { SettingsScreen } from '../../src/ui/settings'
 import { t } from '../../src/ui/strings'
 import type { Held, Screen } from './fakes'
-import { at, category, choose, fakeLibrary, fakePhone, fakePlatform, keys, layOutInOrder, profile, show, type, walkTo } from './fakes'
+import { at, category, choose, fakeLibrary, fakePhone, fakePlatform, fakeRemote, keys, layOutInOrder, profile, show, type, walkTo } from './fakes'
 
 beforeAll(layOutInOrder)
 let screen: Screen
@@ -144,8 +144,21 @@ describe('what belongs to the app', () => {
   it('leads to the playlists and to the phone', async () => {
     await openApp({}, fakePlatform({ phone: fakePhone().link }))
     await choose(t('tv_settings_sources_manage'))
-    await choose(t('web_phone_remote_open'))
+    await choose(t('tv_remote_open'))
     expect(vi.mocked(screen.navigation.push).mock.calls).toEqual([[{ kind: 'sources' }], [{ kind: 'phone' }]])
+  })
+
+  it('offers what this set can take: the app over Wi-Fi on an LG, and the keyboard where there is nothing else', async () => {
+    await openApp({}, fakePlatform({ remote: fakeRemote('on', 'home').link }))
+    expect(text()).toContain(t('web_remote_home_detail'))
+    expect(text()).not.toContain(t('web_phone_remote'))
+    await choose(t('tv_remote_open'))
+    expect(screen.navigation.push).toHaveBeenCalledWith({ kind: 'remote-app' })
+    await screen.close()
+
+    await openApp()
+    expect(text()).toContain(t('web_phone_remote_bluetooth'))
+    expect(text()).not.toContain(t('tv_remote_app'))
   })
 
   it('has nothing about updates where nothing can be opened', async () => {

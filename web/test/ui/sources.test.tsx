@@ -89,7 +89,9 @@ describe('the phone', () => {
     const phone = fakePhone()
     const platform = fakePlatform({ phone: phone.link })
     screen = await show(<PhoneRemoteScreen />, { platform })
+    expect(screen.root.textContent).toContain(t('tv_setup_page_blocked'))
     await act(async () => phone.handlers?.onConnected?.())
+    expect(screen.root.textContent).not.toContain(t('tv_setup_page_blocked'))
     await choose(t('web_phone_remote_keep'))
     expect(screen.navigation.pop).toHaveBeenCalledOnce()
     await screen.close()
@@ -130,6 +132,46 @@ describe('the phone', () => {
     expect((document.activeElement as HTMLInputElement).value).toBe('http://example.invalid:8080')
     await keys('ok', 'up')
     expect(at()).toBe('http://example.invalid:8080')
+  })
+
+  it('is let in by the system first, and nothing listens until then', async () => {
+    const phone = fakePhone()
+    const answers = [false, true]
+    const door = { isOpen: vi.fn(async () => false), open: vi.fn(async () => answers.shift() === true) }
+    const platform = fakePlatform({ phone: { ...phone.link, door } })
+    screen = await show(<SourcesScreen />, { platform })
+    await choose(t('tv_sources_add_phone'))
+    expect(screen.root.textContent).toContain(t('web_phone_door'))
+    expect(phone.purposes).toEqual([])
+
+    await choose(t('web_phone_door_allow'))
+    expect(screen.root.textContent).toContain(t('web_phone_door_refused'))
+    expect(phone.purposes).toEqual([])
+
+    await choose(t('web_phone_door_allow'))
+    expect(phone.purposes).toEqual(['setup'])
+    expect(screen.root.textContent).not.toContain(t('web_phone_door_allow'))
+    expect(at()).toBe(t('tv_setup_type_instead'))
+  })
+
+  it('asks for nothing where it is let in already', async () => {
+    const phone = fakePhone()
+    const door = { isOpen: async () => true, open: vi.fn() }
+    screen = await show(<PhoneRemoteScreen />, { platform: fakePlatform({ phone: { ...phone.link, door } }) })
+    expect(phone.purposes).toEqual(['remote'])
+    expect(door.open).not.toHaveBeenCalled()
+  })
+
+  it('has the focus on Allow when the remote is not let in, and Back leaves', async () => {
+    const phone = fakePhone()
+    const door = { isOpen: async () => false, open: () => new Promise<boolean>(() => {}) }
+    screen = await show(<PhoneRemoteScreen />, { platform: fakePlatform({ phone: { ...phone.link, door } }) })
+    expect(at()).toBe(t('web_phone_door_allow'))
+    await keys('ok')
+    expect(screen.root.textContent).toContain(t('web_phone_door_asking'))
+    await keys('back')
+    expect(screen.navigation.pop).toHaveBeenCalledOnce()
+    expect(phone.purposes).toEqual([])
   })
 
   it('says how a phone can be the remote where nothing can listen for one', async () => {

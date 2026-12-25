@@ -23,11 +23,32 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.quiblo.tv.remote.ActivityHands
+import dev.quiblo.tv.remote.TvReceiver
 import dev.quiblo.tv.ui.QuibloTvTheme
 import dev.quiblo.tv.ui.TvApp
+import dev.quiblo.tv.ui.common.LocalTvTyping
+import dev.quiblo.tv.ui.common.TvTyping
+import org.koin.android.ext.android.inject
 
 /** The single activity hosting the television UI. */
 class TvMainActivity : ComponentActivity() {
+
+    private val receiver: TvReceiver by inject()
+    private val typing = TvTyping()
+    private val hands by lazy { ActivityHands(this, typing) }
+
+    /** Quiblo Remote reaches Quiblo and nothing else, so it is heard for exactly as long as Quiblo is on the screen. */
+    override fun onStart() {
+        super.onStart()
+        receiver.onForeground(hands)
+    }
+
+    override fun onStop() {
+        receiver.onBackground()
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +84,9 @@ class TvMainActivity : ComponentActivity() {
                  * stays fixed either way and the *content* insets itself on a handset, which
                  * leaves the measured behaviour on the panel untouched rather than trading it.
                  */
-                TvApp(onExit = ::finishAndRemoveTask, insetForKeyboard = !isTelevision())
+                CompositionLocalProvider(LocalTvTyping provides typing) {
+                    TvApp(onExit = ::finishAndRemoveTask, insetForKeyboard = !isTelevision())
+                }
             }
         }
     }

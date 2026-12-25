@@ -290,12 +290,14 @@ jobs:
             exit 1
           fi
 
-          TV_NAME=$(grep -oP 'versionName = "\K[^"]+' app-tv/build.gradle.kts | head -n 1 || true)
-          TV_CODE=$(grep -oP 'versionCode = \K[0-9]+' app-tv/build.gradle.kts | head -n 1 || true)
-          if [ "$TV_NAME" != "$CURRENT_NAME" ] || [ "$TV_CODE" != "$CURRENT_CODE" ]; then
-            echo "::error::app is $CURRENT_NAME/$CURRENT_CODE but app-tv is $TV_NAME/$TV_CODE. They are released together under one tag, so they must start from the same version."
-            exit 1
-          fi
+          for APP in app-tv app-remote; do
+            ITS_NAME=$(grep -oP 'versionName = "\K[^"]+' "$APP/build.gradle.kts" | head -n 1 || true)
+            ITS_CODE=$(grep -oP 'versionCode = \K[0-9]+' "$APP/build.gradle.kts" | head -n 1 || true)
+            if [ "$ITS_NAME" != "$CURRENT_NAME" ] || [ "$ITS_CODE" != "$CURRENT_CODE" ]; then
+              echo "::error::app is $CURRENT_NAME/$CURRENT_CODE but $APP is $ITS_NAME/$ITS_CODE. They are released together under one tag, so they must start from the same version."
+              exit 1
+            fi
+          done
 
           # Two shapes are legal, and which one is in the build files decides how it moves.
           if printf '%s' "$CURRENT_NAME" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$'; then
@@ -340,7 +342,7 @@ jobs:
             exit 1
           fi
 
-          for FILE in app/build.gradle.kts app-tv/build.gradle.kts; do
+          for FILE in app/build.gradle.kts app-tv/build.gradle.kts app-remote/build.gradle.kts; do
             sed -i -E "s/versionCode = [0-9]+/versionCode = $NEXT_CODE/" "$FILE"
             sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"$NEXT_NAME\"/" "$FILE"
           done
@@ -352,7 +354,7 @@ jobs:
           # A sed that matched nothing exits 0 and changes nothing, which would tag an
           # unchanged version and publish a second release of it.
           if [ -z "$(git diff --name-only)" ]; then
-            echo "::error::The version bump changed no files. Check the versionCode and versionName lines in both build files."
+            echo "::error::The version bump changed no files. Check the versionCode and versionName lines in the three build files."
             exit 1
           fi
 
@@ -385,8 +387,8 @@ jobs:
 
           # [skip ci] is belt and braces: a push made with GITHUB_TOKEN does not start
           # another workflow run, so this cannot loop even without it.
-          git add app/build.gradle.kts app-tv/build.gradle.kts CHANGELOG.md \
-            web/package.json web/package-lock.json
+          git add app/build.gradle.kts app-tv/build.gradle.kts app-remote/build.gradle.kts \
+            CHANGELOG.md web/package.json web/package-lock.json
           git commit -m "chore(release): ${TAG#v} [skip ci]"
           git tag -a "$TAG" -m "Quiblo ${TAG#v}"
 

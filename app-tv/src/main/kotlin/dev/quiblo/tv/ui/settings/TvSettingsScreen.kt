@@ -95,7 +95,9 @@ import dev.quiblo.core.model.MaxBitrateCap
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.SeekInterval
+import dev.quiblo.designsystem.THIRD_PARTY_LICENSES
 import dev.quiblo.designsystem.TMDB_API_KEY_URL
+import dev.quiblo.designsystem.ThirdPartyLicense
 import dev.quiblo.designsystem.openLink
 import dev.quiblo.feature.browse.labelRes
 import dev.quiblo.feature.player.headline
@@ -105,8 +107,6 @@ import dev.quiblo.feature.settings.BackupUiState
 import dev.quiblo.feature.settings.PlaybackLogViewModel
 import dev.quiblo.feature.settings.ProfilesViewModel
 import dev.quiblo.feature.settings.SettingsViewModel
-import dev.quiblo.feature.settings.THIRD_PARTY_LICENSES
-import dev.quiblo.feature.settings.ThirdPartyLicense
 import dev.quiblo.feature.settings.TmdbCheck
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
@@ -151,8 +151,10 @@ fun TvSettingsScreen(
     activeProfileName: String?,
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Whether the viewer is coming back from the playlists, and should find the remote on what opened them. */
-    cameFromSources: Boolean = false,
+    /** Opens the page of the phone app Quiblo Remote. */
+    onOpenRemote: () -> Unit = {},
+    /** What the viewer is coming back from, and should find the remote on. */
+    cameFrom: TvSettingsDoor? = null,
     viewModel: SettingsViewModel = koinViewModel(key = "tv-settings"),
 ) {
     val playerSettings by viewModel.playerSettings.collectAsStateWithLifecycle()
@@ -188,7 +190,7 @@ fun TvSettingsScreen(
      * the viewer on the other half.
      */
     var section by rememberSaveable {
-        mutableStateOf(if (cameFromSources) TvSettingsSection.APP else TvSettingsSection.PROFILE)
+        mutableStateOf(if (cameFrom != null) TvSettingsSection.APP else TvSettingsSection.PROFILE)
     }
 
     // Nothing here had the remote until the first press, and that press went on finding something (`BUG-126`).
@@ -258,7 +260,7 @@ fun TvSettingsScreen(
             SectionTabs(
                 selected = section,
                 onSelect = { section = it },
-                landing = landing.takeUnless { cameFromSources },
+                landing = landing.takeIf { cameFrom == null },
             )
         }
 
@@ -470,7 +472,19 @@ fun TvSettingsScreen(
                     description = stringResource(R.string.tv_settings_sources_detail),
                     action = stringResource(R.string.tv_settings_sources_manage),
                     onClick = onOpenSources,
-                    landing = landing.takeIf { cameFromSources },
+                    landing = landing.takeIf { cameFrom == TvSettingsDoor.SOURCES },
+                )
+            }
+
+            item { SectionHeading(stringResource(R.string.tv_settings_remote)) }
+
+            item {
+                ActionRow(
+                    label = stringResource(R.string.tv_remote_app),
+                    description = stringResource(R.string.tv_remote_app_detail),
+                    action = stringResource(R.string.tv_remote_open),
+                    onClick = onOpenRemote,
+                    landing = landing.takeIf { cameFrom == TvSettingsDoor.REMOTE },
                 )
             }
 
@@ -545,6 +559,9 @@ internal enum class TvSettingsSection(@param:StringRes val labelRes: Int) {
     PROFILE(R.string.tv_settings_section_profile),
     APP(R.string.tv_settings_section_app),
 }
+
+/** The pages that open over the settings. */
+enum class TvSettingsDoor { SOURCES, REMOTE }
 
 /**
  * The two halves, as a row of chips at the top of the list.
@@ -1699,7 +1716,7 @@ private fun TitleScript.labelRes(): Int = when (this) {
  * remote, rather than as two kinds of thing that happen to share a screen.
  */
 @Composable
-private fun ActionRow(
+internal fun ActionRow(
     label: String,
     description: String,
     action: String,

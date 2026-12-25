@@ -89,10 +89,12 @@ is in every build. The list for readers, with a note on what each does, is in th
 | `dtoa` | MIT OR Apache-2.0 |
 | `dunce` | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | `dyn-clone` | MIT OR Apache-2.0 |
+| `either` | MIT OR Apache-2.0 |
 | `embed_plist` | MIT OR Apache-2.0 |
 | `encoding_rs` | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | `equivalent` | Apache-2.0 OR MIT |
 | `erased-serde` | MIT OR Apache-2.0 |
+| `errno` | MIT OR Apache-2.0 |
 | `event-listener-strategy` | Apache-2.0 OR MIT |
 | `event-listener` | Apache-2.0 OR MIT |
 | `fastrand` | Apache-2.0 OR MIT |
@@ -133,6 +135,7 @@ is in every build. The list for readers, with a note on what each does, is in th
 | `gtk` | MIT |
 | `hashbrown` | MIT OR Apache-2.0 |
 | `heck` | MIT OR Apache-2.0 |
+| `home` | MIT OR Apache-2.0 |
 | `html5ever` | MIT OR Apache-2.0 |
 | `http-body-util` | MIT |
 | `http-body` | MIT |
@@ -179,6 +182,7 @@ is in every build. The list for readers, with a note on what each does, is in th
 | `libloading` | ISC |
 | `libredox` | MIT |
 | `link-section` | Apache-2.0 OR MIT |
+| `linux-raw-sys` | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `litemap` | Unicode-3.0 |
 | `lock_api` | MIT OR Apache-2.0 |
 | `log` | MIT OR Apache-2.0 |
@@ -254,7 +258,9 @@ is in every build. The list for readers, with a note on what each does, is in th
 | `regex` | MIT OR Apache-2.0 |
 | `reqwest` | MIT OR Apache-2.0 |
 | `ring` | Apache-2.0 AND ISC |
+| `runas` | Apache-2.0 |
 | `rustc-hash` | Apache-2.0 OR MIT |
+| `rustix` | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `rustls-native-certs` | Apache-2.0 OR ISC OR MIT |
 | `rustls-pki-types` | MIT OR Apache-2.0 |
 | `rustls-platform-verifier-android` | MIT OR Apache-2.0 |
@@ -367,6 +373,7 @@ is in every build. The list for readers, with a note on what each does, is in th
 | `webview2-com-macros` | MIT |
 | `webview2-com-sys` | MIT |
 | `webview2-com` | MIT |
+| `which` | MIT |
 | `winapi-i686-pc-windows-gnu` | MIT/Apache-2.0 |
 | `winapi-util` | Unlicense OR MIT |
 | `winapi-x86_64-pc-windows-gnu` | MIT/Apache-2.0 |

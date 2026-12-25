@@ -145,7 +145,8 @@ export function Consent({ onAccepted }: { onAccepted: () => void }) {
         {page === 'playlist' && (
           <>
             <h1>{t('tv_consent_playlist_title')}</h1>
-            <p class="body">{t('tv_consent_playlist_body')}</p>
+            {/* The code and what goes with it are as high as the screen, and this was read on the way to them. */}
+            {!(entry === 'phone' && work.kind === 'idle') && <p class="body">{t('tv_consent_playlist_body')}</p>}
             {playlist()}
           </>
         )}

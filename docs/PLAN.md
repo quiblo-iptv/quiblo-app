@@ -31,6 +31,8 @@
 
 ```
 :app                      — assembly, navigation graph, DI wiring, theme
+:app-tv                   — the television app ([`PLAN-TV.md`](PLAN-TV.md))
+:app-remote               — Quiblo Remote: the phone as the remote of Quiblo, over Bluetooth, or over Wi-Fi for an LG
 
 :core:model               — pure Kotlin. Channel, VodItem, Series, Programme, Category, Source
 :core:common              — Result types, dispatchers, extensions
@@ -39,6 +41,7 @@
 :core:network             — Ktor client, the shared OkHttpClient, error mapping
 :core:media               — PlayerController interface + Media3 implementation
 :core:data                — repositories; the only layer features talk to
+:core:remote              — what Quiblo Remote and Quiblo say to each other. Plain Kotlin, in Rust for the desktop, and in TypeScript for LG
 
 :source:api               — MediaSource interface + shared DTO contract
 :source:m3u               — M3U/M3U8 parser + tests
@@ -51,6 +54,8 @@
 :feature:player           — playback UI
 :feature:favorites        — favourites
 :feature:settings         — settings, export/import, licenses
+:feature:remote           — the phone as a Bluetooth keyboard, in `:app` and `:app-remote`
+:feature:designsystem     — what the apps draw with, the phone's theme and the licence list
 ```
 
 **Rule:** `:core:*` and `:source:*` never depend on `:feature:*` and never import Compose (AC-NFR-06). This is what makes the phase-2 TV frontend cheap.

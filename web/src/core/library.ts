@@ -3,7 +3,7 @@
  * Copyright (C) 2026 The Quiblo Authors
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
-import type { Platform, Request, Response } from '../platform/platform'
+import type { KnownPhone, Platform, Request, Response } from '../platform/platform'
 import type {
   AppTab, Category, Channel, Credentials, Episode, FeedEntry, FeedRowId, FilmDetails, HistoryEntry, LiveFormat,
   MediaKind, Opinion, Profile, Programme, Season, SeriesDetails, Settings, Source, SubtitleFile, TitleMetadata,
@@ -228,6 +228,18 @@ export interface Secrets {
   setCredentials(sourceId: number, credentials: Credentials | null): Promise<void>
   tmdbKey(): Promise<string | null>
   setTmdbKey(key: string | null): Promise<void>
+}
+
+/** The same, for `ui/receiver.ts`. The library has no use for it. */
+export interface RemoteSecrets {
+  remote(): Promise<RemoteMemory | null>
+  setRemote(memory: RemoteMemory): Promise<void>
+}
+
+/** What Quiblo Remote knows this Quiblo by, and the phones that may be its remote. */
+export interface RemoteMemory {
+  readonly id: readonly number[]
+  readonly phones: readonly KnownPhone[]
 }
 
 export interface LibraryDependencies {

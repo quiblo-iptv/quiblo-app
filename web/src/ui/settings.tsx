@@ -229,12 +229,21 @@ function AppHalf() {
         action={t('tv_settings_sources_manage')} onPress={() => navigation.push({ kind: 'sources' })}
       />
 
-      <Heading id="web_settings_remote" />
-      <ActionRow
-        label={t('web_phone_remote')}
-        detail={t(isRemote ? 'web_phone_remote_kept' : platform.phone ? 'web_phone_remote_detail' : 'web_phone_remote_bluetooth')}
-        action={t('web_phone_remote_open')} onPress={() => navigation.push({ kind: 'phone' })}
-      />
+      <Heading id="tv_settings_remote" />
+      {platform.remote && (
+        <ActionRow
+          label={t('tv_remote_app')} action={t('tv_remote_open')}
+          detail={t(platform.remote.way === 'home' ? 'web_remote_home_detail' : 'tv_remote_app_detail')}
+          onPress={() => navigation.push({ kind: 'remote-app' })}
+        />
+      )}
+      {(platform.phone || !platform.remote) && (
+        <ActionRow
+          label={t('web_phone_remote')}
+          detail={t(isRemote ? 'web_phone_remote_kept' : platform.phone ? 'web_phone_remote_detail' : 'web_phone_remote_bluetooth')}
+          action={t('tv_remote_open')} onPress={() => navigation.push({ kind: 'phone' })}
+        />
+      )}
 
       <Heading id="tv_settings_metadata" />
       <TmdbKeyRow check={check} />
@@ -341,7 +350,7 @@ function OptionRow<T extends string | number | boolean | null>({ label, detail, 
   )
 }
 
-function ActionRow({ label, detail, action, isMarked = false, onPress }: {
+export function ActionRow({ label, detail, action, isMarked = false, onPress }: {
   label: string
   detail: string
   action: string

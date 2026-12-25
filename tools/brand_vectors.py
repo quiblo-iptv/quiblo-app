@@ -86,10 +86,24 @@ GLOW = """<aapt:attr name="android:fillColor">
                 </gradient>
             </aapt:attr>"""
 
-def foreground():
-    return HEADER.format(note="""  The launcher mark: the screen-shaped Q with the warm light inside it. Drawn into the middle
+PHONE_NOTE = """  The launcher mark: the screen-shaped Q with the warm light inside it. Drawn into the middle
   50 units of the 108-unit adaptive canvas, inside the 66-unit safe zone every launcher mask
-  keeps.""") + f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  keeps."""
+REMOTE_NOTE = """  The launcher mark of Quiblo Remote: the screen-shaped Q with the arrows of a remote in its
+  light. Drawn into the middle 50 units of the 108-unit adaptive canvas, inside the 66-unit
+  safe zone every launcher mask keeps."""
+
+def arrows(colour):
+    return f"""
+        <!-- The arrows of a remote. -->
+        <path
+            android:pathData="M50,34 V66 M34,50 H66"
+            android:strokeColor="{colour}"
+            android:strokeLineCap="round"
+            android:strokeWidth="11" />"""
+
+def foreground(note=PHONE_NOTE, inside=""):
+    return HEADER.format(note=note) + f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
@@ -104,12 +118,12 @@ def foreground():
         <!-- The mark. -->
         <path
             android:fillColor="#FFF3F1EC"
-            android:pathData="{MARK}" />
+            android:pathData="{MARK}" />{inside}
     </group>
 </vector>
 """
 
-def monochrome():
+def monochrome(inside=""):
     return HEADER.format(note="""  The themed-icon layer: the mark alone, in one colour the launcher tints. Same placement as
   the foreground, so a themed icon and a normal one are the same size.""") + f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -120,7 +134,7 @@ def monochrome():
     <group android:translateX="29" android:translateY="29" android:scaleX="0.5" android:scaleY="0.5">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="{MARK}" />
+            android:pathData="{MARK}" />{inside}
     </group>
 </vector>
 """
@@ -194,14 +208,14 @@ def banner():
 </vector>
 """
 
-for app in ("app", "app-tv"):
+for app, note, dark, light in (
+    ("app", PHONE_NOTE, "", ""),
+    ("app-tv", PHONE_NOTE, "", ""),
+    ("app-remote", REMOTE_NOTE, arrows("#FF0B0C10"), arrows("#FFFFFFFF")),
+):
     d = f"{REPO}/{app}/src/main/res/drawable"
-    open(f"{d}/ic_launcher_foreground.xml", "w", encoding="utf-8", newline="
-").write(foreground())
-    open(f"{d}/ic_launcher_monochrome.xml", "w", encoding="utf-8", newline="
-").write(monochrome())
-    open(f"{d}/ic_launcher_background.xml", "w", encoding="utf-8", newline="
-").write(background())
-open(f"{REPO}/app-tv/src/main/res/drawable/tv_banner.xml", "w", encoding="utf-8", newline="
-").write(banner())
+    open(f"{d}/ic_launcher_foreground.xml", "w", encoding="utf-8", newline="\n").write(foreground(note, dark))
+    open(f"{d}/ic_launcher_monochrome.xml", "w", encoding="utf-8", newline="\n").write(monochrome(light))
+    open(f"{d}/ic_launcher_background.xml", "w", encoding="utf-8", newline="\n").write(background())
+open(f"{REPO}/app-tv/src/main/res/drawable/tv_banner.xml", "w", encoding="utf-8", newline="\n").write(banner())
 open(sys.argv[2], "w").write(MARK)

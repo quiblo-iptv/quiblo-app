@@ -8,9 +8,10 @@
 
 **Generated. Do not edit — run `./gradlew licenceInventory`.**
 
-Every external module on the release runtime classpath of either application:
-what is inside `quiblo-<version>.apk` and `quiblo-tv-<version>.apk`, rather than
-what is named in `gradle/libs.versions.toml`. The second list is about forty entries
+Every external module on the release runtime classpath of any application: what is
+inside `quiblo-<version>.apk`, `quiblo-tv-<version>.apk` and
+`quiblo-remote-<version>.apk`, rather than what is named in
+`gradle/libs.versions.toml`. The second list is about forty entries
 long and the first is what the attribution obligation actually attaches to.
 
 The reader-facing list, with a note on what each component does, is in the apps'

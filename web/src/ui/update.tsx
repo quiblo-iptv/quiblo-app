@@ -14,7 +14,7 @@ import { t } from './strings'
 /** The public release manifest of this project (`ReleaseChecker.kt`), and the page a person is sent to. */
 const MANIFEST = 'https://api.github.com/repos/quiblo-iptv/quiblo-app/releases/latest'
 export const RELEASES_PAGE = 'https://github.com/quiblo-iptv/quiblo-app/releases/latest'
-/** What `desktop.yml` calls the installers. It is not run for every release. */
+/** What `desktop.yml` calls the installers. They come some minutes after the release, and most older ones have none. */
 const INSTALLER = 'quiblo-desktop-'
 const TIMEOUT_MILLIS = 15_000
 

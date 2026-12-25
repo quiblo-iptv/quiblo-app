@@ -252,3 +252,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: gh release upload "$TAG" web/out/quiblo-* --clobber
+
+  # The installers for Windows, macOS and Linux, beside the televisions and for the same reason in a job
+  # of their own: they are previews, and the slowest thing here by far.
+  computers:
+    name: Computers
+    needs: release
+    uses: ./.github/workflows/desktop.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}

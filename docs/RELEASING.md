@@ -100,8 +100,9 @@ to be cut from somewhere other than the head of `main`. Those two paths run the 
 first; the merge path does not, because it has just run it on the same tree.
 
 `release.yml` builds, assembles the three signed releases, enforces the 25 MB budget (AC-NFR-02)
-on each, attaches all six files, and **publishes** the release. A second job then builds `web/` and adds the
-packages for LG and Samsung. It cannot hold the APKs back: by then they are out.
+on each, attaches all six files, and **publishes** the release. Two more jobs then build `web/`: one
+adds the packages for LG and Samsung, and one calls `desktop.yml` for the computers. They cannot hold the APKs back: by
+then they are out.
 
 | Asset | What it is |
 |---|---|
@@ -110,13 +111,13 @@ packages for LG and Samsung. It cannot hold the APKs back: by then they are out.
 | `quiblo-remote-<tag>.apk` | Quiblo Remote for phones, `dev.quiblo.remote` |
 | `quiblo-webos-<tag>.ipk` | LG televisions, a preview |
 | `quiblo-tizen-<tag>-unsigned.wgt` | Samsung televisions, a preview. Whoever installs it signs it |
-| `quiblo-desktop-<tag>-…` | Windows, macOS and Linux, a preview. **Only when `desktop.yml` was run for it** |
+| `quiblo-desktop-<tag>-…` | Windows, macOS and Linux, a preview. About ten minutes after the rest |
 | `….sha256` | One per file |
 
 ### The desktop program
 
-Its installers are made on three machines for a quarter of an hour, and most releases change nothing in it, so a merge
-does not make them. When one should have them:
+Its installers are made with every release, on three machines at once. When one of them fails, the others are still
+added and the run is red: *Re-run failed jobs* is enough. For a release that has none:
 
 ```bash
 gh workflow run desktop.yml -f tag=v1.2.3

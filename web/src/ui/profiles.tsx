@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Profile } from '../core/model'
+import { BackButton } from './back'
 import { Avatar, OFFERED_FACES, offeredFace } from './brand'
 import { useLibrary, useLongPress, useRemote, useTopics } from './hooks'
 import type { IconName } from './icons'
@@ -46,6 +47,7 @@ export function ProfileScreen() {
     <div ref={screen} class="page profile-screen in-the-middle" tabIndex={-1}>
       <h1>{t(all.some((it) => !it.isGuest) ? 'tv_profile_who' : 'tv_profile_welcome')}</h1>
       <p class="about">{t('tv_profile_detail')}</p>
+      {stage.kind !== 'choosing' && <BackButton />}
       {stage.kind === 'adding' && (
         <ProfileForm name="" isTaken={isTaken} onSave={(name, face) => add(name, face)} onCancel={() => go(CHOOSING)} />
       )}

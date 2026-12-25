@@ -79,6 +79,16 @@ export function press(key: RemoteKey): void {
   else if (key === 'back') backHandler()
 }
 
+/**
+ * Back from [button] on a screen, which is a click and not a key. Somebody who is filling in a field means the
+ * screen the field is on, so there it begins at the button and not at the field.
+ */
+export function backFrom(button: HTMLElement): void {
+  const at = focused()
+  const target = at && !isTyping() && currentLayer().contains(at) ? at : button
+  if (send(target, REMOTE_EVENT, 'back')) backHandler()
+}
+
 function send(target: HTMLElement, name: string, detail: unknown): boolean {
   return target.dispatchEvent(new CustomEvent(name, { bubbles: true, cancelable: true, detail }))
 }

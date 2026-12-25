@@ -66,6 +66,7 @@ export async function createDesktopPlatform(tauri: Tauri = window.__TAURI_INTERN
     kind: 'desktop',
     version: `Quiblo/${__VERSION__} (Desktop)`,
     playsHidden: true,
+    hasNoBackKey: true,
     request: requester(tauri),
     createEngine: (host) => new HtmlEngine(host, { relay, decode: decodeSubtitle }),
     relay,

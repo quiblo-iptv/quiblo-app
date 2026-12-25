@@ -14,6 +14,7 @@ export async function createBrowserPlatform(): Promise<Platform> {
   return {
     kind: 'browser',
     version: `Quiblo/${__VERSION__} (browser)`,
+    hasNoBackKey: true,
     request: requestByFetch,
     createEngine: (host) => new HtmlEngine(host, { decode: decodeSubtitle }),
     remoteKey: deskKey,

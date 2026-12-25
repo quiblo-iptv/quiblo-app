@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Channel, WatchOrigin } from '../core/model'
 import { releaseYearIn } from '../core/titles'
 import { useAmbientSink } from './artwork'
+import { BackButton } from './back'
 import {
   DetailButton, DetailHeader, FavouriteButton, OpinionButtons, ratingLabel, RefreshButton, RefreshOutcomeLine, runtimeLabel,
   useEnriched, Versions,
@@ -35,6 +36,7 @@ export function FilmScreen({ channel: opened, origin }: { channel: Channel; orig
   const genres = metadata?.genres.length ? metadata.genres.join(', ') : details?.genre
   return (
     <div ref={page} class="page centred">
+      <BackButton />
       <DetailHeader
         urls={[channel.logoUrl, details?.coverUrl, metadata?.posterUrl]}
         title={details?.title || channel.name}

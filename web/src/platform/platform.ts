@@ -52,6 +52,9 @@ export interface Platform {
   /** The top of the window, for the app to draw. Absent where the system draws it, and where there is no window. */
   readonly frame?: WindowFrame
 
+  /** Set where somebody may have only a mouse in the hand, so that the screens have a button for Back (BUG-142). */
+  readonly hasNoBackKey?: true
+
   /** A phone as a remote and a keyboard, by a QR code (FEAT-046). Absent where nothing can listen for one. */
   readonly phone?: PhoneLink
 

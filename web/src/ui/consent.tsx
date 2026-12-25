@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useContext, useRef, useState } from 'preact/hooks'
 import type { Storage } from '../core/library'
+import { BackButton } from './back'
 import { AppContext, useLibrary, usePlatform, useRemote, useTopics } from './hooks'
 import { Scroller } from './lists'
 import { useFocusOn } from './pages'
@@ -125,6 +126,7 @@ export function Consent({ onAccepted }: { onAccepted: () => void }) {
 
   return (
     <div ref={layer} class="layer consent" data-layer tabIndex={-1}>
+      {page !== 'what' && <BackButton />}
       <Scroller key={branch}>
         {page === 'what' && (
           <>

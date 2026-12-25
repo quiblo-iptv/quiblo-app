@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { AppTab, Profile } from '../core/model'
 import { Backdrop, BackdropContext } from './artwork'
+import { BackButton } from './back'
 import { Avatar, Mark, Wordmark } from './brand'
 import { CatalogueTab, FavouritesTab } from './catalogue'
 import { Home } from './home'
@@ -84,6 +85,7 @@ export function Shell({ profile, onSwitchProfile, onExit }: {
         barRef={bar} tabs={visible} selected={tab} profile={profile} onSelect={setSelected} onEnterContent={enterContent}
         onOpenSettings={() => navigation.push({ kind: 'settings' })} onSwitchProfile={onSwitchProfile}
       />
+      {tab !== 'home' && <BackButton />}
       {isExitArmed && <p class="exit-notice">{t('tv_back_again_to_close')}</p>}
     </div>
   )

@@ -23,7 +23,7 @@
 
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/quiblo-iptv)
 
-[**Read the wiki**](https://quiblo-iptv.github.io/quiblo-wiki/) · [**Download**](https://github.com/quiblo-iptv/quiblo-app/releases/latest) · [**How it is built**](#learn-from-this-repository) · [**Support the project**](#support-quiblo)
+[**Pick your screen**](https://quiblo-iptv.github.io/#apps) · [**Read the wiki**](https://quiblo-iptv.github.io/quiblo-wiki/) · [**Download**](https://github.com/quiblo-iptv/quiblo-app/releases/latest) · [**How it is built**](#learn-from-this-repository) · [**Support the project**](#support-quiblo)
 
 </div>
 
@@ -52,12 +52,12 @@ Take the file for your device from [**the latest release**](https://github.com/q
 
 | File | Install it on |
 |---|---|
-| `quiblo-<version>.apk` | Phones and tablets |
-| `quiblo-tv-<version>.apk` | Android TV and Google TV |
-| `quiblo-remote-<version>.apk` | Your phone, **as the remote** of Quiblo on a television or a computer. Android 12 and later |
-| `quiblo-desktop-<version>-…` | Windows, macOS and Linux. **Preview.** Not every release has it |
-| `quiblo-webos-<version>.ipk` | LG televisions from 2020 on. **Preview**, [installed in developer mode](web/webos/README.md) |
-| `quiblo-tizen-<version>-unsigned.wgt` | Samsung televisions from 2020 on. **Preview**, [signed with your own certificate](web/tizen/README.md) |
+| `quiblo-<version>.apk` | [Phones and tablets](https://quiblo-iptv.github.io/android/) |
+| `quiblo-tv-<version>.apk` | [Android TV and Google TV](https://quiblo-iptv.github.io/android-tv/) |
+| `quiblo-remote-<version>.apk` | Your phone, [**as the remote**](https://quiblo-iptv.github.io/remote/) of Quiblo on a television or a computer. Android 12 and later |
+| `quiblo-desktop-<version>-…` | [Windows, macOS and Linux](https://quiblo-iptv.github.io/computers/). **Preview.** Not every release has it |
+| `quiblo-webos-<version>.ipk` | [LG televisions](https://quiblo-iptv.github.io/lg/) from 2020 on. **Preview**, [installed in developer mode](web/webos/README.md) |
+| `quiblo-tizen-<version>-unsigned.wgt` | [Samsung televisions](https://quiblo-iptv.github.io/samsung/) from 2020 on. **Preview**, [signed with your own certificate](web/tizen/README.md) |
 
 **A preview has been on one real thing at most.** The LG app runs on one set from 2021, the desktop program on one
 Windows computer, and nobody on this project owns a Samsung. If you have one of these, tell us how it goes. The desktop program is not signed, so

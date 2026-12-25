@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.39.0
+
 ### Added
 
 - **On Windows, one *Allow* inside Quiblo lets your phone in (`FEAT-050`).** The firewall of Windows

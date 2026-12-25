@@ -5,8 +5,10 @@
 # The desktop program for Windows, macOS and Linux, added to a release that is already out
 # (`FREEZE.md` Amendment 15).
 #
-# **Run by hand, and not by a merge.** Each system builds its own, so this is three machines for a
-# quarter of an hour, and most releases change nothing in it. From the Actions tab, or:
+# **Called by every release.** It was started by hand at first, to save three machines ten minutes, and
+# 0.39.0 and 0.39.1 went out without a file for a computer because nobody had pressed the button.
+#
+# By hand it still adds them to a release that is out, or replaces them. From the Actions tab, or:
 #
 #   gh workflow run desktop.yml -f tag=v1.2.3
 #
@@ -19,6 +21,12 @@ on:
       tag:
         description: 'Existing release to add the installers to (e.g. v1.0.0)'
         required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Existing release to add the installers to (e.g. v1.0.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write

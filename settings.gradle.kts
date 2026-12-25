@@ -60,6 +60,9 @@ include(":core:datastore")
 include(":core:network")
 include(":core:media")
 include(":core:data")
+//
+// What Quiblo Remote and Quiblo say to each other (FREEZE.md Amendment 19). Both applications have an end of it.
+include(":core:remote")
 
 // Source layer. MediaSource abstraction plus per-protocol implementations.
 include(":source:api")

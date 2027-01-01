@@ -57,7 +57,7 @@ const offOnLabel = (on: boolean) => t(on ? 'tv_settings_on' : 'tv_settings_off')
 const MBPS = 1_000_000
 
 const tabs: readonly (readonly [AppTab, StringId])[] = [
-  ['LIVE', 'tv_tab_live'], ['MOVIES', 'tv_tab_movies'], ['SERIES', 'tv_tab_series'], ['FAVOURITES', 'tv_tab_favourites'],
+  ['LIVE', 'tv_tab_live'], ['MOVIES', 'tv_tab_movies'], ['SERIES', 'tv_tab_series'], ['FAVOURITES', 'tv_tab_my_list'],
 ]
 const buffers: Record<BufferMode, StringId> = {
   LOW: 'tv_settings_buffer_low', BALANCED: 'tv_settings_buffer_balanced', HIGH: 'tv_settings_buffer_high',

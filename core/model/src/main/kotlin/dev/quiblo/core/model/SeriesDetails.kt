@@ -70,4 +70,21 @@ data class SeriesDetails(
      * share.
      */
     val releaseYear: Int? = null,
-)
+) {
+
+    /**
+     * Whether [streamUrl] is the last episode there is, so that finishing it is finishing the series.
+     *
+     * By season and number rather than by place in the list: a panel may send them newest first. Specials are
+     * season zero and come after nothing, unless they are all there is.
+     */
+    fun isLastEpisode(streamUrl: String): Boolean {
+        val episodes = seasons.flatMap { it.episodes }
+        val numbered = episodes.filter { it.seasonNumber > 0 }.ifEmpty { episodes }
+        val last = numbered.maxWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber })) ?: return false
+        // Two listings of one episode are both the last one.
+        return numbered.any {
+            it.streamUrl == streamUrl && it.seasonNumber == last.seasonNumber && it.episodeNumber == last.episodeNumber
+        }
+    }
+}

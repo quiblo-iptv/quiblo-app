@@ -156,6 +156,19 @@ class TitleOpinionRepositoryTest {
         assertEquals(Opinion.NONE, repository.observe("Alien").first())
     }
 
+    /** `BUG-145`: what the scorer was never told. A thumb on a title nobody has played is still a thumb. */
+    @Test
+    fun `an opinion is handed over with the kind it was given to`() = runTest {
+        repository.set("Alien", MediaKind.VOD, Opinion.DOWN)
+        repository.set("Night Ferry", MediaKind.SERIES, Opinion.UP)
+
+        val held = repository.held().associate { it.title to (it.kind to it.opinion) }
+
+        assertEquals(MediaKind.VOD to Opinion.DOWN, held["alien"])
+        assertEquals(MediaKind.SERIES to Opinion.UP, held["night ferry"])
+        assertEquals(setOf(MediaKind.VOD to "alien"), repository.observeUnwanted().first())
+    }
+
     /**
      * A DAO that behaves like the table rather than like a mock.
      *
@@ -167,6 +180,9 @@ class TitleOpinionRepositoryTest {
 
         override suspend fun allFor(profileId: Long): List<TitleOpinionEntity> =
             rows.value.filter { it.profileId == profileId }
+
+        override fun observeAllFor(profileId: Long): Flow<List<TitleOpinionEntity>> =
+            rows.map { all -> all.filter { it.profileId == profileId } }
 
         override fun observeFor(profileId: Long, titleKey: String): Flow<TitleOpinionEntity?> =
             rows.map { all -> all.firstOrNull { it.profileId == profileId && it.titleKey == titleKey } }

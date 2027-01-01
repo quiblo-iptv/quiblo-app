@@ -57,7 +57,7 @@ import java.time.format.DateTimeFormatter
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuideSheet(
+fun GuideSheet(
     channel: Channel,
     nowNext: Flow<List<Programme>>,
     schedule: Flow<List<Programme>>,

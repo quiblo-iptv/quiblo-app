@@ -52,7 +52,7 @@
 :feature:vod              — movies
 :feature:series           — series/seasons/episodes
 :feature:player           — playback UI
-:feature:favorites        — favourites
+:feature:favorites        — My List: favourites and what has been seen
 :feature:settings         — settings, export/import, licenses
 :feature:remote           — the phone as a Bluetooth keyboard, in `:app` and `:app-remote`
 :feature:designsystem     — what the apps draw with, the phone's theme and the licence list

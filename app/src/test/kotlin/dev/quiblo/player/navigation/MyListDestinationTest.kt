@@ -20,32 +20,46 @@ package dev.quiblo.player.navigation
 
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
+import dev.quiblo.feature.browse.MyListSection
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/** What opening a favourite does, for each kind of thing that can be one (`BUG-099`). */
-class FavouriteDestinationTest {
+/** Where pressing something in My List goes (`BUG-099`, `FEAT-054`). */
+class MyListDestinationTest {
 
     @Test
-    fun `a series opens its own screen and remembers where from`() {
+    fun `a title opens its own page and remembers that it was a favourite`() {
         assertEquals(
             SeriesDetailRoute(channelId = ID, origin = "FAVOURITE"),
-            favouriteDestination(favourite(MediaKind.SERIES)),
+            myListDestination(kept(MediaKind.SERIES), MyListSection.FAVOURITES),
+        )
+        assertEquals(
+            MovieDetailRoute(channelId = ID, origin = "FAVOURITE"),
+            myListDestination(kept(MediaKind.VOD), MyListSection.FAVOURITES),
         )
     }
 
     @Test
-    fun `a film and a channel start at once, as before`() {
-        val player = PlayerRoute(channelId = ID, origin = "FAVOURITE")
-
-        assertEquals(player, favouriteDestination(favourite(MediaKind.VOD)))
-        assertEquals(player, favouriteDestination(favourite(MediaKind.LIVE)))
+    fun `a channel has no page, so it starts`() {
+        assertEquals(
+            PlayerRoute(channelId = ID, origin = "FAVOURITE"),
+            myListDestination(kept(MediaKind.LIVE), MyListSection.FAVOURITES),
+        )
     }
 
-    private fun favourite(kind: MediaKind) = Channel(
+    /** Having seen something is not having asked for it twice. */
+    @Test
+    fun `out of Watched is not out of Favourites`() {
+        assertEquals(
+            MovieDetailRoute(channelId = ID, origin = "ROW"),
+            myListDestination(kept(MediaKind.VOD), MyListSection.WATCHED),
+        )
+    }
+
+    private fun kept(kind: MediaKind) = Channel(
         id = ID,
         sourceId = 1L,
-        name = "A favourite",
+        name = "Something kept",
         streamUrl = "https://example.invalid/1",
         kind = kind,
     )

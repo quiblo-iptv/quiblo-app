@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { habitsOf, usualHour } from '../../src/core/history'
-import type { Channel, HistoryEntry } from '../../src/core/model'
+import type { Channel, Episode, HistoryEntry } from '../../src/core/model'
 import type { HeldFeedEntry, WatchEvent } from '../../src/core/profileData'
 import { DAY, listed, named, namesOf, NOW, settled, watchedEntry, watching, type World } from './world'
 
@@ -60,6 +60,55 @@ describe('going on with something', () => {
     await save(library, watchedEntry(named(library, 'Half'), 50))
     await save(library, ...library.catalogue.browse('VOD', null).slice(1).map((it) => watchedEntry(it, 100)))
     expect(titlesOf(library.history.continueWatching(['VOD']))).toEqual(['Half'])
+  })
+
+  const run = (series: Channel, ...numbers: readonly (readonly [number, number])[]): Episode[] => numbers.map(([season, number]) => ({
+    id: `${season}-${number}`, title: '', season, number, streamUrl: `${series.key}-${number}`, imageUrl: null, durationSeconds: null,
+  }))
+
+  it('is over for a film somebody says they have seen, until it is played again (FEAT-054)', async () => {
+    const { library } = await watching(PANEL)
+    const a = named(library, 'A')
+    const row = () => titlesOf(library.history.continueWatching(['VOD', 'SERIES']))
+    await save(library, watchedEntry(a, 40))
+    later(1_000)
+    const change = await library.seen.toggle(a)
+    expect([row(), library.history.resumePosition(1, a.key)]).toEqual([[], 0])
+    await library.seen.undo(change)
+    expect([row(), library.history.resumePosition(1, a.key)]).toEqual([['A'], 40])
+    await library.seen.toggle(a)
+    await save(library, watchedEntry(a, 10))
+    expect([row(), library.history.resumePosition(1, a.key)]).toEqual([['A'], 10])
+  })
+
+  it('is written down as seen at the credits of a film, and of the last episode of a series', async () => {
+    const { library } = await watching(PANEL)
+    const [a, x] = [named(library, 'A'), named(library, 'X')]
+    const seen = () => namesOf(library.seen.list().map((it) => it.channel))
+    // A special comes after nothing.
+    const episodes = run(x, [0, 9], [1, 1], [2, 3], [1, 8])
+    await library.history.save(episode(x, 8, { position: 100 }), episodes)
+    await library.history.save(episode(x, 9, { position: 100, season: 0 }), episodes)
+    await library.history.save(episode(x, 3, { position: 100, season: 2 }))
+    expect(seen()).toEqual([])
+    later(1_000)
+    await library.history.save(episode(x, 3, { position: 100, season: 2 }), episodes)
+    expect([seen(), library.history.continueWatching(['SERIES'])]).toEqual([['X'], []])
+    later(1_000)
+    await library.history.save(watchedEntry(a, 96))
+    expect(seen()).toEqual(['A', 'X'])
+  })
+
+  it('takes a finished series back when there is a new episode', async () => {
+    const shelf = (added: number) => listed('SERIES', [{ name: 'X', added }])
+    const made = await watching(shelf(NOW - DAY))
+    const x = named(made.library, 'X')
+    await made.library.history.save(episode(x, 1, { position: 100 }), run(x, [1, 1]))
+    expect(made.library.history.continueWatching(['SERIES'])).toEqual([])
+    later(DAY)
+    Object.assign(made.panel, shelf(NOW + DAY))
+    await settled(made.library.sources.refresh(1))
+    expect(titlesOf(made.library.history.continueWatching(['SERIES']))).toEqual(['X'])
   })
 
   it('forgets a series as a whole', async () => {
@@ -286,8 +335,8 @@ describe('what somebody may like', () => {
     await watch(made, 'Seen 1', 'Seen 2', 'Seen 3')
     for (const name of ['Seen 3', 'Seen 4', 'Seen 5']) await made.library.catalogue.toggleFavourite(named(made.library, name))
     await settled(made.library.titles.refreshFeeds(true))
-    const names = titlesOf(suggested(made))
-    expect(names.slice().sort()).toEqual(['Funny', 'New 1', 'New 2'])
+    // And not the comedy, which nobody here has shown an interest in (BUG-145).
+    expect(titlesOf(suggested(made)).slice().sort()).toEqual(['New 1', 'New 2'])
     expect(suggested(made)[0]?.becauseOf).toMatch(/^seen/)
   })
 
@@ -298,6 +347,91 @@ describe('what somebody may like', () => {
     await settled(made.library.titles.refreshFeeds(true))
     expect(titlesOf(suggested(made))).not.toContain('New 2')
     expect(suggested(made)).not.toEqual([])
+  })
+
+  const films = (made: World, names: readonly string[], about: Readonly<Record<string, object>>) =>
+    (async () => {
+      knowing(made, about)
+      await settled(made.library.titles.saveKey('key'))
+      for (const name of names) await settled(made.library.titles.metadata(name, 'VOD'))
+    })()
+
+  it('learns from what was only marked or liked, and offers none of that (BUG-145)', async () => {
+    const made = await known()
+    for (const name of ['Seen 1', 'Seen 2', 'Seen 3']) await made.library.seen.toggle(named(made.library, name))
+    for (const name of ['Seen 4', 'Seen 5']) await made.library.titles.setOpinion(name, 'VOD', 'UP')
+    await made.library.titles.setOpinion('New 1', 'VOD', 'DOWN')
+    await settled(made.library.titles.refreshFeeds(true))
+    const names = titlesOf(suggested(made))
+    expect(names).toContain('New 2')
+    for (const name of ['Seen 1', 'Seen 2', 'Seen 3', 'New 1', 'New 1 4K']) expect(names).not.toContain(name)
+  })
+
+  it('leaves the row as it is marked as seen or turned down', async () => {
+    const made = await known()
+    await watch(made, ...FILMS.slice(0, 5))
+    await settled(made.library.titles.refreshFeeds(true))
+    expect(titlesOf(suggested(made)).slice().sort()).toEqual(['New 1', 'New 2'])
+    const change = await made.library.seen.toggle(named(made.library, 'New 2'))
+    expect(titlesOf(suggested(made))).toEqual(['New 1'])
+    await made.library.seen.undo(change)
+    await made.library.titles.setOpinion('New 1', 'VOD', 'DOWN')
+    expect(titlesOf(suggested(made))).toEqual(['New 2'])
+  })
+
+  it('reads an opinion from before its kind was kept', async () => {
+    const made = await known()
+    await watch(made, ...FILMS.slice(0, 5))
+    await made.storage.set('profile/1/opinions', new Map([['new 1', 'DOWN']]))
+    await vi.advanceTimersByTimeAsync(2_000)
+    const library = await made.reopened()
+    await library.profiles.select(1)
+    await settled(library.titles.refreshFeeds(true))
+    expect(library.titles.opinion('New 1')).toBe('DOWN')
+    expect(titlesOf(library.titles.feed('YOU_MAY_LIKE'))).toEqual(['New 2'])
+  })
+
+  it('tells two films of one name by their year (BUG-145)', async () => {
+    const seen = Array.from({ length: 5 }, (_, i) => `Seen ${i}`)
+    const names = [...seen, 'Ferry (1984)', 'Ferry (2021)']
+    const made = await watching(listed('VOD', names))
+    const about = (id: number, name: string) => ({ genre_ids: [id], genres: [{ name }] })
+    await films(made, seen, Object.fromEntries(seen.map((name) => [name, about(1, 'Drama')])))
+    for (const [name, genre] of [['Ferry (1984)', about(1, 'Drama')], ['Ferry (2021)', about(2, 'Comedy')]] as const) {
+      knowing(made, { Ferry: genre })
+      await settled(made.library.titles.metadata(name, 'VOD'))
+    }
+    await watch(made, ...seen)
+    await settled(made.library.titles.refreshFeeds(true))
+    expect(titlesOf(suggested(made))).toEqual(['Ferry (1984)'])
+  })
+
+  it('makes room in a full row for something new once it has stood for a fortnight', async () => {
+    const some = (what: string, count: number) => Array.from({ length: count }, (_, i) => `${what} ${i}`)
+    const [seen, laughed] = [some('Seen', 5), some('Laughed', 5)]
+    const [sad, funny] = [[...seen, ...some('Sad', 30)], [...laughed, ...some('Funny', 10)]]
+    const made = await watching(listed('VOD', [...sad, ...funny]))
+    const all = (names: readonly string[], name: string) => names.map((it) => [it, { genres: [{ name }] }] as const)
+    await films(made, [...sad, ...funny], Object.fromEntries([...all(sad, 'Drama'), ...all(funny, 'Comedy')]))
+    await watch(made, ...seen)
+    await settled(made.library.titles.refreshFeeds(true))
+    const first = titlesOf(suggested(made))
+    expect([first.length, first.filter((name) => name.startsWith('Funny'))]).toEqual([20, []])
+
+    // Another taste. It finds a full row that is from this week, and has to wait.
+    for (const name of laughed) await made.library.seen.toggle(named(made.library, name))
+    later(DAY)
+    await settled(made.library.titles.refreshFeeds(true))
+    expect(titlesOf(suggested(made))).toEqual(first)
+
+    later(14 * DAY)
+    await settled(made.library.titles.refreshFeeds(true))
+    const second = titlesOf(suggested(made))
+    expect(second).toHaveLength(20)
+    expect(second.some((name) => name.startsWith('Funny'))).toBe(true)
+    // What was there and may stay is where it was, and what is new is after it.
+    const kept = second.filter((name) => first.includes(name))
+    expect(second.slice(0, kept.length)).toEqual(first.filter((name) => kept.includes(name)))
   })
 
   it('keeps its places, and loses what the provider drops', async () => {

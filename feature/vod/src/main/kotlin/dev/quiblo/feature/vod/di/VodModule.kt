@@ -35,6 +35,7 @@ val vodModule: Module = module {
             historyRepository = get(),
             opinions = get(),
             versions = get(),
+            watched = get(),
         )
     }
 }

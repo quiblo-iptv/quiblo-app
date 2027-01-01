@@ -21,7 +21,7 @@ package dev.quiblo.player.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -31,8 +31,10 @@ import dev.quiblo.core.model.AppTab
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
+import dev.quiblo.feature.browse.MyListSection
 import dev.quiblo.player.R
 import kotlinx.serialization.Serializable
+import dev.quiblo.feature.browse.R as BrowseR
 
 /**
  * Type-safe navigation routes (docs/PLAN.md §1).
@@ -44,6 +46,13 @@ import kotlinx.serialization.Serializable
 /** Featured titles and the For You shelves: where the app opens, as on the television. */
 @Serializable
 data object HomeRoute
+
+/** Pick for me, on films or on series (`FEAT-055`). */
+@Serializable
+data class PickRoute(
+    /** A `MediaKind` name, for the reason [PlayerRoute.origin] is a string. */
+    val kind: String,
+)
 
 @Serializable
 data object LiveRoute
@@ -61,8 +70,9 @@ data class SeriesDetailRoute(
     val origin: String = "ROW",
 )
 
+/** What this viewer keeps: their favourites, and what they have seen (`FEAT-054`). */
 @Serializable
-data object FavoritesRoute
+data object MyListRoute
 
 @Serializable
 data object SourcesRoute
@@ -76,7 +86,11 @@ data object RemoteRoute
 
 /** One film: artwork, overview, and how to start it. */
 @Serializable
-data class MovieDetailRoute(val channelId: Long)
+data class MovieDetailRoute(
+    val channelId: Long,
+    /** Where the viewer was when they chose this, for the film to carry. See [PlayerRoute.origin]. */
+    val origin: String = "ROW",
+)
 
 /** Full-screen playback of one item. */
 @Serializable
@@ -111,16 +125,26 @@ data class PlayerRoute(
 )
 
 /**
- * Where a title opened out of Favourites goes.
+ * Where something opened out of My List goes.
  *
- * Opening something out of favourites is a choice made twice, and the scorer weighs it that way, so
- * the origin goes with it. A film or a channel starts at once. **A series cannot (`BUG-099`)**: it is
- * not a thing that plays but a list of things that do, and the player, handed one, had no address to
- * open and said the stream had failed.
+ * Opening something out of favourites is a choice made twice, and the scorer weighs it that way, so the
+ * origin goes with it. Out of Watched it is not: that list is a record and nobody put the title there to
+ * come back to it.
+ *
+ * A channel starts at once. A title opens its page, a series because it is not a thing that plays but a list
+ * of things that do (`BUG-099`), and a film because its page is where the heart and the eye are: this list is
+ * the one place somebody goes to change them, and a film used to start playing instead (`FEAT-054`).
  */
-internal fun favouriteDestination(channel: Channel): Any = when (channel.kind) {
-    MediaKind.SERIES -> SeriesDetailRoute(channel.id, origin = WatchOrigin.FAVOURITE.name)
-    MediaKind.LIVE, MediaKind.VOD -> PlayerRoute(channel.id, origin = WatchOrigin.FAVOURITE.name)
+internal fun myListDestination(channel: Channel, section: MyListSection): Any {
+    val origin = when (section) {
+        MyListSection.FAVOURITES -> WatchOrigin.FAVOURITE
+        MyListSection.WATCHED -> WatchOrigin.ROW
+    }.name
+    return when (channel.kind) {
+        MediaKind.SERIES -> SeriesDetailRoute(channel.id, origin)
+        MediaKind.VOD -> MovieDetailRoute(channel.id, origin)
+        MediaKind.LIVE -> PlayerRoute(channel.id, origin)
+    }
 }
 
 /**
@@ -133,7 +157,7 @@ internal fun favouriteDestination(channel: Channel): Any = when (channel.kind) {
  * whose contents change between one evening and the next, so a viewer with nothing particular in
  * mind has no reason to walk past it to reach a catalogue. That makes six tabs where Material 3
  * recommends at most five. The answer is the one `029` #5 already gave — Live, Movies, Series and
- * Favourites can each be switched off — rather than taking Sources out of the bar, which on the
+ * My List can each be switched off — rather than taking Sources out of the bar, which on the
  * phone is still the only way into the screen that adds a playlist.
  */
 enum class TopLevelDestination(
@@ -156,7 +180,7 @@ enum class TopLevelDestination(
     LIVE(LiveRoute, R.string.destination_live, Icons.Filled.LiveTv, AppTab.LIVE),
     VOD(VodRoute, R.string.destination_vod, Icons.Filled.Movie, AppTab.MOVIES),
     SERIES(SeriesRoute, R.string.destination_series, Icons.Filled.Tv, AppTab.SERIES),
-    FAVORITES(FavoritesRoute, R.string.destination_favorites, Icons.Filled.Favorite, AppTab.FAVOURITES),
+    MY_LIST(MyListRoute, BrowseR.string.my_list, Icons.Filled.Bookmark, AppTab.FAVOURITES),
     SOURCES(SourcesRoute, R.string.destination_sources, Icons.AutoMirrored.Filled.List),
     ;
 

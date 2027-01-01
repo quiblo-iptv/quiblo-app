@@ -61,7 +61,9 @@ internal enum class TvTab(
     LIVE(R.string.tv_tab_live, tab = AppTab.LIVE),
     MOVIES(R.string.tv_tab_movies, tab = AppTab.MOVIES),
     SERIES(R.string.tv_tab_series, tab = AppTab.SERIES),
-    FAVOURITES(R.string.tv_tab_favourites, tab = AppTab.FAVOURITES),
+
+    /** What this viewer keeps and what they have seen. `AppTab` still calls it by its first name: it is stored. */
+    MY_LIST(R.string.tv_tab_my_list, tab = AppTab.FAVOURITES),
     ;
 
     companion object {

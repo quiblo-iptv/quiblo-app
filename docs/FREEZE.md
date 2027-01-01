@@ -856,3 +856,33 @@ is the conversation: it is the same one, with a length before each message.
 4. **Permission is asked for once**, with Bluetooth's: Android 17 counts both as *nearby devices*.
 
 AC-REMOTE-13…15 are added to `ACCEPTANCE.md`.
+
+### Amendment 21 — the app may propose something, out of what the viewer brought (2027-01-01)
+
+**Ships in.** The next release.
+**Release class.** Minor (`FEAT-054`, `FEAT-055`).
+
+**Decision.** Home gets *Pick for me*, which shows one title after another until the viewer has found something, and the app
+keeps a list of what each viewer has seen.
+
+**Rationale.** §2 rules out a "discover content" feature, and a screen that proposes films could be read as one. It is not
+what that line is about. §2 keeps the project from ever saying where content comes from. This only looks through what the
+viewer's own playlist has, as *You may like* on Home has done for a long time.
+
+**What this amends.**
+
+- **§2, "no *discover content* feature".** It means content that the viewer did not bring. Choosing among what they did bring is
+  in scope.
+
+**What does not change.** §2 and §4.5: no server, no account, nothing measured. Everything in both features is worked out on
+the device and stays on it.
+
+**Three constraints, all of them decisions:**
+
+1. **Nothing is proposed that is not in the viewer's own catalogue**, and never a title, a provider or a playlist they do not
+   have.
+2. **A "not now" is for one evening.** It is held in memory, written nowhere and teaches the suggestions nothing. Only what
+   somebody says on purpose does that: the heart, the thumbs, the eye, and watching it.
+3. **What was seen belongs to one profile**, goes with it, and is never sent anywhere.
+
+AC-LIST-01…06 and AC-PICK-01…06 are added to `ACCEPTANCE.md`.

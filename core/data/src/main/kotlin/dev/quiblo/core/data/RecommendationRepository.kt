@@ -23,14 +23,16 @@ import dev.quiblo.core.database.dao.ChannelTitle
 import dev.quiblo.core.database.dao.FavoriteDao
 import dev.quiblo.core.database.dao.TitleFactRow
 import dev.quiblo.core.database.dao.TitleMetadataDao
+import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Opinion
 import dev.quiblo.core.model.WatchOrigin
-import dev.quiblo.source.tmdb.titleIdentity
+import dev.quiblo.source.tmdb.NO_YEAR
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.TimeZone
@@ -51,13 +53,14 @@ import java.util.TimeZone
  * produce an empty list, and the row above draws nothing rather than an empty shelf. The last of
  * those is `025`'s cold start and it is deliberate — see [Recommender].
  */
-// Nine collaborators, and each is a different question the scorer needs answered: what was
-// watched, by whom, how often, what they said about it, what the catalogue describes, what it
-// holds, what they favourited, which thread to work on, and the clock. A holder around them would
-// rename the list rather than shorten it — and would hide which of them a change touches.
+// Ten collaborators, and each is a different question the scorer needs answered: what was
+// played, what was seen, by whom, how often, what they said about it, what the catalogue describes,
+// what it holds, what they favourited, which thread to work on, and the clock. A holder around them
+// would rename the list rather than shorten it — and would hide which of them a change touches.
 @Suppress("LongParameterList")
 class RecommendationRepository(
     private val history: WatchHistoryRepository,
+    private val watched: WatchedRepository,
     private val profiles: ProfileRepository,
     private val watchEvents: WatchEventRepository,
     private val opinions: TitleOpinionRepository,
@@ -69,17 +72,26 @@ class RecommendationRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
 
-    suspend fun suggestions(sourceId: Long, limit: Int = Recommender.DEFAULT_LIMIT): List<Suggestion> {
-        val profileId = profiles.activeProfileId
-        val watched = watchedTitles(sourceId)
-        val favourites = favouriteTitles(profileId, sourceId)
-        val factRows = titleMetadataDao.allFactRows()
-
+    /**
+     * What this viewer would probably like of one playlist, best first.
+     *
+     * @param kind only films or only series, or both when null.
+     * @param perSeed how many each of their own titles may propose. Four for a row; more for a deck.
+     * @param except titles already put in front of them, for a deck that wants the ones after those.
+     */
+    suspend fun suggestions(
+        sourceId: Long,
+        limit: Int = Recommender.DEFAULT_LIMIT,
+        kind: MediaKind? = null,
+        perSeed: Int = Recommender.PER_SEED,
+        except: List<TitleKey> = emptyList(),
+    ): List<Suggestion> {
+        val said = whatWasSaid(sourceId)
         // Two ways there is nothing honest to say: this profile has said nothing about anything,
         // or nothing in the catalogue has been described yet. Both draw no row at all. The third —
         // "not enough yet" — is the scorer's own, because it is a judgement rather than an absence.
-        val saidNothing = watched.isEmpty() && favourites.isEmpty()
-        if (saidNothing || factRows.isEmpty()) return emptyList()
+        val factRows = if (said.isNothing) emptyList() else titleMetadataDao.allFactRows()
+        if (factRows.isEmpty()) return emptyList()
 
         // Hidden categories are left out here, unlike the popular row. A suggestion is the app
         // proposing something unprompted, and proposing out of a shelf the viewer has put away
@@ -92,125 +104,186 @@ class RecommendationRepository(
             includeHidden = false,
             profileId = profiles.activeProfileId,
         )
-
         val signals = PlaySignals(
             plays = watchEvents.playsByStableKey(sourceId),
             hours = watchEvents.usualHourByStableKey(sourceId),
             origins = watchEvents.strongestOriginByStableKey(sourceId),
         )
-        val opinionsByTitle = opinions.all()
 
         return withContext(matchDispatcher) {
-            val factsByTitle = factRows.associateBy(
-                { it.searchTitle to it.kind },
-                { it.toFacts() },
-            )
-
+            val facts = KnownFacts(factRows)
+            val candidates = titles.mapNotNull { it.toCandidateOrNull(facts) }
             Recommender.suggest(
-                watched = watchedSeeds(watched, favourites, factsByTitle, signals, opinionsByTitle) +
-                    favouriteSeeds(watched, favourites, factsByTitle, opinionsByTitle),
-                candidates = candidateTitles(titles, factsByTitle),
+                watched = seeds(said, facts, signals, shelvesOf(candidates)),
+                candidates = if (kind == null) candidates else candidates.filter { it.kind == kind },
                 now = now(),
                 hourOfDay = hourOf(now()),
                 limit = limit,
+                settled = said.settled + except,
+                perSeed = perSeed,
             )
         }
     }
+
+    /**
+     * Every title this viewer has already answered for: played, seen, or said no to.
+     *
+     * For whoever proposes something without scoring it, and for a row that was scored yesterday.
+     */
+    suspend fun settled(sourceId: Long): SettledTitles = SettledTitles(whatWasSaid(sourceId).settled)
+
+    /**
+     * The same for the two that are said on purpose, as they are said.
+     *
+     * A tile marked as seen, or as not for them, has to leave the row it was on, and the row is worked out
+     * once a visit.
+     */
+    fun observeDismissed(): Flow<SettledTitles> =
+        combine(watched.observeAll(), opinions.observeUnwanted()) { seen, unwanted ->
+            SettledTitles(seen.records.map { it.key } + unwanted.map { (kind, title) -> TitleKey(kind, title) })
+        }
 
     /**
      * The catalogue, as things that can be suggested.
      *
-     * A row survives only if the app knows what it is: a kind it can play, a title that cleans to
-     * something, a metadata match, and at least one genre behind it. A title with no genres cannot
-     * be scored against anything, and offering it would be offering a guess.
+     * Every film and series is one, described or not. What becomes of the undescribed ones is the scorer's
+     * decision, and it used to be made here by leaving out whatever had no Latin name: on a playlist in
+     * Arabic that was the playlist (`BUG-145`).
      */
-    private fun candidateTitles(
-        titles: List<ChannelTitle>,
-        factsByTitle: Map<Pair<String, String>, TitleFacts>,
-    ): List<CandidateTitle> = titles.mapNotNull { row ->
-        val kind = row.kind.toMediaKindOrNull() ?: return@mapNotNull null
-        val identity = row.name.titleIdentity().takeIf { it.searchTitle.isNotBlank() }
-            ?: return@mapNotNull null
-        val facts = factsByTitle[identity.searchTitle to row.kind] ?: return@mapNotNull null
-        if (facts.genres.isEmpty()) return@mapNotNull null
-        CandidateTitle(
-            channelId = row.id,
+    private fun ChannelTitle.toCandidateOrNull(facts: KnownFacts): CandidateTitle? {
+        val kind = kind.toMediaKindOrNull() ?: return null
+        val key = key(kind)
+        return CandidateTitle(
+            channelId = id,
             kind = kind,
-            title = identity.searchTitle,
-            facts = facts,
+            title = key.name,
+            facts = facts.of(key),
+            year = key.year,
+            // A playlist that files nothing anywhere has one shelf, and being on it says nothing.
+            category = groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE },
+        )
+    }
+
+    /** Where each title sits, for the ones only known by what this viewer did with them. */
+    private fun shelvesOf(candidates: List<CandidateTitle>): Map<Pair<MediaKind, String>, String?> =
+        HashMap<Pair<MediaKind, String>, String?>(candidates.size).apply {
+            candidates.forEach { putIfAbsent(it.kind to it.title, it.category) }
+        }
+
+    /** Everything this viewer has told the app about titles, in the four ways there are of telling it. */
+    private data class Said(
+        val played: List<PlayedTitle>,
+        val seen: WatchedTitles,
+        val favourites: List<FavouriteTitle>,
+        val opinions: List<HeldOpinion>,
+    ) {
+        val isNothing: Boolean
+            get() = played.isEmpty() && seen.records.isEmpty() && favourites.isEmpty() && opinions.isEmpty()
+
+        /** Not the favourites: wanting to see something is the opposite of having answered for it. */
+        val settled: List<TitleKey> by lazy(LazyThreadSafetyMode.NONE) {
+            played.map { it.key } + seen.records.map { it.key } +
+                opinions.filter { it.opinion == Opinion.DOWN }.map { TitleKey(it.kind, it.title) }
+        }
+    }
+
+    private suspend fun whatWasSaid(sourceId: Long) = Said(
+        played = history.played(sourceId),
+        seen = watched.all(),
+        favourites = favouriteTitles(profiles.activeProfileId, sourceId),
+        opinions = opinions.held(),
+    )
+
+    /**
+     * All of it as evidence, each title once.
+     *
+     * **In the order of how much is known.** A title that was played says how much of it, how often, at what
+     * hour and from where. One that was only marked as seen says that it was watched, and when. A star says it
+     * was wanted, and a thumb that it was liked — and each of those is a statement about a taste whether or not
+     * the title was ever opened here (`027` #8, `BUG-145`).
+     */
+    private fun seeds(
+        said: Said,
+        facts: KnownFacts,
+        signals: PlaySignals,
+        shelves: Map<Pair<MediaKind, String>, String?>,
+    ): List<WatchedTitle> {
+        val opinionOf = said.opinions.associate { (it.kind to it.title) to it.opinion }
+        val starred = said.favourites.mapTo(HashSet()) { it.stableKey }
+        val told = HashSet<Pair<MediaKind, String>>()
+        val seeds = mutableListOf<WatchedTitle>()
+
+        fun tell(key: TitleKey, seed: WatchedTitle) {
+            // Told once, by whoever knew the most: see above.
+            if (!told.add(key.kind to key.name)) return
+            seeds += seed.copy(
+                facts = facts.of(key),
+                opinion = opinionOf[key.kind to key.name] ?: Opinion.NONE,
+                year = key.year,
+                category = shelves[key.kind to key.name],
+            )
+        }
+
+        said.played.forEach { title -> tell(title.key, title.toSeed(said.seen, signals, starred)) }
+        said.seen.records.forEach { record ->
+            tell(record.key, mark(record.key, record.watchedAtEpochMillis, isFavourite = record.stableKey in starred))
+        }
+        said.favourites.forEach { favourite ->
+            val key = titleKeyOf(favourite.kind, favourite.title)
+            tell(key, mark(key, favourite.favouritedAtEpochMillis, WatchOrigin.FAVOURITE, isFavourite = true))
+        }
+        said.opinions.forEach { held ->
+            val key = TitleKey(held.kind, held.title)
+            tell(key, mark(key, held.saidAtEpochMillis))
+        }
+        return seeds
+    }
+
+    /**
+     * What one played title says.
+     *
+     * **A series by the whole of it** (`BUG-145`). Its parts are its episodes, and the furthest anybody got
+     * into one of them is how much they watched of it: somebody thirty episodes in who has just opened the next
+     * is not somebody who watched three per cent.
+     */
+    private fun PlayedTitle.toSeed(seen: WatchedTitles, signals: PlaySignals, starred: Set<String>): WatchedTitle {
+        val mark = seen.find(latest.sourceId, latest.titleKey, latest.kind, latest.title)
+        return WatchedTitle(
+            title = key.name,
+            kind = key.kind,
+            facts = TitleFacts(),
+            fraction = if (mark != null) 1.0 else parts.maxOf { it.watchedFraction() },
+            watchedAtEpochMillis = maxOf(latest.watchedAtEpochMillis, mark?.watchedAtEpochMillis ?: 0L),
+            plays = parts.maxOf { signals.plays[it.stableKey] ?: 1 },
+            hourOfDay = signals.hours[latest.stableKey] ?: hourOf(latest.watchedAtEpochMillis),
+            origin = parts.mapNotNull { signals.origins[it.stableKey] }
+                .minByOrNull { WatchEventRepository.ORIGIN_STRENGTH.indexOf(it) } ?: WatchOrigin.ROW,
+            isFavourite = latest.titleKey in starred,
         )
     }
 
     /**
-     * What the viewer has watched, as evidence: how much of it, how often, when, and where from.
+     * A title nobody played here and somebody still said something about.
+     *
+     * Counted as watched in full, and the reasoning is in `hasLearnedEnough`: starring is not a weaker claim
+     * than reaching the sixty-percent mark, it is a different and plainer one. The occasion is when it was
+     * said, so last week's outweighs last year's exactly as a viewing would.
      */
-    private fun watchedSeeds(
-        watched: List<HistoryEntry>,
-        favourites: List<FavouriteTitle>,
-        factsByTitle: Map<Pair<String, String>, TitleFacts>,
-        signals: PlaySignals,
-        opinionsByTitle: Map<String, Opinion>,
-    ): List<WatchedTitle> {
-        val favouriteKeys = favourites.mapTo(HashSet()) { it.stableKey }
-        return watched.mapNotNull { entry ->
-            val identity = entry.title.titleIdentity().takeIf { it.searchTitle.isNotBlank() }
-                ?: return@mapNotNull null
-            WatchedTitle(
-                title = identity.searchTitle,
-                kind = entry.kind,
-                facts = factsByTitle[identity.searchTitle to entry.kind.name] ?: TitleFacts(),
-                fraction = entry.watchedFraction(),
-                watchedAtEpochMillis = entry.watchedAtEpochMillis,
-                plays = signals.plays[entry.stableKey] ?: 1,
-                hourOfDay = signals.hours[entry.stableKey] ?: hourOf(entry.watchedAtEpochMillis),
-                origin = signals.origins[entry.stableKey] ?: WatchOrigin.ROW,
-                isFavourite = entry.stableKey in favouriteKeys,
-                opinion = opinionsByTitle[identity.searchTitle] ?: Opinion.NONE,
-            )
-        }
-    }
-
-    /**
-     * The favourites nobody has played, as evidence in their own right (`027` #8).
-     *
-     * **A starred title the viewer has not got round to watching is still a statement about their
-     * taste**, and until now it was worth precisely nothing: the scorer read the watch history and
-     * the favourites table was consulted only to *weight* a title that was in both. So a viewer
-     * who had starred ten films and finished none of them got no row, which is the report.
-     *
-     * They are seeded as watched-in-full, and the reasoning is in `hasLearnedEnough`: starring is
-     * not a weaker claim than reaching the sixty-percent mark, it is a different and plainer one.
-     * The occasion is the moment it was starred, so a favourite added last week outweighs one
-     * added last year exactly as a viewing would, and the origin says where it came from — a
-     * favourite is chosen, never stumbled into.
-     *
-     * Anything already in the history is left to [watchedSeeds], which knows more about it: how
-     * much was watched, how often, and at what hour.
-     */
-    private fun favouriteSeeds(
-        watched: List<HistoryEntry>,
-        favourites: List<FavouriteTitle>,
-        factsByTitle: Map<Pair<String, String>, TitleFacts>,
-        opinionsByTitle: Map<String, Opinion>,
-    ): List<WatchedTitle> {
-        val watchedKeys = watched.mapTo(HashSet()) { it.stableKey }
-        return favourites.mapNotNull { favourite ->
-            if (favourite.stableKey in watchedKeys) return@mapNotNull null
-            val identity = favourite.title.titleIdentity().takeIf { it.searchTitle.isNotBlank() }
-                ?: return@mapNotNull null
-            WatchedTitle(
-                title = identity.searchTitle,
-                kind = favourite.kind,
-                facts = factsByTitle[identity.searchTitle to favourite.kind.name] ?: TitleFacts(),
-                fraction = 1.0,
-                watchedAtEpochMillis = favourite.favouritedAtEpochMillis,
-                hourOfDay = hourOf(favourite.favouritedAtEpochMillis),
-                origin = WatchOrigin.FAVOURITE,
-                isFavourite = true,
-                opinion = opinionsByTitle[identity.searchTitle] ?: Opinion.NONE,
-            )
-        }
-    }
+    private fun mark(
+        key: TitleKey,
+        at: Long,
+        origin: WatchOrigin = WatchOrigin.ROW,
+        isFavourite: Boolean = false,
+    ) = WatchedTitle(
+        title = key.name,
+        kind = key.kind,
+        facts = TitleFacts(),
+        fraction = 1.0,
+        watchedAtEpochMillis = at,
+        hourOfDay = hourOf(at),
+        origin = origin,
+        isFavourite = isFavourite,
+    )
 
     /** What the event log knows about each watched title, keyed by stable key. */
     private data class PlaySignals(
@@ -218,16 +291,6 @@ class RecommendationRepository(
         val hours: Map<String, Int>,
         val origins: Map<String, WatchOrigin>,
     )
-
-    /**
-     * What this profile has watched, films and series together.
-     *
-     * Two reads because the history is stored per kind, and both are wanted: somebody who watches
-     * nothing but series should still be offered a film that shares their genres. Live channels
-     * are never in the history at all — the player does not record them.
-     */
-    private suspend fun watchedTitles(sourceId: Long): List<HistoryEntry> =
-        HISTORY_KINDS.flatMap { kind -> history.observeHistory(sourceId, kind).first() }
 
     /**
      * What this profile has starred on this source, with enough about each to score it.
@@ -247,7 +310,7 @@ class RecommendationRepository(
         val starredAt = rows.associate { it.stableKey to it.favoritedAtEpochMillis }
         return channelDao.findAllByStableKeys(profileId, sourceId, rows.map { it.stableKey })
             .mapNotNull { row ->
-                val kind = row.channel.kind.toMediaKindOrNull()?.takeIf { it in HISTORY_KINDS }
+                val kind = row.channel.kind.toMediaKindOrNull()?.takeIf { it != MediaKind.LIVE }
                     ?: return@mapNotNull null
                 FavouriteTitle(
                     stableKey = row.channel.stableKey,
@@ -267,10 +330,10 @@ class RecommendationRepository(
      * kept a fortnight-old answer in front of what that signal produced would be ignoring it.
      */
     suspend fun lastWatchedByTitle(sourceId: Long): Map<String, Long> =
-        watchedTitles(sourceId)
+        history.played(sourceId)
             // As [Suggestion.becauseOf] names it. By the provider's own title the two never met (`BUG-119`).
-            .groupBy { it.title.titleIdentity().searchTitle }
-            .mapValues { (_, entries) -> entries.maxOf { it.watchedAtEpochMillis } }
+            .groupBy { it.key.name }
+            .mapValues { (_, titles) -> titles.maxOf { it.latest.watchedAtEpochMillis } }
 
     /**
      * How much of a title was watched, from 0 to 1.
@@ -296,9 +359,45 @@ class RecommendationRepository(
         val kind: MediaKind,
         val favouritedAtEpochMillis: Long,
     )
+}
+
+private val PlayedTitle.key: TitleKey get() = titleKeyOf(latest.kind, latest.title)
+
+/**
+ * What a catalogue row is, by the identity that was worked out when it was written.
+ *
+ * Cleaned again only when that came to nothing: a row from before the identity was kept, or a name outside
+ * Latin. Cleaning is eight regex passes, and there are sixty thousand rows.
+ */
+internal fun ChannelTitle.key(kind: MediaKind): TitleKey =
+    if (searchTitle.isNotBlank()) TitleKey(kind, searchTitle, identityYear) else titleKeyOf(kind, name)
+
+/**
+ * The metadata cache, asked by name and year (`BUG-145`).
+ *
+ * It was asked by name alone, and of two films with one name the last one read spoke for both.
+ */
+private class KnownFacts(rows: List<TitleFactRow>) {
+
+    private val byName = rows.groupBy { it.kind to it.searchTitle }
+
+    /**
+     * What is known of [key], or nothing.
+     *
+     * The year it asks for first, and then the answer filed under none — never another year's, which is
+     * another film's. A title that gives no year and has only dated answers takes the first of them, because
+     * there is usually one.
+     */
+    fun of(key: TitleKey): TitleFacts {
+        val rows = byName[key.kind.name to key.name] ?: return NOTHING
+        val row = rows.firstOrNull { it.year == key.year }
+            ?: rows.firstOrNull { it.year == NO_YEAR }
+            ?: rows.first().takeIf { key.year == NO_YEAR }
+        return row?.toFacts() ?: NOTHING
+    }
 
     private companion object {
-        val HISTORY_KINDS = listOf(MediaKind.VOD, MediaKind.SERIES)
+        val NOTHING = TitleFacts()
     }
 }
 

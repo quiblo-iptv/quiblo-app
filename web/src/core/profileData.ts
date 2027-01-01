@@ -4,6 +4,7 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import type { Events } from './events'
+import { isFinished } from './history'
 import type { SeriesPreference, Storage } from './library'
 import type { FeedRowId, HistoryEntry, MediaKind, Opinion, Settings, WatchOrigin } from './model'
 
@@ -22,11 +23,30 @@ export interface Favourite {
 
 export interface WatchEvent {
   readonly sourceId: number
+  /** An episode's own, as the history has it. Before FEAT-054 it was the series'. */
   readonly key: string
   readonly kind: MediaKind
   readonly startedAt: number
   readonly fraction: number
   readonly origin: WatchOrigin
+}
+
+/** One title somebody has seen (`WatchedTitleEntity`). */
+export interface WatchedMark {
+  readonly sourceId: number
+  /** A film's own, or the series'. Never an episode's. */
+  readonly key: string
+  readonly kind: MediaKind
+  /** As the provider wrote it: what it is found by on the next account, and what it is called when it is gone. */
+  readonly title: string
+  /** When it was last watched to the end, or marked. */
+  readonly at: number
+}
+
+export interface HeldOpinion {
+  readonly opinion: Opinion
+  readonly kind: MediaKind
+  readonly at: number
 }
 
 export interface CategoryOverride {
@@ -56,7 +76,13 @@ export interface ProfileData {
   readonly history: readonly HistoryEntry[]
   /** Newest first. */
   readonly events: readonly WatchEvent[]
-  readonly opinions: ReadonlyMap<string, Opinion>
+  /** By `suggestionKey`. One said before FEAT-054 is the word alone, and nobody knows of what kind or when. */
+  readonly opinions: ReadonlyMap<string, HeldOpinion | Opinion>
+  /**
+   * Last seen first. It outlives the account it was seen on: a viewer who changes provider has not forgotten what they
+   * watched, and the same film on the next one is found again by its name.
+   */
+  readonly watched: readonly WatchedMark[]
   readonly categories: readonly CategoryOverride[]
   readonly series: ReadonlyMap<string, SeriesPreference>
   readonly feeds: ReadonlyMap<string, readonly HeldFeedEntry[]>
@@ -65,8 +91,8 @@ export interface ProfileData {
 type Part = keyof ProfileData
 
 const EMPTY: ProfileData = {
-  settings: {}, favourites: [], history: [], events: [], opinions: new Map(), categories: [], series: new Map(),
-  feeds: new Map(),
+  settings: {}, favourites: [], history: [], events: [], opinions: new Map(), watched: [], categories: [],
+  series: new Map(), feeds: new Map(),
 }
 const PARTS = Object.keys(EMPTY) as Part[]
 const PREFIX = 'profile/'
@@ -76,6 +102,16 @@ export const NOBODY = 0
 
 export function feedKey(sourceId: number, row: FeedRowId): string {
   return `${sourceId}/${row}`
+}
+
+/**
+ * The list of somebody who was here before there was one (`MIGRATION_27_28`): the films they have finished.
+ *
+ * Not the series. What is held says which episode was finished, and not whether another one came after it.
+ */
+function finishedFilms(history: readonly HistoryEntry[]): readonly WatchedMark[] {
+  return history.filter((it) => it.kind === 'VOD' && it.seriesKey === null && it.title && isFinished(it))
+    .map(({ sourceId, key, kind, title, watchedAt }) => ({ sourceId, key, kind, title, at: watchedAt }))
 }
 
 export interface ProfileStore {
@@ -100,7 +136,8 @@ export function createProfileStore(storage: Storage): ProfileStore {
     const parts = await Promise.all(PARTS.map((part) => storage.get<ProfileData[Part]>(record(profile, part))))
     const held: Record<string, unknown> = {}
     PARTS.forEach((part, index) => { held[part] = parts[index] ?? EMPTY[part] })
-    return held as unknown as ProfileData
+    const data = held as unknown as ProfileData
+    return parts[PARTS.indexOf('watched')] ? data : { ...data, watched: finishedFilms(data.history) }
   }
 
   return {
@@ -132,6 +169,8 @@ export function createProfileStore(storage: Storage): ProfileStore {
         events: from.events.filter((it) => it.sourceId !== sourceId),
         series: new Map([...from.series].filter(([key]) => isOther(key))),
         feeds: new Map([...from.feeds].filter(([key]) => isOther(key))),
+        // All of it stays. It is written because it may have been read out of the history that goes here.
+        watched: from.watched,
       })
       if (id !== NOBODY) data = { ...data, ...without(data) }
       for (const profile of ids) {

@@ -41,11 +41,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowId
+import dev.quiblo.core.model.MediaKind
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.FeedRow
 import dev.quiblo.feature.browse.FeedRowItem
 import dev.quiblo.feature.browse.HeroItem
 import dev.quiblo.feature.browse.di.forYouParams
+import dev.quiblo.feature.browse.pickCovers
 import dev.quiblo.tv.R
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -83,6 +85,8 @@ import org.koin.androidx.compose.koinViewModel
 fun TvForYouScreen(
     /** Hands over the whole list, not just the item: the player needs it to zap. */
     onPlay: (List<Channel>, Int) -> Unit,
+    /** Opens Pick for me, on films or on series (`FEAT-055`). */
+    onPick: (MediaKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: BrowseViewModel = koinViewModel(
@@ -154,7 +158,9 @@ fun TvForYouScreen(
         // has added nothing this month.
         !state.hasSource -> Message(stringResource(R.string.tv_no_source))
 
-        rows.isEmpty() && state.heroItems.isEmpty() && state.history.isEmpty() -> Message(
+        //
+        // And none of them over a catalogue there is something to pick from: see the phone's Home.
+        rows.isEmpty() && state.heroItems.isEmpty() && state.history.isEmpty() && state.pickKinds.isEmpty() -> Message(
             stringResource(
                 if (state.orderedByDate) {
                     R.string.tv_recently_added_none
@@ -204,7 +210,12 @@ fun TvForYouScreen(
                     },
                     onRemove = viewModel::removeFromHistory,
                 )
-            }
+            },
+            picks = if (state.pickKinds.isEmpty()) {
+                null
+            } else {
+                { TvPickTiles(kinds = state.pickKinds, coversOf = state::pickCovers, onPick = onPick) }
+            },
         )
     }
 }

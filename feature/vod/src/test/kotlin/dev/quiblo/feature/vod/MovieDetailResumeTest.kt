@@ -23,12 +23,16 @@ import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.TitleOpinionRepository
 import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedChange
+import dev.quiblo.core.data.WatchedRepository
+import dev.quiblo.core.data.WatchedTitleRecord
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.TitleMetadata
 import dev.quiblo.core.model.VodDetails
 import dev.quiblo.source.api.VodDetailsResult
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +48,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -166,6 +171,35 @@ class MovieDetailResumeTest {
         every { observeVersions(any()) } returns flowOf(emptyList())
     }
 
+    /** When the film was seen, as the screen sees it. */
+    private val seen = MutableStateFlow<WatchedTitleRecord?>(null)
+    private val watched: WatchedRepository = mockk(relaxed = true) {
+        every { observe(any()) } returns seen
+    }
+
+    /** `FEAT-054`: the mark is the database's to report, and the page says what the press did until it is told. */
+    @Test
+    fun `the eye marks the film, and undo takes it back`() = runTest {
+        val change = WatchedChange(CHANNEL, removed = emptyList())
+        coEvery { watched.toggle(CHANNEL) } returns change
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        assertNull(viewModel.ready().watchedAtEpochMillis)
+
+        viewModel.toggleWatched()
+        seen.value = WatchedTitleRecord(1L, CHANNEL.stableKey, MediaKind.VOD, CHANNEL.name, null, 5L)
+        advanceUntilIdle()
+
+        assertEquals(5L, viewModel.ready().watchedAtEpochMillis)
+        assertEquals(change, viewModel.ready().watchedChange)
+
+        viewModel.undoWatched()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { watched.undo(change) }
+        assertNull(viewModel.ready().watchedChange, "an undo that is still on offer can be pressed twice")
+    }
+
     private fun viewModel() = MovieDetailViewModel(
         channelId = CHANNEL.id,
         channelRepository = channelRepository,
@@ -173,6 +207,7 @@ class MovieDetailResumeTest {
         historyRepository = historyRepository,
         opinions = opinions,
         versions = versions,
+        watched = watched,
     )
 
     private fun MovieDetailViewModel.ready() = uiState.value as MovieDetailUiState.Ready

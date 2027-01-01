@@ -122,6 +122,21 @@ class TvReturnsToTheSameTileTest {
         compose.onNode(isFocused()).assertDoesNotExist()
     }
 
+    /** Pick for me is opened from a tile that is not a title, after the remote has been on one that is (`FEAT-055`). */
+    @Test
+    fun `the remote comes back to the tile that opened Pick for me`() {
+        setUp()
+        walkTo(row = 0, column = 1)
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Random series").assertIsFocused()
+        press(Key.DirectionCenter)
+
+        openAndClose()
+
+        compose.onNodeWithText("Random series").assertIsFocused()
+    }
+
     private fun setUp() {
         compose.setContent { Harness() }
         compose.waitForIdle()
@@ -173,6 +188,13 @@ class TvReturnsToTheSameTileTest {
                             ratings = emptyMap(),
                             onVisible = {},
                             onItemClick = {},
+                            picks = {
+                                TvPickTiles(
+                                    kinds = listOf(MediaKind.VOD, MediaKind.SERIES),
+                                    coversOf = { emptyList() },
+                                    onPick = {},
+                                )
+                            },
                         )
                     }
                 }

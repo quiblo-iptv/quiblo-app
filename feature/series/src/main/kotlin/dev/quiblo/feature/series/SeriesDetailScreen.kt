@@ -93,6 +93,8 @@ import dev.quiblo.designsystem.LocalAmbientArtwork
 import dev.quiblo.feature.browse.DetailOverlayActions
 import dev.quiblo.feature.browse.TitleFacts
 import dev.quiblo.feature.browse.VersionPicker
+import dev.quiblo.feature.browse.WatchedLine
+import dev.quiblo.feature.browse.WatchedNotice
 import dev.quiblo.feature.browse.runtimeLabel
 import dev.quiblo.source.api.SourceError
 import org.koin.androidx.compose.koinViewModel
@@ -169,11 +171,21 @@ fun SeriesDetailScreen(
             }
         }
 
+        val success = uiState as? SeriesDetailUiState.Success
         DetailOverlayActions(
-            isFavorite = (uiState as? SeriesDetailUiState.Success)?.isFavorite == true,
+            isFavorite = success?.isFavorite == true,
+            isWatched = success?.watchedAtEpochMillis != null,
             onBack = onBack,
             onToggleFavorite = viewModel::toggleFavorite,
+            onToggleWatched = viewModel::toggleWatched,
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        WatchedNotice(
+            change = success?.watchedChange,
+            onUndo = viewModel::undoWatched,
+            onGone = viewModel::dismissWatchedChange,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -354,6 +366,10 @@ private fun SeriesDetailContent(
             SeriesHeader(channel = channel, details = details, metadata = state.metadata)
         }
 
+        state.watchedAtEpochMillis?.let { at ->
+            item { WatchedLine(atEpochMillis = at, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        }
+
         // Under the header and above everything about episodes: which copy of a series you are
         // reading comes before which episode of it you want.
         item {
@@ -391,6 +407,25 @@ private fun SeriesDetailContent(
                     onStartFromBeginning = { first -> onEpisodeClick(first, channel, 0L) },
                     onRemoveFromHistory = onRemoveFromHistory,
                 )
+            }
+        }
+
+        // And for one they have seen, from its beginning: a page that says "watched" should not leave
+        // somebody who came to watch it again to find the first episode of it.
+        state.firstEpisode?.takeIf { state.watchedAtEpochMillis != null && state.resumeEpisode == null }?.let {
+            item {
+                Button(
+                    onClick = { onEpisodeClick(it, channel, 0L) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
+                    Text(
+                        text = stringResource(R.string.series_watch_again),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         }
 

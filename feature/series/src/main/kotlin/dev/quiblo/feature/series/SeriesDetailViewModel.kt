@@ -29,6 +29,8 @@ import dev.quiblo.core.data.TitleOpinionRepository
 import dev.quiblo.core.data.TitleVersion
 import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedChange
+import dev.quiblo.core.data.WatchedRepository
 import dev.quiblo.core.data.arrangedBy
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Episode
@@ -117,6 +119,10 @@ sealed interface SeriesDetailUiState {
          * `TitleVersionsRepository` gives.
          */
         val versions: List<TitleVersion> = emptyList(),
+        /** When this viewer saw the series, or null when they have not (`FEAT-054`). */
+        val watchedAtEpochMillis: Long? = null,
+        /** What the last press of the eye did, until it has been said. */
+        val watchedChange: WatchedChange? = null,
     ) : SeriesDetailUiState
     data class Error(val error: SourceError) : SeriesDetailUiState
 }
@@ -133,6 +139,7 @@ class SeriesDetailViewModel(
     private val preferences: SeriesPreferenceRepository,
     private val opinions: TitleOpinionRepository,
     private val versions: TitleVersionsRepository,
+    private val watched: WatchedRepository,
 ) : ViewModel() {
 
     private var isRefreshing = false
@@ -180,6 +187,7 @@ class SeriesDetailViewModel(
                     observeFavorite(channel)
                     observeOpinion(channel)
                     observeVersions(channel)
+                    observeWatched(channel)
                     observeResumePosition(channel.sourceId, episodes.map { it.streamUrl })
                     observePreference(channel)
                     enrich(channel)
@@ -212,6 +220,40 @@ class SeriesDetailViewModel(
                 }
             }
         }
+    }
+
+    /** When they saw it, and the change when they finish it in the player above this screen. */
+    private fun observeWatched(channel: Channel) {
+        viewModelScope.launch {
+            watched.observe(channel).collect { record ->
+                update { it.copy(watchedAtEpochMillis = record?.watchedAtEpochMillis) }
+            }
+        }
+    }
+
+    /**
+     * Marks the series as seen, or takes the mark back (`FEAT-054`).
+     *
+     * Beside the heart and nothing to do with it: each of the two changes its own list. What it did is held so
+     * the screen can say it and offer it back, because the other thing it does — take the series out of
+     * *Continue watching* — happens on a screen the viewer is not looking at.
+     */
+    fun toggleWatched() {
+        val channel = (_uiState.value as? SeriesDetailUiState.Success)?.channel ?: return
+        viewModelScope.launch {
+            val change = watched.toggle(channel)
+            update { it.copy(watchedChange = change) }
+        }
+    }
+
+    fun undoWatched() {
+        val change = (_uiState.value as? SeriesDetailUiState.Success)?.watchedChange ?: return
+        dismissWatchedChange()
+        viewModelScope.launch { watched.undo(change) }
+    }
+
+    fun dismissWatchedChange() {
+        update { it.copy(watchedChange = null) }
     }
 
     private fun observeOpinion(channel: Channel) {

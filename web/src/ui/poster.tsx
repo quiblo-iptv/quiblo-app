@@ -9,6 +9,7 @@ import type { Channel, HistoryEntry, MediaKind, TitleMetadata } from '../core/mo
 import { cleanedForDisplay } from '../core/titles'
 import { Artwork, useAmbientSink } from './artwork'
 import { useLibrary, useLongPress } from './hooks'
+import { Icon } from './icons'
 import { useFocusedTile } from './lists'
 import { RatingBadge } from './parts'
 import { t } from './strings'
@@ -72,11 +73,18 @@ export interface PosterProps {
   readonly caption?: string | null
   readonly showCaption?: boolean
   readonly showKind?: boolean
+  readonly mark?: TileMark | null
   readonly first?: boolean
 }
 
+/**
+ * What else a tile in My List is: kept as well as seen, or seen as well as kept (`TvTileMark`). Only ever the other
+ * list's: every tile under Watched has been seen, and an eye on each of them says what the screen has said once.
+ */
+export type TileMark = 'favourite' | 'seen'
+
 export const Poster = memo(function Poster(props: PosterProps) {
-  const { tile, width, onPress, rank = null, caption, showCaption, showKind, first } = props
+  const { tile, width, onPress, rank = null, caption, showCaption, showKind, mark, first } = props
   const metadata = useMetadata(tile.channel)
   const ambient = useAmbientSink()
   const focusedTile = useFocusedTile()
@@ -98,6 +106,11 @@ export const Poster = memo(function Poster(props: PosterProps) {
             <Artwork urls={[tile.artworkUrl, metadata?.posterUrl]} fit={tile.kind === 'LIVE' ? 'contain' : 'cover'} />
             {metadata?.rating ? <RatingBadge rating={metadata.rating} /> : null}
             {badge && <span class="badge kind">{badge}</span>}
+            {mark && (
+              <span class="mark-badge" role="img" aria-label={t(mark === 'seen' ? 'my_list_seen_badge' : 'browse_favorite')}>
+                <Icon name={mark === 'seen' ? 'eye' : 'heart'} size={16} />
+              </span>
+            )}
           </div>
           <p class="name" dir="auto">{cleanedForDisplay(tile.name)}</p>
           {showCaption && <p class="caption" dir="auto">{caption ?? ''}</p>}

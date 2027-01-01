@@ -12,7 +12,7 @@
     <string name="tv_tab_for_you">Home</string>
     <string name="tv_tab_movies">Movies</string>
     <string name="tv_tab_series">Series</string>
-    <string name="tv_tab_favourites">Favourites</string>
+    <string name="tv_tab_my_list">My List</string>
     <string name="tv_back_again_to_close">Press back again to close Quiblo</string>
     <string name="tv_settings">Settings</string>
 
@@ -371,6 +371,8 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <string name="tv_detail_loading">Loading…</string>
     <string name="tv_detail_unavailable">That title is no longer available from this source.</string>
     <string name="tv_detail_play">Play</string>
+    <!-- Play, for something already on the Watched list. -->
+    <string name="tv_detail_watch_again">Watch again</string>
     <string name="tv_detail_resume">Resume</string>
     <string name="tv_detail_from_start">From the start</string>
     <string name="tv_detail_favourite">Add to favourites</string>
@@ -439,4 +441,10 @@ Make one on the page below — it is quicker on a phone than on a remote — the
         <item quantity="one">%1$d season</item>
         <item quantity="other">%1$d seasons</item>
     </plurals>
+
+    <!-- Pick for me (FEAT-055). What the remote's keys do is written along the foot of the screen: an arrow, or
+         the word on the middle key, and then what it does. Everything else on it is the phone's own words. -->
+    <string name="tv_pick_ok">OK</string>
+    <string name="tv_pick_categories">Categories</string>
+    <string name="tv_pick_rating">%1$.1f</string>
 </resources>

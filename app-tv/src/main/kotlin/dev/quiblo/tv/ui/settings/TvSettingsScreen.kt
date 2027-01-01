@@ -630,7 +630,7 @@ private fun AppTab.labelRes(): Int = when (this) {
     AppTab.LIVE -> R.string.tv_tab_live
     AppTab.MOVIES -> R.string.tv_tab_movies
     AppTab.SERIES -> R.string.tv_tab_series
-    AppTab.FAVOURITES -> R.string.tv_tab_favourites
+    AppTab.FAVOURITES -> R.string.tv_tab_my_list
 }
 
 /**

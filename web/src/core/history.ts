@@ -4,9 +4,10 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import type { History } from './library'
-import type { HistoryEntry, MediaKind, WatchOrigin } from './model'
+import type { Episode, HistoryEntry, MediaKind, WatchOrigin } from './model'
 import type { Context, ProfileStore, WatchEvent } from './profileData'
 import { SEPARATOR } from './shelf'
+import { settles, type WatchedStore } from './watched'
 import { remembered } from './work'
 
 /**
@@ -22,23 +23,55 @@ const YEAR = 365 * 24 * 60 * 60_000
 const EVENTS_KEPT = 5_000
 
 /** An entry of a series counts for the series. */
-function titleKey(entry: HistoryEntry): string {
+export function titleKey(entry: HistoryEntry): string {
   return entry.seriesKey ?? entry.key
 }
 
 /** Never for something whose length nobody knows. */
-function isFinished(entry: HistoryEntry): boolean {
+export function isFinished(entry: HistoryEntry): boolean {
   return entry.duration > 0 && entry.position / entry.duration >= FINISHED
+}
+
+/**
+ * Whether the episode at [streamUrl] is the last there is, so that finishing it is finishing the series. Ported from
+ * `SeriesDetails.isLastEpisode`.
+ *
+ * By season and number, because a panel may send them newest first. Specials are season zero and come after nothing,
+ * unless they are all there is.
+ */
+export function isLastEpisode(episodes: readonly Episode[], streamUrl: string): boolean {
+  const seasons = episodes.filter((it) => it.season > 0)
+  const numbered = seasons.length ? seasons : episodes
+  const isLater = (one: Episode, other: Episode) => (one.season - other.season || one.number - other.number) > 0
+  // Two listings of one episode are both the last one.
+  return numbered.some((it) => it.streamUrl === streamUrl && !numbered.some((other) => isLater(other, it)))
+}
+
+/** One title somebody has played, and every part of it they have played. */
+export interface PlayedTitle {
+  /** The part last touched, which for a film is the film. */
+  readonly latest: HistoryEntry
+  readonly parts: readonly HistoryEntry[]
 }
 
 export interface HistoryStore {
   readonly history: History
-  /** The newest entry of each title of [kinds], at most twenty, finished or not. */
-  recent(kinds: readonly MediaKind[]): readonly HistoryEntry[]
+  /**
+   * Everything played of the active source, one entry a title, the newest first.
+   *
+   * All of it, and the whole of each series (BUG-145). The suggestions were made from the twenty titles that are on
+   * screen, and a series stood there for the episode last touched: what was finished before the last twenty was
+   * suggested again, and somebody who had just opened the thirtieth episode had watched three per cent of it.
+   */
+  played(): readonly PlayedTitle[]
 }
 
+/** When the provider last added to a title of its own, if it says. */
+export type ChangedAt = (sourceId: number, key: string) => number | null
+
 export function createHistory(
-  { events, now }: Context, profile: ProfileStore, activeSource: () => number | null,
+  { events, now }: Context, profile: ProfileStore, watched: WatchedStore, changedAt: ChangedAt,
+  activeSource: () => number | null,
 ): HistoryStore {
   const index = remembered((entries: readonly HistoryEntry[]) =>
     new Map(entries.map((entry) => [entry.sourceId + SEPARATOR + entry.key, entry])))
@@ -53,21 +86,47 @@ export function createHistory(
       .filter((entry) => !seen.has(titleKey(entry)) && seen.add(titleKey(entry)))
   }
 
+  /** Seen since it was last played. Nothing is deleted for that, which is what lets a mark be taken back. */
+  function isSeen(entry: HistoryEntry): boolean {
+    const mark = watched.find(entry.sourceId, titleKey(entry), entry.kind, entry.title)
+    return mark !== null && settles(mark, entry.watchedAt, changedAt(entry.sourceId, titleKey(entry)))
+  }
+
+  const played = remembered((entries: readonly HistoryEntry[], source: number | null) => {
+    const titles = new Map<string, { latest: HistoryEntry; parts: HistoryEntry[] }>()
+    for (const entry of entries) {
+      if (entry.sourceId !== source || !entry.title || entry.kind === 'LIVE') continue
+      const held = titles.get(titleKey(entry))
+      if (held) held.parts.push(entry)
+      else titles.set(titleKey(entry), { latest: entry, parts: [entry] })
+    }
+    return [...titles.values()]
+  })
+
   const history: History = {
-    // A finished film is done with. A finished episode has another one after it (BUG-105).
+    // A finished film is done with. A finished episode has another one after it (BUG-105), unless the viewer has
+    // seen the whole series (FEAT-054).
     continueWatching: (kinds) =>
-      newest(kinds).filter((entry) => entry.seriesKey !== null || !isFinished(entry)).slice(0, SHOWN),
+      newest(kinds).filter((entry) => (entry.seriesKey !== null || !isFinished(entry)) && !isSeen(entry)).slice(0, SHOWN),
     resumePosition(sourceId, key) {
       const entry = entryOf(sourceId, key)
-      return entry && !isFinished(entry) ? entry.position : 0
+      if (!entry || isFinished(entry)) return 0
+      // A film marked as seen with half of it left is not one to resume, unless it was played since.
+      return entry.seriesKey === null && isSeen(entry) ? 0 : entry.position
     },
     entry: entryOf,
     lastEpisode: (sourceId, seriesKey) =>
       profile.get('history').find((entry) => entry.sourceId === sourceId && entry.seriesKey === seriesKey) ?? null,
-    save(entry) {
+    async save(entry, episodes = []) {
       const others = profile.get('history').filter((it) => it.sourceId !== entry.sourceId || it.key !== entry.key)
       events.emit('history')
-      return profile.put('history', [{ ...entry, watchedAt: now() }, ...others].slice(0, KEPT))
+      // A film's credits are its end. An episode's are not the series', unless there is none after it.
+      const isOver = isFinished(entry) && (entry.seriesKey === null || isLastEpisode(episodes, entry.key))
+      await Promise.all([
+        profile.put('history', [{ ...entry, watchedAt: now() }, ...others].slice(0, KEPT)),
+        // After the place is written, so the mark is the later of the two.
+        isOver && watched.add({ ...entry, key: titleKey(entry) }),
+      ])
     },
     remove(entry) {
       // All of a series, or the episode before it would take its place on the row.
@@ -76,9 +135,9 @@ export function createHistory(
       events.emit('history')
       return profile.put('history', profile.get('history').filter((it) => !isSame(it)))
     },
-    watched(channel, fraction, startedAt, origin) {
+    watched(channel, fraction, startedAt, origin, episode) {
       const event: WatchEvent = {
-        sourceId: channel.sourceId, key: channel.key, kind: channel.kind, startedAt, origin,
+        sourceId: channel.sourceId, key: episode?.streamUrl ?? channel.key, kind: channel.kind, startedAt, origin,
         fraction: Math.min(1, Math.max(0, fraction || 0)),
       }
       const since = now() - YEAR
@@ -88,13 +147,13 @@ export function createHistory(
       )
     },
   }
-  return { history, recent: (kinds) => newest(kinds).slice(0, SHOWN) }
+  return { history, played: () => played(profile.get('history'), activeSource()) }
 }
 
 const COUNTED = 0.25
 const EVENT_WINDOW = 500
 /** Looking for something says more than taking what was offered. */
-const STRENGTH: readonly WatchOrigin[] = ['SEARCH', 'FAVOURITE', 'ROW', 'CONTINUE']
+export const STRENGTH: readonly WatchOrigin[] = ['SEARCH', 'FAVOURITE', 'ROW', 'CONTINUE']
 
 export interface Habit {
   readonly plays: number

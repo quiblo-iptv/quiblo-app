@@ -22,6 +22,8 @@ import dev.quiblo.core.model.MediaKind
 import dev.quiblo.feature.browse.BrowseFeed
 import dev.quiblo.feature.browse.BrowseScope
 import dev.quiblo.feature.browse.BrowseViewModel
+import dev.quiblo.feature.browse.MyListViewModel
+import dev.quiblo.feature.browse.PickViewModel
 import dev.quiblo.feature.browse.SearchViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -31,7 +33,7 @@ import org.koin.dsl.module
 /**
  * Wiring owned by `:feature:browse`.
  *
- * One ViewModel definition serves five screens; the caller supplies the content kind and
+ * One ViewModel definition serves every screen of the catalogue; the caller supplies the content kind and
  * which feed of it to show.
  */
 val browseModule: Module = module {
@@ -49,6 +51,30 @@ val browseModule: Module = module {
             recommendations = get(),
             feedRowCache = get(),
             playerSettings = get(),
+            profileRepository = get(),
+        )
+    }
+
+    viewModel {
+        MyListViewModel(
+            sourceRepository = get(),
+            channelRepository = get(),
+            watched = get(),
+            guideRepository = get(),
+            metadataRepository = get(),
+            channelLogoRepository = get(),
+            profileRepository = get(),
+        )
+    }
+
+    viewModel {
+        PickViewModel(
+            sourceRepository = get(),
+            categoryRepository = get(),
+            picks = get(),
+            recommendations = get(),
+            metadataRepository = get(),
+            channelLogoRepository = get(),
             profileRepository = get(),
         )
     }

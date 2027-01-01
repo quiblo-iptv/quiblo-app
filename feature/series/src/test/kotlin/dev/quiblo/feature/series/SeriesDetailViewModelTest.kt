@@ -25,6 +25,8 @@ import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.TitleOpinionRepository
 import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedRepository
+import dev.quiblo.core.data.WatchedTitleRecord
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Episode
 import dev.quiblo.core.model.MediaKind
@@ -38,6 +40,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -61,6 +64,10 @@ class SeriesDetailViewModelTest {
         every { observe(any(), any()) } returns flowOf(SeriesPreference())
     }
     private val opinions: TitleOpinionRepository = mockk(relaxed = true)
+    private val seen = MutableStateFlow<WatchedTitleRecord?>(null)
+    private val watched: WatchedRepository = mockk(relaxed = true) {
+        every { observe(any()) } returns seen
+    }
 
     private val testDispatcher = StandardTestDispatcher()
     private val channelRepository: ChannelRepository = mockk()
@@ -135,6 +142,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -158,6 +166,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -165,6 +174,31 @@ class SeriesDetailViewModelTest {
         // over means going back to its beginning.
         val state = assertInstanceOf(SeriesDetailUiState.Success::class.java, viewModel.uiState.value)
         assertEquals("501", state.firstEpisode?.id)
+    }
+
+    /** `FEAT-054`: finishing the last episode happens in the player, above this screen and out of its sight. */
+    @Test
+    fun `a series finished while its page is open is shown as seen`() = runTest(testDispatcher) {
+        coEvery { channelRepository.findById(10L) } returns sampleChannel
+        coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns null
+        val viewModel = SeriesDetailViewModel(
+            channelId = 10L,
+            channelRepository = channelRepository,
+            metadataRepository = metadataRepository,
+            historyRepository = historyRepository,
+            preferences = preferences,
+            opinions = opinions,
+            versions = versions,
+            watched = watched,
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        seen.value = WatchedTitleRecord(1L, sampleChannel.stableKey, MediaKind.SERIES, sampleChannel.name, null, 7L)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = assertInstanceOf(SeriesDetailUiState.Success::class.java, viewModel.uiState.value)
+        assertEquals(7L, state.watchedAtEpochMillis)
     }
 
     @Test
@@ -183,6 +217,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
         viewModel.removeFromHistory()
@@ -212,6 +247,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -233,6 +269,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -257,6 +294,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -279,6 +317,7 @@ class SeriesDetailViewModelTest {
             preferences = preferences,
             opinions = opinions,
             versions = versions,
+            watched = watched,
         )
         testDispatcher.scheduler.advanceUntilIdle()
 

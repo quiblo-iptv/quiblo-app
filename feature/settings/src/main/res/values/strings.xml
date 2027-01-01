@@ -101,7 +101,7 @@
     <string name="settings_tab_live">Live TV</string>
     <string name="settings_tab_movies">Movies</string>
     <string name="settings_tab_series">Series</string>
-    <string name="settings_tab_favourites">Favourites</string>
+    <string name="settings_tab_my_list">My List</string>
 
     <string name="settings_updates_title">Check for updates on launch</string>
     <string name="settings_updates_summary">Quiblo is installed from an APK, so nothing tells you when a newer one exists. On, the app asks its own releases page once each time it opens and offers the update if there is one. Off makes no request at all.</string>

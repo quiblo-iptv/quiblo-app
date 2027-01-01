@@ -83,6 +83,8 @@ import dev.quiblo.designsystem.LocalAmbientArtwork
 import dev.quiblo.feature.browse.DetailOverlayActions
 import dev.quiblo.feature.browse.TitleFacts
 import dev.quiblo.feature.browse.VersionPicker
+import dev.quiblo.feature.browse.WatchedLine
+import dev.quiblo.feature.browse.WatchedNotice
 import dev.quiblo.feature.browse.runtimeLabel
 import dev.quiblo.feature.browse.runtimeLabelFromMinutes
 import org.koin.androidx.compose.koinViewModel
@@ -156,14 +158,24 @@ fun MovieDetailScreen(
             )
         }
 
+        val ready = uiState as? MovieDetailUiState.Ready
         DetailOverlayActions(
             // Before the film has loaded there is nothing to favourite, so the heart shows
             // its empty state and the toggle is a no-op the ViewModel already guards. Back
             // still works, which is the one control that must never depend on a load.
-            isFavorite = (uiState as? MovieDetailUiState.Ready)?.isFavorite == true,
+            isFavorite = ready?.isFavorite == true,
+            isWatched = ready?.watchedAtEpochMillis != null,
             onBack = onBack,
             onToggleFavorite = viewModel::toggleFavorite,
+            onToggleWatched = viewModel::toggleWatched,
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        WatchedNotice(
+            change = ready?.watchedChange,
+            onUndo = viewModel::undoWatched,
+            onGone = viewModel::dismissWatchedChange,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -270,6 +282,7 @@ private fun Details(
     Column(modifier = modifier) {
         state.details?.let { MetadataLine(it, state.metadata) }
         state.metadata?.let { TitleFacts(metadata = it, modifier = Modifier.padding(bottom = 12.dp)) }
+        WatchedLine(atEpochMillis = state.watchedAtEpochMillis, modifier = Modifier.padding(bottom = 12.dp))
 
         PlaybackButtons(
             state = state,
@@ -502,7 +515,9 @@ private fun PlaybackButtons(
             Button(onClick = { onPlay(state.channel, 0L) }) {
                 Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
                 Text(
-                    text = stringResource(R.string.movie_play),
+                    text = stringResource(
+                        if (state.watchedAtEpochMillis == null) R.string.movie_play else R.string.movie_watch_again,
+                    ),
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }

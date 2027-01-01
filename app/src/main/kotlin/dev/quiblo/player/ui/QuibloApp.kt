@@ -56,6 +56,7 @@ import dev.quiblo.designsystem.driftingGlow
 import dev.quiblo.designsystem.rememberAmbient
 import dev.quiblo.player.R
 import dev.quiblo.player.navigation.MovieDetailRoute
+import dev.quiblo.player.navigation.PickRoute
 import dev.quiblo.player.navigation.PlayerRoute
 import dev.quiblo.player.navigation.QuibloNavHost
 import dev.quiblo.player.navigation.RemoteRoute
@@ -94,9 +95,8 @@ fun QuibloApp() {
     // shell drawing a second one above them stacked two bars and showed "Quiblo" over a
     // screen that already said what it was — a whole row of a tablet's height spent
     // repeating the app's own name.
-    val ownsItsAppBar = isPlayer ||
-        currentDestination.matches(MovieDetailRoute::class) ||
-        currentDestination.matches(SeriesDetailRoute::class)
+    val isWholeScreen = currentDestination.isWholeScreen()
+    val ownsItsAppBar = isWholeScreen || currentDestination.isTitlePage()
 
     /*
      * Off a tab that has just been switched off (`029` #5).
@@ -215,7 +215,7 @@ fun QuibloApp() {
                     }
                 },
                 bottomBar = {
-                    if (!isPlayer) {
+                    if (!isWholeScreen) {
                         QuibloTabBar(
                             items = destinations.map { TabBarItem(stringResource(it.labelRes), it.icon) },
                             selectedIndex = destinations.indexOfFirst { currentDestination.matches(it.route::class) },
@@ -261,6 +261,18 @@ private fun NavDestination?.matches(route: KClass<*>): Boolean {
     if (this == null) return false
     return hierarchy.any { it.hasRoute(route) }
 }
+
+/**
+ * The player and Pick for me, which have neither bar (`FEAT-055`).
+ *
+ * Pick for me is a card, what it is, three answers and the three so far: there is no height left for tabs, and
+ * a thumb swiping cards just above them would change tab. Its own bar has the undo in it.
+ */
+private fun NavDestination?.isWholeScreen(): Boolean = matches(PlayerRoute::class) || matches(PickRoute::class)
+
+/** A film's page or a series'. */
+private fun NavDestination?.isTitlePage(): Boolean =
+    matches(MovieDetailRoute::class) || matches(SeriesDetailRoute::class)
 
 /** The remote is a page of Settings, and has the same way back. */
 private fun NavDestination?.isInSettings(): Boolean = matches(SettingsRoute::class) || matches(RemoteRoute::class)

@@ -107,10 +107,12 @@ import org.koin.androidx.compose.koinViewModel
  *
  * @param onOpen what a tap on any title does. The shell decides — a film's or a series' own
  *   screen, or the player for a channel — so this screen and the catalogue tabs cannot disagree.
+ * @param onPick opens Pick for me, on films or on series (`FEAT-055`).
  */
 @Composable
 fun HomeScreen(
     onOpen: (Channel) -> Unit,
+    onPick: (MediaKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: BrowseViewModel = koinViewModel(
@@ -131,6 +133,7 @@ fun HomeScreen(
         onToggleFavorite = viewModel::toggleFavorite,
         onShuffle = viewModel::shuffleHeroItems,
         onVisible = viewModel::onPosterVisible,
+        onPick = onPick,
         modifier = modifier,
     )
 }
@@ -142,6 +145,7 @@ fun HomeScreen(
  * database or a network — `ProfileChooserContent`'s split, for the same reason.
  */
 @Composable
+@Suppress("LongParameterList") // One for each thing that can be tapped on it.
 internal fun HomeContent(
     state: BrowseUiState,
     onOpen: (Channel) -> Unit,
@@ -150,6 +154,7 @@ internal fun HomeContent(
     onToggleFavorite: (Channel) -> Unit,
     onShuffle: () -> Unit,
     onVisible: (Channel) -> Unit,
+    onPick: (MediaKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     /*
@@ -172,12 +177,16 @@ internal fun HomeContent(
 
         // Two different facts. A playlist that dates nothing has no "this month" to be empty, so
         // saying nothing was added this month would be a claim about dates nobody made.
-        rows.isEmpty() && state.heroItems.isEmpty() && state.history.isEmpty() -> CentredMessage(
-            stringResource(
-                if (state.orderedByDate) R.string.home_recently_added_none else R.string.home_no_films_or_series,
-            ),
-            modifier,
-        )
+        //
+        // Neither is said over a catalogue with something in it to pick from: a month with nothing new is a
+        // shelf that is not there.
+        rows.isEmpty() && state.heroItems.isEmpty() && state.history.isEmpty() && state.pickKinds.isEmpty() ->
+            CentredMessage(
+                stringResource(
+                    if (state.orderedByDate) R.string.home_recently_added_none else R.string.home_no_films_or_series,
+                ),
+                modifier,
+            )
 
         else -> LazyColumn(
             contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
@@ -203,6 +212,14 @@ internal fun HomeContent(
                         onClick = onOpenHistory,
                         onRemove = onRemoveHistory,
                     )
+                }
+            }
+
+            // Above the shelves and not among them. A shelf is for somebody who is looking, and this is for
+            // somebody who has given up on that.
+            if (state.pickKinds.isNotEmpty()) {
+                item(key = PICK_KEY) {
+                    PickTiles(kinds = state.pickKinds, coversOf = state::pickCovers, onPick = onPick)
                 }
             }
 
@@ -382,7 +399,7 @@ private fun HomePosterTile(
 }
 
 @Composable
-private fun PosterArtwork(url: String?, modifier: Modifier = Modifier) {
+internal fun PosterArtwork(url: String?, modifier: Modifier = Modifier) {
     if (url.isNullOrBlank()) {
         ArtworkPlaceholder()
         return
@@ -526,9 +543,10 @@ private fun RankFigure(rank: Int, dimmed: Boolean) {
 /** Stands in for the watched title inside the formatted sentence, so each tile can fill its own. */
 private const val CAUSE_PLACEHOLDER = "\u0000cause\u0000"
 
-/** Lazy keys for the two items above the shelves. Constant, and unlike any tile's key. */
+/** Lazy keys for what is above the shelves. Constant, and unlike any tile's key. */
 private const val HERO_KEY = "home-hero"
 private const val HISTORY_KEY = "home-continue"
+private const val PICK_KEY = "home-pick"
 
 /** Narrower than a grid cell, so three and a bit fit a phone and the shelf reads as one. */
 private val TILE_WIDTH = 112.dp

@@ -18,6 +18,7 @@
 
 package dev.quiblo.tv.ui.browse
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -52,9 +53,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.foundation.relocation.bringIntoViewResponder
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +87,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -100,12 +105,10 @@ import dev.quiblo.core.common.cleanedForDisplay
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
-import dev.quiblo.feature.browse.BrowseScope
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.RatingBadge
 import dev.quiblo.feature.browse.di.browseParams
 import dev.quiblo.feature.browse.di.categoryRowsParams
-import dev.quiblo.feature.browse.labelRes
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
@@ -120,6 +123,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import dev.quiblo.feature.browse.R as BrowseR
 
 /**
  * Movies and Series: one horizontally scrolling row per category, stacked vertically.
@@ -135,7 +139,6 @@ fun TvPosterRows(
     onPlay: (List<Channel>, Int) -> Unit,
     onResume: (Channel) -> Unit,
     modifier: Modifier = Modifier,
-    favouritesOnly: Boolean = false,
 ) {
     /*
      * One grid or a shelf per category (`029` #3).
@@ -145,23 +148,14 @@ fun TvPosterRows(
      * forty of what may be three thousand — and a single grid has no categories to cap by, so it
      * has to be paged instead. Those are different scopes, chosen when the ViewModel is built, and
      * a screen that switched between them would be a screen holding two.
-     *
-     * Favourites is never merged. It is a list somebody built by hand and it is grouped by kind
-     * rather than by the provider's categories, so there is nothing there to collapse.
      */
     val settings: PlayerSettingsRepository = koinInject()
     val merged by settings.mergeCategories.collectAsStateWithLifecycle(false)
 
-    if (merged && !favouritesOnly) {
+    if (merged) {
         TvMergedGrid(kind = kind, onPlay = onPlay, modifier = modifier)
     } else {
-        TvCategoryShelves(
-            kind = kind,
-            onPlay = onPlay,
-            onResume = onResume,
-            modifier = modifier,
-            favouritesOnly = favouritesOnly,
-        )
+        TvCategoryShelves(kind = kind, onPlay = onPlay, onResume = onResume, modifier = modifier)
     }
 }
 
@@ -337,24 +331,14 @@ private fun TvCategoryShelves(
      */
     onResume: (Channel) -> Unit,
     modifier: Modifier = Modifier,
-    favouritesOnly: Boolean = false,
 ) {
     val viewModel: BrowseViewModel = koinViewModel(
-        // Favourites is a different feed of the same kind, so it needs its own ViewModel
-        // rather than sharing one and fighting over the filter.
         // not display text: a Koin scope key, never rendered.
-        key = if (favouritesOnly) "tv-favourites" else "tv-${kind.name}",
-        // A boolean here rather than the scope enum: this composable draws a catalogue or a
-        // favourites list and has no third rendering, so taking the wider type would let a
-        // caller ask it for a feed it cannot draw.
-        //
-        // Favourites is a list somebody built by hand and is as long as they made it. A
-        // catalogue is not: `CATEGORY_ROWS` caps each category in SQL at what a row can show,
-        // so this screen now reads about as many rows as it draws rather than every row of a
-        // kind — thirty thousand of them on a real account, to fill rows forty tiles wide.
-        parameters = {
-            if (favouritesOnly) browseParams(kind, BrowseScope.FAVOURITES) else categoryRowsParams(kind)
-        },
+        key = "tv-${kind.name}",
+        // `CATEGORY_ROWS` caps each category in SQL at what a row can show, so this screen now reads
+        // about as many rows as it draws rather than every row of a kind — thirty thousand of them on
+        // a real account, to fill rows forty tiles wide.
+        parameters = { categoryRowsParams(kind) },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -366,24 +350,13 @@ private fun TvCategoryShelves(
     // where: this ran inside composition, so opening Movies against a catalogue of tens of
     // thousands built every category list during the first frame, on the UI thread. That is
     // the other half of the reported load time (#001).
-    //
-    // Favourites holds every kind at once, so it groups by kind instead — "Live TV" and
-    // "Movies" are the distinction that matters there, and the provider's categories are
-    // not even loaded for it.
-    // Resolved here and passed down, because grouping runs off the main thread and a string
-    // resource needs a composition to be read from. It is also the only reason the grouping
-    // function has to know anything about wording at all.
-    val kindLabels = MediaKind.entries.associateWith { stringResource(it.labelRes) }
-
     val rows by produceState(
         initialValue = emptyList<TvCategoryRow>(),
         state.items,
         state.categories,
-        favouritesOnly,
-        kindLabels,
     ) {
         value = withContext(Dispatchers.Default) {
-            groupIntoRows(state.items, state.categories.map { it.title }, favouritesOnly, kindLabels)
+            groupIntoRows(state.items, state.categories.map { it.title })
         }
     }
 
@@ -417,8 +390,8 @@ private fun TvCategoryShelves(
                     onItemClick = { item -> onPlay(state.items, item.flatIndex) },
                     modifier = listModifier,
                     // First, above the catalogue, because it is what a returning viewer came for.
-                    // Empty on Favourites and on Live, which the ViewModel decides — a channel is
-                    // not something anyone continues, and Favourites is a list built by hand.
+                    // Empty on Live, which the ViewModel decides — a channel is not something anyone
+                    // continues.
                     continueWatching = if (state.history.isEmpty()) {
                         null
                     } else {
@@ -444,25 +417,21 @@ private fun TvCategoryShelves(
             }
 
             /*
-             * Movies and Series get the preview banner above their shelves; Favourites does not —
-             * it is a short list somebody built by hand, and they know what is on it.
+             * Movies and Series get the preview banner above their shelves. My List does not: it is a
+             * short list somebody built by hand, and they know what is on it.
              *
              * The shelves move down to make the room, and the posters are sized from what is left
              * so a whole row and its heading still fit, which is the arithmetic Search already
              * does under its field. See `posterWidthFor`.
              */
-            if (favouritesOnly) {
-                catalogue(modifier, POSTER_WIDTH)
-            } else {
-                TvCatalogueWithPreview(
-                    firstTile = rows.firstOrNull()?.items?.firstOrNull()?.tile,
-                    ratings = state.ratings,
-                    posters = state.posters,
-                    preview = viewModel::titlePreview,
-                    modifier = modifier,
-                ) { available ->
-                    catalogue(Modifier, posterWidthFor(available))
-                }
+            TvCatalogueWithPreview(
+                firstTile = rows.firstOrNull()?.items?.firstOrNull()?.tile,
+                ratings = state.ratings,
+                posters = state.posters,
+                preview = viewModel::titlePreview,
+                modifier = modifier,
+            ) { available ->
+                catalogue(Modifier, posterWidthFor(available))
             }
         }
     }
@@ -511,6 +480,8 @@ internal fun TvCategoryList(
     posterWidth: Dp = POSTER_WIDTH,
     continueWatching: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    /** The way into Pick for me, which only Home has (`FEAT-055`). */
+    picks: (@Composable () -> Unit)? = null,
 ) {
     /*
      * Which tile the remote was on, so that coming back lands on it (`027` #1).
@@ -598,6 +569,19 @@ internal fun TvCategoryList(
                     }
                     Box(modifier = rowModifier) {
                         continueWatching()
+                    }
+                }
+            }
+
+            if (picks != null) {
+                item(key = PICK_ROW_KEY) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = ROW_HORIZONTAL_PADDING)
+                            // The remote is not on a poster any more, so there is none to put it back on.
+                            .onFocusChanged { if (it.hasFocus) focusedKey = null },
+                    ) {
+                        picks()
                     }
                 }
             }
@@ -736,10 +720,27 @@ internal data class TvRowItem(
      * whether or not that tile has one, so the row measures the same all the way along.
      */
     val caption: String? = null,
+    val mark: TvTileMark? = null,
 ) {
     /** The ordinary tile: a catalogue row, drawn from itself. */
-    constructor(channel: Channel, flatIndex: Int, rank: Int? = null, caption: String? = null) :
-        this(TvTile(channel), flatIndex, rank, caption)
+    constructor(
+        channel: Channel,
+        flatIndex: Int,
+        rank: Int? = null,
+        caption: String? = null,
+        mark: TvTileMark? = null,
+    ) : this(TvTile(channel), flatIndex, rank, caption, mark)
+}
+
+/**
+ * What else a tile in My List is: kept as well as seen, or seen as well as kept (`FEAT-054`).
+ *
+ * Only ever the other list's. Every tile under *Watched* has been seen, and an eye on each of them says what
+ * the screen has said once.
+ */
+internal enum class TvTileMark(val icon: ImageVector, @param:StringRes val nameRes: Int) {
+    FAVOURITE(Icons.Filled.Favorite, BrowseR.string.browse_favorite),
+    SEEN(Icons.Filled.Visibility, BrowseR.string.my_list_seen_badge),
 }
 
 /**
@@ -751,19 +752,10 @@ internal data class TvRowItem(
 private fun groupIntoRows(
     items: List<Channel>,
     categoryOrder: List<String>,
-    favouritesOnly: Boolean,
-    kindLabels: Map<MediaKind, String>,
 ): List<TvCategoryRow> {
     val grouped = LinkedHashMap<String, MutableList<TvRowItem>>()
     items.forEachIndexed { index, channel ->
-        // Favourites groups by kind, and the heading is the app's word for that kind — not the
-        // enum constant, which is how these rows came to be headed "VOD" and "SERIES" (#017).
-        val title = if (favouritesOnly) {
-            kindLabels.getValue(channel.kind)
-        } else {
-            channel.groupTitle
-        }
-        grouped.getOrPut(title) { mutableListOf() }.add(TvRowItem(channel, index))
+        grouped.getOrPut(channel.groupTitle) { mutableListOf() }.add(TvRowItem(channel, index))
     }
 
     // Rows follow the provider's *category* order, not the order the first item of each
@@ -776,7 +768,7 @@ private fun groupIntoRows(
     //
     // Anything the order does not mention keeps its grouped position at the end, so a
     // category that exists only in the stream list is still reachable.
-    if (favouritesOnly || categoryOrder.isEmpty()) {
+    if (categoryOrder.isEmpty()) {
         return grouped.map { (title, rowItems) -> TvCategoryRow(title, rowItems) }
     }
 
@@ -850,6 +842,7 @@ private fun CategoryRow(
                         rating = ratings[item.tile.key],
                         fallbackArtworkUrl = posters[item.tile.key],
                         showKindBadge = showKindBadge,
+                        mark = item.mark,
                         onClick = { onItemClick(item) },
                         // Only the one tile carries the requester. Two nodes sharing a
                         // `FocusRequester` is the state that throws, and a catalogue holds
@@ -903,6 +896,7 @@ internal fun TvPoster(
     fallbackArtworkUrl: String? = null,
     /** Draws "Movie" or "Series" in the far corner from the score. See [KindBadge]. */
     showKindBadge: Boolean = false,
+    mark: TvTileMark? = null,
     /** This title's position in the list it came from, drawn across the artwork when present. */
     rank: Int? = null,
     /**
@@ -1058,6 +1052,7 @@ internal fun TvPoster(
                 kind = tile.kind,
                 rating = rating,
                 showKindBadge = showKindBadge,
+                mark = mark,
             )
 
             // No marquee. This was once thought to be the fix for the shake and it was not —
@@ -1089,7 +1084,7 @@ internal fun TvPoster(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(top = 2.dp)
+                        .padding(top = CAPTION_GAP)
                         .height(CAPTION_HEIGHT)
                         .fillMaxWidth(),
                 )
@@ -1118,6 +1113,7 @@ private fun PosterArtwork(
     kind: MediaKind,
     rating: Double?,
     showKindBadge: Boolean,
+    mark: TvTileMark?,
 ) {
     Box(
         modifier = Modifier
@@ -1153,6 +1149,7 @@ private fun PosterArtwork(
             rating = rating,
             showKindBadge = showKindBadge,
             isPlayable = isPlayable,
+            mark = mark,
         )
     }
 }
@@ -1174,6 +1171,7 @@ private fun BoxScope.PosterOverlays(
     rating: Double?,
     showKindBadge: Boolean,
     isPlayable: Boolean,
+    mark: TvTileMark?,
 ) {
     // Top left, where the phone's card puts it, so the two apps agree about what a poster
     // looks like.
@@ -1192,6 +1190,21 @@ private fun BoxScope.PosterOverlays(
         KindBadge(
             label = label,
             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+        )
+    }
+
+    // At the foot, where the phone's card has its eye, and out of the way of both of the others.
+    mark?.let {
+        Icon(
+            imageVector = it.icon,
+            contentDescription = stringResource(it.nameRes),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(6.dp)
+                .background(Color.Black.copy(alpha = KIND_BADGE_ALPHA), CircleShape)
+                .padding(5.dp)
+                .size(16.dp),
         )
     }
 }
@@ -1360,6 +1373,7 @@ private const val UNAVAILABLE_ARTWORK_ALPHA = 0.4f
 
 /** One line, at a fixed height so a tile without a caption measures like one with. */
 private val CAPTION_HEIGHT = 15.dp
+private val CAPTION_GAP = 2.dp
 private val CAPTION_LINE_HEIGHT = 13.sp
 
 /**
@@ -1380,9 +1394,10 @@ private val CAPTION_LINE_HEIGHT = 13.sp
  * below which artwork stops being recognisable from a sofa and shrinking further buys nothing.
  *
  * @param available the height the row and its heading have between them.
+ * @param hasCaptions whether the row keeps a line under each title. See [TvPoster]'s `showCaption`.
  */
-internal fun posterWidthFor(available: Dp): Dp {
-    val forArtwork = available - ROW_CHROME_HEIGHT
+internal fun posterWidthFor(available: Dp, hasCaptions: Boolean = false): Dp {
+    val forArtwork = available - ROW_CHROME_HEIGHT - if (hasCaptions) CAPTION_GAP + CAPTION_HEIGHT else 0.dp
     return (forArtwork * POSTER_ASPECT_RATIO).coerceIn(MIN_POSTER_WIDTH, POSTER_WIDTH)
 }
 
@@ -1472,3 +1487,4 @@ private val ROW_HORIZONTAL_PADDING = 48.dp
 
 /** Stable across catalogues, so the row is not rebuilt when the titles beneath it change. */
 private const val CONTINUE_ROW_KEY = "__continue__"
+private const val PICK_ROW_KEY = "__pick__"

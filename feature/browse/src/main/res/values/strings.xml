@@ -13,7 +13,6 @@
     <string name="browse_favorite_remove">Remove from favourites</string>
     <string name="browse_history_remove">Remove from watch history</string>
     <string name="browse_no_results">Nothing matches that search.</string>
-    <string name="browse_no_favorites">Tap the heart on anything to keep it here.</string>
     <string name="browse_no_source">Add a playlist in Sources to see content here.</string>
     <string name="browse_empty_kind">Nothing of this type in your source.</string>
     <string name="browse_now">Now</string>
@@ -37,6 +36,30 @@
     <string name="browse_continue_episode">S%1$d E%2$d</string>
 
     <string name="detail_back">Back</string>
+
+    <!--
+      What somebody keeps, and what they have seen (FEAT-054). Here rather than in either app, for the
+      reason the kinds are below: one word for one thing, on the phone and on the television.
+    -->
+    <string name="my_list">My List</string>
+    <string name="my_list_favourites">Favourites</string>
+    <string name="my_list_watched">Watched</string>
+    <string name="my_list_all">All</string>
+    <string name="my_list_favourites_empty">Tap the heart on anything to keep it here.</string>
+    <string name="my_list_channels_empty">Tap the heart on any channel to keep it here.</string>
+    <string name="my_list_watched_empty">Finish something, or mark it as watched, and it lands here.</string>
+    <!-- What TalkBack says for the small eye on a poster in Favourites. -->
+    <string name="my_list_seen_badge">Watched</string>
+    <string name="watched_mark">Mark as watched</string>
+    <string name="watched_unmark">Remove from Watched</string>
+    <string name="watched_moved">Moved to Watched</string>
+    <string name="watched_removed">Removed from Watched</string>
+    <string name="watched_undo">Undo</string>
+    <string name="watched_today">Watched today</string>
+    <!-- The day: "Watched 28 December". -->
+    <string name="watched_on">Watched %1$s</string>
+    <!-- Under a poster in Watched, in the place of its date. -->
+    <string name="watched_note_today">Today</string>
     <string name="title_facts_rating">★ %1$.1f</string>
 
     <!-- Lengths. Written the way a listings page writes them rather than as a clock, because
@@ -80,4 +103,49 @@
     <string name="home_hero_shuffle">Show different featured titles</string>
     <!-- What TalkBack says for the featured slider: "Featured, 2 of 5". -->
     <string name="home_hero_position">Featured, %1$d of %2$d</string>
+
+    <!--
+      Pick for me (FEAT-055): one title at a time, and three yeses make a choice. Here rather than in either
+      app, as My List's words are. Who suggests is always named: Quiblo, chance, or a category.
+    -->
+    <string name="pick_title">Pick for me</string>
+    <string name="pick_home_heading">Can’t decide?</string>
+    <string name="pick_random_movie">Random movie</string>
+    <string name="pick_random_series">Random series</string>
+    <string name="pick_from_quiblo">Quiblo suggests</string>
+    <string name="pick_from_anything">Anything</string>
+    <string name="pick_all_categories">All categories…</string>
+    <string name="pick_categories">Draw from a category</string>
+    <string name="pick_yes">I’d watch it</string>
+    <string name="pick_no">Not now</string>
+    <string name="pick_watch_now">Watch now</string>
+    <string name="pick_undo">Undo</string>
+    <!-- What TalkBack says for the arrow that does the same. -->
+    <string name="pick_undo_last">Undo the last answer</string>
+    <!-- Three yeses are wanted: "2 of 3 for tonight". -->
+    <string name="pick_count">%1$d of %2$d</string>
+    <string name="pick_count_tonight">%1$d of %2$d for tonight</string>
+    <!-- Why this title. Beside "Because you watched …", which the suggestions row says too. -->
+    <string name="pick_reason_popular">Popular right now</string>
+    <string name="pick_reason_different">Something different</string>
+    <string name="pick_reason_random">Drawn at random</string>
+    <string name="pick_reason_category">From %1$s</string>
+    <string name="pick_three_title">Three you’d watch</string>
+    <string name="pick_three_body">Tap one, or leave the last word to Quiblo.</string>
+    <!-- The same, for a remote. -->
+    <string name="pick_three_body_remote">Open one, or leave the last word to Quiblo.</string>
+    <string name="pick_let_quiblo_choose">Let Quiblo choose</string>
+    <string name="pick_start_over">Start over</string>
+    <string name="pick_tonight">Tonight</string>
+    <string name="pick_play">Play</string>
+    <!-- A series has no one thing to play, so its button opens the page with the episodes on it. -->
+    <string name="pick_see_episodes">See episodes</string>
+    <string name="pick_keep_looking">Keep looking</string>
+    <string name="pick_empty_title">That’s all of them</string>
+    <string name="pick_empty_body">You’ve been through everything here tonight.</string>
+    <!-- For a category with nothing left in it that was not seen already. -->
+    <string name="pick_empty_new_title">Nothing new here</string>
+    <string name="pick_empty_new_body">Everything in it is something you’ve already answered for.</string>
+    <string name="pick_show_again">Show them again</string>
+    <string name="pick_let_quiblo_suggest">Let Quiblo suggest</string>
 </resources>

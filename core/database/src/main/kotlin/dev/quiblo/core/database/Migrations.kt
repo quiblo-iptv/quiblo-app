@@ -942,3 +942,47 @@ val MIGRATION_26_27 = object : Migration(26, 27) {
         db.execSQL("ALTER TABLE `series_preferences_new` RENAME TO `series_preferences`")
     }
 }
+
+/**
+ * Adds the list of what each viewer has seen (`FEAT-054`).
+ *
+ * **Filled from the resume points, so nobody's list starts empty.** A film watched to its credits before this
+ * version is one the app already knows was seen: it is the rule *Continue watching* has used since `BUG-105`,
+ * and the same number. Series are not carried over, because a resume point says which episode was finished and
+ * not whether another one came after it.
+ *
+ * The resume points stay where they are.
+ */
+val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `watched_titles` (
+                `profileId` INTEGER NOT NULL,
+                `sourceId` INTEGER NOT NULL,
+                `stableKey` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `artworkUrl` TEXT,
+                `watchedAtEpochMillis` INTEGER NOT NULL,
+                PRIMARY KEY(`profileId`, `sourceId`, `stableKey`),
+                FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_watched_titles_profileId_watchedAtEpochMillis` " +
+                "ON `watched_titles` (`profileId`, `watchedAtEpochMillis`)",
+        )
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `watched_titles`
+                (`profileId`, `sourceId`, `stableKey`, `kind`, `title`, `artworkUrl`, `watchedAtEpochMillis`)
+            SELECT `profileId`, `sourceId`, `stableKey`, `kind`, `title`, `artworkUrl`, `updatedAtEpochMillis`
+            FROM `resume_positions`
+            WHERE `kind` = 'VOD' AND `seriesStableKey` IS NULL AND `title` != ''
+              AND `durationMillis` > 0 AND `positionMillis` >= `durationMillis` * 0.95
+            """.trimIndent(),
+        )
+    }
+}

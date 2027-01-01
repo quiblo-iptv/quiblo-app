@@ -103,6 +103,95 @@
 .filters .chip { flex: none; padding: .6rem 1.2rem; margin-right: 1rem; }
 .results { position: relative; flex: 1; min-height: 0; }
 
+/* --- My List --------------------------------------------------------------------------------------------------------------------- */
+.my-list { display: flex; flex-direction: column; height: 100%; }
+.my-list-chips { display: flex; align-items: center; flex: none; padding-top: .8rem; }
+.my-list-chips .chip { margin-right: .8rem; }
+.my-list-chips > i { width: .1rem; height: 2.4rem; margin: 0 1.6rem 0 .8rem; background: rgba(255,255,255,.25); }
+
+/* --- Pick for me ----------------------------------------------------------------------------------------------------------------- */
+.pick-tiles { display: flex; padding: 1rem 0; }
+.pick-tile { position: relative; width: 28.8rem; height: 14.6rem; margin-right: 2rem; border-radius: .8rem; overflow: hidden; background: var(--ink2); }
+.pick-tile span { position: absolute; left: 2rem; top: 4.7rem; width: 9.2rem; font: 600 2rem/2.6rem Outfit, var(--body); opacity: .85; }
+.pick-tile:focus span { opacity: 1; }
+.pick-tile:focus { box-shadow: 0 0 0 .2rem #fff; }
+.fan { position: absolute; top: 1.1rem; right: 1rem; width: 16.56rem; height: 12.42rem; }
+.fan > * { position: absolute; left: 4.68rem; top: 0; width: 7.2rem; height: 10.8rem; border-radius: .9rem; overflow: hidden; background: #23262F; }
+.fan i { transform: translate(-3.96rem, .97rem) rotate(-12deg); }
+.fan i + i { transform: translate(3.96rem, .97rem) rotate(12deg); }
+.fan b { display: flex; align-items: center; justify-content: center; background: var(--ink); box-shadow: inset 0 0 0 .15rem var(--paper); }
+
+.page.pick { padding: 2.7rem 4.8rem; }
+/* Right is yes because the places it goes to are on the right, whatever is written and in whichever direction. */
+.pick, .pick-deck { direction: ltr; }
+.pick-deck { display: flex; flex-direction: column; height: 100%; }
+.pick h1 { font: 600 3rem/3.8rem Outfit, var(--body); }
+.pick-head { flex: none; }
+.pick-kinds { display: flex; align-items: center; margin-bottom: .6rem; }
+.pick-kinds h1 { font-size: 2.4rem; line-height: 3.2rem; margin-right: 2.4rem; }
+.pick-head .chip { flex: none; margin-right: .8rem; }
+.pick-table { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pick-row { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; }
+.pick-words { flex: 1; min-width: 0; max-width: 40rem; }
+.pick-words > * { margin-bottom: .8rem; }
+.pick-words h1, .plot { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.pick-words h1 { font-size: 3.4rem; line-height: 4rem; -webkit-line-clamp: 3; }
+.pick-words .reason { font-size: 1.5rem; line-height: 2rem; color: rgba(255,255,255,.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-words .reason.different { color: var(--glow); }
+.pick-facts { display: flex; align-items: center; font-size: 1.6rem; line-height: 2.2rem; }
+.pick-facts b { display: flex; align-items: center; margin-right: 1rem; font-weight: 500; }
+.pick-facts .icon { margin-right: .4rem; color: var(--glow); }
+.pick-facts span { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plot { font-size: 1.5rem; line-height: 2.2rem; opacity: .7; padding-top: .4rem; -webkit-line-clamp: 4; }
+.pick-hand { position: relative; flex: none; width: 22.4rem; height: 33.6rem; margin: 0 7.6rem 0 2.8rem; }
+.pick-hand:focus::after { content: ''; position: absolute; top: -.5rem; left: -.5rem; right: -.5rem; bottom: -.5rem; border-radius: 1.7rem; box-shadow: inset 0 0 0 .3rem #fff; z-index: 5; }
+.pick-card { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 1.2rem; overflow: hidden; background: #1B1E27;
+  transition: transform .24s cubic-bezier(0, 0, .2, 1), opacity .24s cubic-bezier(.6, 0, 1, 1); will-change: transform; }
+.pick-card > i { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity .24s; }
+.pick-card.yes { transform: translateX(13rem) rotate(7.2deg); opacity: 0; }
+.pick-card.no { transform: translateX(-13rem) rotate(-7.2deg); opacity: 0; }
+.pick-card.behind-1 { transform: translateX(2.8rem) scale(.92); }
+.pick-card.behind-2 { transform: translateX(5.6rem) scale(.84); }
+.pick-card.behind-3 { transform: translateX(5.6rem) scale(.84); opacity: 0; }
+.pick-card.behind-1 > i { opacity: .4; }
+.pick-card.behind-2 > i, .pick-card.behind-3 > i { opacity: .64; }
+.pick-card > b { position: absolute; top: 1.4rem; padding: .8rem 1.4rem; border-radius: .8rem; font: 600 2rem/2.4rem Outfit, var(--body); color: var(--ink); white-space: nowrap; }
+.pick-card.yes > b { left: 1.4rem; background: var(--glow); transform: rotate(-8deg); }
+.pick-card.no > b { right: 1.4rem; background: var(--paper); transform: rotate(8deg); }
+.pick-places { flex: none; text-align: center; }
+.pick-places > div { position: relative; width: 6.4rem; height: 9.6rem; margin-bottom: .8rem; border-radius: .6rem; overflow: hidden; background: rgba(255,255,255,.08); }
+.pick-places > div::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: .6rem; box-shadow: inset 0 0 0 .1rem rgba(255,255,255,.28); }
+.pick-places p { font-size: 1.4rem; line-height: 2rem; opacity: .75; }
+.pick-keys { flex: none; display: flex; align-items: center; padding-top: 1rem; }
+.pick-keys span { display: flex; align-items: center; margin-right: 2.8rem; font-size: 1.5rem; line-height: 2.8rem; color: rgba(255,255,255,.85); }
+.pick-keys span.off { opacity: .35; }
+.pick-keys i { display: flex; align-items: center; justify-content: center; width: 2.8rem; height: 2.8rem; margin-right: .8rem; border-radius: .6rem; background: rgba(255,255,255,.16); font: 600 1.1rem/1 var(--body); color: #fff; }
+
+.pick-page { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+.pick-page > p { margin: .4rem 0 0; font-size: 1.6rem; line-height: 2.4rem; opacity: .7; }
+.pick-page .detail-buttons { margin-top: 1.5rem; }
+.pick .detail-button { margin: .5rem .7rem; }
+.pick-choices { display: flex; margin-top: 1.8rem; }
+.pick-choice { width: 15.6rem; margin: 0 1.4rem; transition: opacity .2s; }
+.choosing .pick-choice { opacity: .45; }
+.choosing .pick-choice.lit { opacity: 1; }
+.pick-choice > div { position: relative; height: 23.4rem; border: .4rem solid transparent; border-radius: 1.4rem; overflow: hidden; transition: transform .2s; }
+.pick-choice > div .picture { border-radius: 1rem; overflow: hidden; background: #1B1E27; }
+.pick-choice:focus > div, .pick-choice.lit > div { transform: scale(1.06); }
+.pick-choice:focus > div { box-shadow: inset 0 0 0 .3rem #fff; border-color: #fff; }
+.pick-choice.lit > div { box-shadow: inset 0 0 0 .3rem var(--glow); border-color: var(--glow); }
+.pick-choice p { margin-top: 1.2rem; height: 3.8rem; font-size: 1.5rem; line-height: 1.9rem; opacity: .75; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.pick-choice:focus p { opacity: 1; }
+.pick-tonight { display: flex; align-items: center; justify-content: center; height: 100%; }
+.pick-tonight .cover { position: relative; flex: none; width: 24rem; height: 36rem; margin-right: 4.8rem; border-radius: 1.2rem; overflow: hidden; background: #1B1E27; }
+.pick-tonight .pick-words { flex: 0 1 auto; max-width: 44rem; }
+.pick-tonight .tonight { font: 600 1.8rem/2.4rem Outfit, var(--body); color: var(--glow); }
+.pick-tonight .plot { -webkit-line-clamp: 5; }
+.pick-tonight .detail-buttons { margin: 1.6rem -.7rem 0; }
+.pick-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; background: rgba(0,0,0,.55); }
+.pick-panel > div { display: flex; flex-direction: column; width: 39.2rem; height: 100%; padding: 2.7rem 2.4rem 0 4.8rem; background: #12141B; }
+.pick-panel h2 { flex: none; margin-bottom: 1.2rem; font: 600 2rem/2.6rem Outfit, var(--body); }
+
 /* --- Playlists and accounts ----------------------------------------------------------------------------------------------------------- */
 .form-column { width: 72rem; margin: 0 auto; }
 .form-column > .focus-row { margin-bottom: .8rem; }

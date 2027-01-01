@@ -89,6 +89,8 @@ class TvSeasonsAfterReturningTest {
                 state = state,
                 onPlayEpisode = { _, _, _ -> },
                 onToggleFavorite = {},
+                onToggleWatched = {},
+                onWatchedChangeRead = {},
                 onRemoveFromHistory = {},
                 onRefreshMetadata = {},
                 onRate = {},

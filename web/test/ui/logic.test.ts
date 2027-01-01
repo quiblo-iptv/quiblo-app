@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Programme } from '../../src/core/model'
 import { beam } from '../../src/ui/brand'
+import { dayLabel, monthLabel } from '../../src/ui/dates'
 import { guideTimeline } from '../../src/ui/guide'
 import { POSTER, posterHeight, posterWidthFor } from '../../src/ui/poster'
 import { nearest } from '../../src/ui/remote'
@@ -35,6 +36,20 @@ describe('a generated face', () => {
   it('moves about its tile as Android\'s does', () => {
     expect(beam('Sara#0')).toMatchObject({ x: 2, y: 6, faceX: -6, faceY: 4, wrapper: '#F0AB3D', ink: '#000' })
     expect(beam('quiblo#0')).toMatchObject({ rotate: 299, faceRotate: -9, faceX: 4.5, faceY: 4.5 })
+  })
+})
+
+describe('the day something was watched', () => {
+  const day = (text: string) => new Date(text).getTime()
+  const now = day('2026-12-28T12:00:00')
+  it('has a word for today, and a year only when its month could be another', () => {
+    expect(dayLabel(day('2026-12-28T00:05:00'), now)).toBeNull()
+    expect(dayLabel(day('2026-12-27T23:55:00'), now)).toBe('27 December')
+    expect(dayLabel(day('2026-01-03T12:00:00'), now)).toBe('3 January')
+    expect(dayLabel(day('2025-12-28T12:00:00'), now)).toBe('28 December 2025')
+    expect(monthLabel(day('2026-11-02T12:00:00'), now)).toBe('November')
+    expect(monthLabel(day('2025-11-02T12:00:00'), now)).toBe('November 2025')
+    expect(monthLabel(day('2025-12-31T12:00:00'), day('2026-01-01T12:00:00'))).toBe('December')
   })
 })
 

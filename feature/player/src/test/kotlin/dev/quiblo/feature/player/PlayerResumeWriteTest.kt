@@ -24,13 +24,19 @@ import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.SubtitleRepository
 import dev.quiblo.core.data.WatchEventRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedRepository
 import dev.quiblo.core.media.PlayableItem
 import dev.quiblo.core.media.PlaybackState
 import dev.quiblo.core.media.PlayerController
 import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.Episode
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.PlayerSettings
+import dev.quiblo.core.model.Season
+import dev.quiblo.core.model.SeriesDetails
+import dev.quiblo.source.api.SeriesDetailsResult
+import dev.quiblo.source.api.SourceError
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -81,6 +87,7 @@ class PlayerResumeWriteTest {
     private val subtitleRepository: SubtitleRepository = mockk(relaxed = true)
     private val settingsRepository: PlayerSettingsRepository = mockk(relaxed = true)
     private val watchEvents: WatchEventRepository = mockk(relaxed = true)
+    private val watched: WatchedRepository = mockk(relaxed = true)
 
     private val playbackState = MutableStateFlow(PlaybackState())
     private val saved = mutableListOf<HistoryEntry>()
@@ -255,6 +262,46 @@ class PlayerResumeWriteTest {
         assertEquals(playbackState.value, viewModel.state.value)
     }
 
+    /** `FEAT-054`: a series is behind somebody when its last episode is, and not one episode sooner. */
+    @Test
+    fun `finishing the last episode marks the series as seen`() = runTest {
+        coEvery { channelRepository.getSeriesDetails(SERIES) } returns SeriesDetailsResult.Success(EPISODES)
+
+        finishing(episode = 1)
+        coVerify(exactly = 0) { watched.add(any<HistoryEntry>()) }
+
+        finishing(episode = 2)
+        coVerify(exactly = 1) { watched.add(match<HistoryEntry> { it.titleKey == SERIES.stableKey }) }
+    }
+
+    /** One left in Continue watching can be marked by hand. One marked by mistake has disappeared. */
+    @Test
+    fun `a series whose episodes cannot be listed is not marked`() = runTest {
+        coEvery { channelRepository.getSeriesDetails(SERIES) } returns
+            SeriesDetailsResult.Failure(SourceError.UnreachableHost)
+
+        finishing(episode = 2)
+
+        coVerify(exactly = 0) { watched.add(any<HistoryEntry>()) }
+    }
+
+    private fun TestScope.finishing(episode: Int) {
+        coEvery { channelRepository.findById(SERIES.id) } returns SERIES
+        val url = "https://example.invalid/e$episode"
+        val viewModel = viewModel()
+        viewModel.load(channelId = SERIES.id, customUrl = url, seasonNumber = 1, episodeNumber = episode)
+        advanceUntilIdle()
+        playbackState.value = PlaybackState(
+            item = PlayableItem(id = url, title = SERIES.name, url = url, isLive = false),
+            positionMillis = FIFTY_MINUTES,
+            durationMillis = FIFTY_MINUTES,
+        )
+        viewModel.onStopped()
+        // Nothing the collector would write a second time when the next one is opened.
+        playbackState.value = PlaybackState()
+        advanceUntilIdle()
+    }
+
     /** A ViewModel with something loaded and playing, which is what makes a position meaningful. */
     private fun TestScope.viewModelPlaying(isLive: Boolean = false): PlayerViewModel {
         val channel = if (isLive) CHANNEL.copy(kind = MediaKind.LIVE) else CHANNEL
@@ -279,6 +326,7 @@ class PlayerResumeWriteTest {
         // unconfined, which is what makes it distinguishable from the screen's own scope.
         applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
         watchEvents = watchEvents,
+        watched = watched,
         diagnoser = mockk(relaxed = true),
     )
 
@@ -291,6 +339,15 @@ class PlayerResumeWriteTest {
             kind = MediaKind.VOD,
         )
         val NEXT = CHANNEL.copy(id = 13L, name = "Heat", streamUrl = "https://example.invalid/heat")
+
+        val SERIES = CHANNEL.copy(id = 14L, name = "Night Ferry", streamUrl = "series-14", kind = MediaKind.SERIES)
+        val EPISODES = SeriesDetails(
+            seriesId = "14",
+            title = "Night Ferry",
+            seasons = listOf(
+                Season(1, "Season 1", (1..2).map { Episode("$it", "E$it", 1, it, "https://example.invalid/e$it") }),
+            ),
+        )
 
         const val FOUR_MINUTES = 240_000L
         const val FIFTY_MINUTES = 3_000_000L

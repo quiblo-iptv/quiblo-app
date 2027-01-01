@@ -28,7 +28,8 @@ import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.feature.browse.HomeScreen
-import dev.quiblo.feature.favorites.FavoritesScreen
+import dev.quiblo.feature.browse.PickScreen
+import dev.quiblo.feature.favorites.MyListScreen
 import dev.quiblo.feature.live.LiveScreen
 import dev.quiblo.feature.player.PlayerScreen
 import dev.quiblo.feature.remote.RemoteScreen
@@ -76,7 +77,22 @@ fun QuibloNavHost(
             }
         }
 
-        composable<HomeRoute> { HomeScreen(onOpen = open) }
+        composable<HomeRoute> {
+            HomeScreen(
+                onOpen = open,
+                // A route's argument, not display text.
+                onPick = { kind -> navController.navigate(PickRoute(kind.name)) },
+            )
+        }
+        composable<PickRoute> { entry ->
+            PickScreen(
+                kind = runCatching { MediaKind.valueOf(entry.toRoute<PickRoute>().kind) }.getOrDefault(MediaKind.VOD),
+                onBack = { navController.popBackStack() },
+                // Its page said everything a film's page would, and the button on it said Play. A series has
+                // no one thing to play, and its page is where the episodes are.
+                onPlay = { channel -> if (channel.kind == MediaKind.SERIES) open(channel) else play(channel) },
+            )
+        }
         composable<LiveRoute> { LiveScreen(onItemClick = play) }
         // Movies open a detail screen rather than playing immediately: resuming should be
         // a choice, and there is nowhere else to offer a plot.
@@ -84,22 +100,25 @@ fun QuibloNavHost(
             VodScreen(onItemClick = { channel -> navController.navigate(MovieDetailRoute(channel.id)) })
         }
         composable<MovieDetailRoute> { entry ->
+            val route = entry.toRoute<MovieDetailRoute>()
             MovieDetailScreen(
-                channelId = entry.toRoute<MovieDetailRoute>().channelId,
+                channelId = route.channelId,
                 onBack = { navController.popBackStack() },
                 // Another copy of the same film — the 4K one, the subtitled one. It replaces
                 // this screen rather than stacking on it: two detail screens for one film is
                 // two presses of Back to leave a film the viewer opened once.
                 onOpenVersion = { versionId ->
-                    navController.navigate(MovieDetailRoute(versionId)) {
-                        popUpTo(MovieDetailRoute(entry.toRoute<MovieDetailRoute>().channelId)) {
-                            inclusive = true
-                        }
+                    navController.navigate(route.copy(channelId = versionId)) {
+                        popUpTo(route) { inclusive = true }
                     }
                 },
                 onPlay = { channel, startMillis ->
                     navController.navigate(
-                        PlayerRoute(channelId = channel.id, startPositionMillis = startMillis),
+                        PlayerRoute(
+                            channelId = channel.id,
+                            origin = route.origin,
+                            startPositionMillis = startMillis,
+                        ),
                     )
                 },
             )
@@ -137,8 +156,10 @@ fun QuibloNavHost(
                 },
             )
         }
-        composable<FavoritesRoute> {
-            FavoritesScreen(onItemClick = { channel -> navController.navigate(favouriteDestination(channel)) })
+        composable<MyListRoute> {
+            MyListScreen(
+                onOpen = { channel, section -> navController.navigate(myListDestination(channel, section)) },
+            )
         }
         composable<SourcesRoute> { SourcesScreen() }
         composable<SettingsRoute> { SettingsScreen(onOpenRemote = { navController.navigate(RemoteRoute) }) }

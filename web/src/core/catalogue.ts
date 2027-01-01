@@ -9,6 +9,7 @@ import type { Category, Channel, MediaKind } from './model'
 import type { CategoryOverride, Context, Favourite, ProfileStore } from './profileData'
 import { emptyShelf, listingsOf, openShelf, type PackedShelf, repackShelf, SEPARATOR, type Shelf } from './shelf'
 import type { TitleIdentity } from './titles/identity'
+import type { TitleKey } from './titles/key'
 import { scriptsMask } from './titles/scripts'
 import { labelVersions } from './titles/versions'
 import { remembered } from './work'
@@ -40,6 +41,8 @@ export interface CatalogueStore {
   /** One kind as [Catalogue.browse] shows all of it. */
   shown(kind: MediaKind): readonly Channel[]
   isReadable(channel: Channel): boolean
+  /** The first listing of a title, for one that is known from another account. */
+  titled(title: TitleKey): Channel | null
   open(sourceId: number | null): Promise<void>
   /** Puts what a provider sent in the place of what is held. Resolves whether anything is different. */
   store(sourceId: number, listings: readonly Listing[], unread: readonly MediaKind[], isMerge: boolean): Promise<boolean>
@@ -291,6 +294,10 @@ export function createCatalogue(
     shelves: () => shelves,
     shown: (kind) => view(kind).all,
     isReadable: (channel) => !(hiddenMask() & channel.scriptMask),
+    titled({ kind, name, year }) {
+      const index = identities[kind](shelves[kind]).get(identityKey(name, year))
+      return index === undefined ? null : shelves[kind].channels[index] ?? null
+    },
 
     async open(source) {
       const opened = source === null ? EMPTY : await read(source)

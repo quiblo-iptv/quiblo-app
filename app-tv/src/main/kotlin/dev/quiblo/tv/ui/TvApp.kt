@@ -87,6 +87,7 @@ import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.ambientBackdrop
 import dev.quiblo.designsystem.driftingGlow
 import dev.quiblo.designsystem.rememberAmbient
+import dev.quiblo.feature.browse.MyListSection
 import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
@@ -105,6 +106,8 @@ import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.consent.TvConsentScreen
 import dev.quiblo.tv.ui.detail.TvMovieScreen
 import dev.quiblo.tv.ui.live.TvLiveScreen
+import dev.quiblo.tv.ui.mylist.TvMyListScreen
+import dev.quiblo.tv.ui.pick.TvPickScreen
 import dev.quiblo.tv.ui.player.TvPlaybackRequest
 import dev.quiblo.tv.ui.player.TvPlayerScreen
 import dev.quiblo.tv.ui.profiles.TvProfileScreen
@@ -451,6 +454,8 @@ private fun TvContent(
                     onOpenSettings = { backStack.add(TvOverlay.Settings()) },
                     onOpen = { items, index, origin -> overlayFor(items, index, origin)?.let(backStack::add) },
                     onOpenChannel = { channel -> backStack.add(detailFor(channel)) },
+                    // The time and not a count: a count starts again with the activity, and the view model does not.
+                    onPick = { kind -> backStack.add(TvOverlay.Pick(kind, visit = System.nanoTime())) },
                     // The same sign-out Settings offers, one press closer. Both land on the chooser,
                     // because there is only one thing "switch profile" can mean.
                     onSwitchProfile = onSwitchProfile,
@@ -580,6 +585,14 @@ private fun TvOverlayScreen(
             modifier = Modifier.padding(SCREEN_PADDING),
         )
 
+        is TvOverlay.Pick -> TvPickScreen(
+            kind = overlay.kind,
+            visit = overlay.visit,
+            onPlay = { channel -> onPush(chosenFor(channel)) },
+            onBack = onPop,
+            modifier = Modifier.padding(horizontal = SCREEN_PADDING, vertical = PICK_PADDING),
+        )
+
         is TvOverlay.Settings -> TvSettingsScreen(
             onBack = onPop,
             onOpenSources = { onPush(TvOverlay.Sources) },
@@ -640,6 +653,18 @@ private fun detailFor(channel: Channel): TvOverlay = when (channel.kind) {
 }
 
 /**
+ * What Pick for me chose. The page it was chosen on said what a film's page says, and the button on it was Play, so
+ * a film plays. A series has no one thing to play.
+ */
+private fun chosenFor(channel: Channel): TvOverlay = when (channel.kind) {
+    MediaKind.SERIES -> TvOverlay.Series(channel)
+    // From wherever it was left, as the player does with a film by default.
+    else -> TvOverlay.Playing(
+        TvPlaybackRequest.Film(channel = channel, startPositionMillis = null, origin = WatchOrigin.ROW),
+    )
+}
+
+/**
  * A screen drawn over the shell.
  *
  * Exclusive by construction: the shell is `null`, and everything else replaces it whole.
@@ -664,6 +689,14 @@ private sealed interface TvOverlay {
 
     data class Movie(val channel: Channel, val origin: WatchOrigin = WatchOrigin.ROW) : TvOverlay
 
+    /**
+     * Pick for me (`FEAT-055`).
+     *
+     * @param visit new each time it is opened from Home, and the same while it waits under a film. The view model
+     *   outlives both, and has to tell a viewer who came in again from one who came back.
+     */
+    data class Pick(val kind: MediaKind, val visit: Long) : TvOverlay
+
     /** @param cameFrom what was open over it, so the remote goes back to what opened that. */
     data class Settings(val cameFrom: TvSettingsDoor? = null) : TvOverlay
     data object Sources : TvOverlay
@@ -678,6 +711,7 @@ private fun TvShell(
     onOpenSettings: () -> Unit,
     onOpen: (List<Channel>, Int, WatchOrigin) -> Unit,
     onOpenChannel: (Channel) -> Unit,
+    onPick: (MediaKind) -> Unit,
     onSwitchProfile: () -> Unit,
     /**
      * Closes the app, having first forgotten who was watching.
@@ -790,6 +824,7 @@ private fun TvShell(
                 tabState.SaveableStateProvider(TvTab.FOR_YOU) {
                     TvForYouScreen(
                         onPlay = { items, index -> onOpen(items, index, WatchOrigin.ROW) },
+                        onPick = onPick,
                     )
                 }
             }
@@ -900,11 +935,13 @@ private fun TvTabContent(
             onResume = onOpenChannel,
         )
 
-        TvTab.FAVOURITES -> TvPosterRows(
-            kind = MediaKind.VOD,
-            favouritesOnly = true,
-            onPlay = { items, index -> onOpen(items, index, WatchOrigin.FAVOURITE) },
-            onResume = onOpenChannel,
+        TvTab.MY_LIST -> TvMyListScreen(
+            onOpen = { items, index, section ->
+                // Choosing from among one's favourites says more than choosing off a shelf does. Opening
+                // something on Watched is not that choice, whatever else the title is.
+                val origin = if (section == MyListSection.FAVOURITES) WatchOrigin.FAVOURITE else WatchOrigin.ROW
+                onOpen(items, index, origin)
+            },
         )
 
         TvTab.FOR_YOU -> Unit
@@ -918,6 +955,9 @@ private fun TvTabContent(
  * holder files state by key and something has to be written there.
  */
 private const val SHELL_STATE_KEY = "shell"
+
+/** Less than a page's own margin, above and below: the card is given the difference. */
+private val PICK_PADDING = 27.dp
 
 /** Long enough to find the button again, short enough that a stray press cannot close it later. */
 private const val EXIT_WINDOW_MILLIS = 3_000L

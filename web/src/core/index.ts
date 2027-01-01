@@ -11,14 +11,17 @@ import { createGuide } from './guide'
 import { createHistory } from './history'
 import type { Library, LibraryDependencies, Secrets, Storage, Titles } from './library'
 import { createMetadata } from './metadata'
+import { createPicks } from './pick'
 import { createPlayback } from './playback'
 import { type Context, createProfileStore } from './profileData'
 import { createProfiles } from './profiles'
 import { createSettings } from './settings'
 import { createSources } from './sources'
 import { forgiving } from './storage'
+import { createSuggestions, wordOf } from './suggestions'
 import { suggestionKey } from './titles/identity'
 import { createTmdb } from './tmdb'
+import { createWatched } from './watched'
 import { type Blocks, createPanel } from './xtream/client'
 
 /** Puts the library together. Each part is in a file of its own and knows only the ones it is given here. */
@@ -44,8 +47,11 @@ export function createLibrary({ request, storage, secrets, now = Date.now }: Lib
     forgetForAll: (sourceId) => profile.forgetSource(sourceId, profiles.all().map((it) => it.id)),
   })
   const activeSource = () => sources.sources.active()?.id ?? null
-  const history = createHistory(context, profile, activeSource)
-  const feeds = createFeeds(context, { profile, settings, catalogue, history, metadata, tmdb, activeSource })
+  const watched = createWatched(context, profile, catalogue, activeSource)
+  const changedAt = (sourceId: number, key: string) => catalogue.catalogue.find(sourceId, key)?.addedAt ?? null
+  const history = createHistory(context, profile, watched, changedAt, activeSource)
+  const suggestions = createSuggestions(now, { profile, catalogue, history, watched, metadata, activeSource })
+  const feeds = createFeeds(context, { profile, settings, catalogue, suggestions, metadata, tmdb, activeSource })
 
   const titles: Titles = {
     get hasKey() {
@@ -56,13 +62,16 @@ export function createLibrary({ request, storage, secrets, now = Date.now }: Lib
     cached: metadata.cached,
     metadata: metadata.metadata,
     refreshMetadata: metadata.refreshMetadata,
-    ...feeds,
-    opinion: (title) => profile.get('opinions').get(suggestionKey(title)) ?? 'NONE',
-    async setOpinion(title, _kind, opinion) {
+    feed: feeds.feed,
+    refreshFeeds: feeds.refreshFeeds,
+    featured: feeds.featured,
+    opinion: (title) => wordOf(profile.get('opinions').get(suggestionKey(title))),
+    async setOpinion(title, kind, opinion) {
       const opinions = new Map(profile.get('opinions'))
       if (opinion === 'NONE') opinions.delete(suggestionKey(title))
-      else opinions.set(suggestionKey(title), opinion)
-      context.events.emit('titles')
+      else opinions.set(suggestionKey(title), { opinion, kind, at: now() })
+      // What nobody wants leaves the row it was suggested on.
+      context.events.emit('titles', 'feeds')
       await profile.put('opinions', opinions)
     },
   }
@@ -78,7 +87,9 @@ export function createLibrary({ request, storage, secrets, now = Date.now }: Lib
     catalogue: catalogue.catalogue,
     guide: guide.guide,
     history: history.history,
+    seen: watched.seen,
     titles,
+    picks: createPicks(context, { profile, catalogue, suggestions, feeds, activeSource }),
     playback: createPlayback(context, profile, sources, panel, request),
   }
 }

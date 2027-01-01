@@ -15,6 +15,33 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Added
+
+- **Pick for me (`FEAT-055`).** Nothing comes to mind? Open *Random movie* or *Random series* on Home and Quiblo
+  shows you one title at a time. Swipe right if you'd watch it and left for not now, or use the arrows of your
+  remote. Three yeses make a short list, and if you still can't decide, let Quiblo choose. Draw from what you may
+  like, from anything at all, or from one of your categories.
+- **My List, with everything you have seen (`FEAT-054`).** The Favourites tab is now *My List* and has a second list
+  beside your favourites: *Watched*. Finish a film or the last episode of a series and it leaves *Continue watching*
+  and goes there by itself. Saw it somewhere else? Press the eye next to the heart. What you have seen is never
+  suggested again, and you can still watch it again or keep it as a favourite. Films you finished before this
+  version are already on it.
+
+### Changed
+
+- **A film in your favourites opens its page first**, on the phone as everywhere else, instead of starting at once.
+- **On the television, the buttons on a title's page say what they are** while the remote is on them.
+
+### Fixed
+
+- **Better suggestions (`BUG-145`).** *You may like* could offer a film you had already seen, a second copy of the
+  same one, or something that only had its decade in common with what you watched. It now knows everything you have
+  watched, asks for a subject in common, and leaves out what most people thought was bad. Your stars and thumbs count
+  even for titles you never played here, playlists without descriptions get suggestions too, and what you have
+  ignored for two weeks makes room for something new.
+- **"From the start" on a series starts from the start (`BUG-146`).** On Android TV it carried on from wherever you
+  had left the first episode.
+
 ## 0.39.2
 
 ### Fixed

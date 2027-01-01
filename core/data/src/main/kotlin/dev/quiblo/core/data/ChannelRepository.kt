@@ -458,6 +458,12 @@ class ChannelRepository(
             favoriteDao.observeKeysFor(profile?.id ?: Profile.NONE_ID, sourceId)
         }.map { it.toSet() }
 
+    /** Films, series, or both: what this source has any of. Films first, whatever order they were read in. */
+    fun observeTitleKinds(sourceId: Long): Flow<List<MediaKind>> =
+        channelDao.observeTitleKinds(sourceId)
+            .map { kinds -> listOf(MediaKind.VOD, MediaKind.SERIES).filter { it.name in kinds } }
+            .distinctUntilChanged()
+
     suspend fun favoriteCount(sourceId: Long): Int =
         favoriteDao.countFor(profiles.activeProfileId, sourceId)
 

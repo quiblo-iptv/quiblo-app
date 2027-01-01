@@ -171,6 +171,13 @@ export function fakeLibrary(overrides: Deep<Library> = {}, held: Held = {}): Lib
       continueWatching: () => [], resumePosition: () => 0, entry: () => null, lastEpisode: () => null, save: nothing,
       remove: nothing, watched: nothing, ...overrides.history,
     },
+    seen: {
+      list: () => [], at: () => null, toggle: async (channel) => ({ channel, removed: [] }), undo: nothing, ...overrides.seen,
+    },
+    picks: {
+      deal: async () => [], answers: () => [], wanted: () => [], answer: () => {}, takeBack: () => null, forgetRefusals: () => {},
+      startOver: () => {}, open: (cards) => cards, ...overrides.picks,
+    },
     titles: {
       get hasKey() { return hasKey },
       saveKey: async () => { hasKey = true; emit('titles'); return 'accepted' as const },
@@ -288,7 +295,7 @@ export async function show(
   const root = document.createElement('div')
   root.setAttribute('data-layer', '')
   document.body.append(root)
-  const navigation = { push: vi.fn(), pop: vi.fn(), replaceTop: vi.fn(), open: vi.fn() } as unknown as Navigation
+  const navigation: Navigation = { push: vi.fn(), pop: vi.fn(), replaceTop: vi.fn(), open: vi.fn(), returned: { current: null } }
   const tree = h(AppContext.Provider, {
     value: { library, platform, storage, ...(receiver && { receiver }) },
     children: h(NavigationContext.Provider, { value: navigation, children }),

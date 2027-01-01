@@ -31,6 +31,7 @@ import dev.quiblo.core.data.GuideRepository
 import dev.quiblo.core.data.HomeNetwork
 import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.LocalFileContentFetcher
+import dev.quiblo.core.data.PickRepository
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.ProfileLeftovers
@@ -47,6 +48,7 @@ import dev.quiblo.core.data.TitleOpinionRepository
 import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchEventRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedRepository
 import dev.quiblo.core.data.backup.BackupRepository
 import dev.quiblo.core.data.diagnostics.PlaybackDiagnoser
 import dev.quiblo.core.data.diagnostics.PlaybackLog
@@ -159,7 +161,9 @@ val dataModule: Module = module {
     }
     // Named, like every definition here whose last parameter is a dispatcher with a default.
     single { CatalogueIdentityBackfill(channelDao = get()) }
-    single { WatchHistoryRepository(get(), get()) }
+    // Named, for the reason given above: it ends in a dispatcher and a clock.
+    single { WatchedRepository(dao = get(), channelDao = get(), favoriteDao = get(), profiles = get()) }
+    single { WatchHistoryRepository(resumePositionDao = get(), profiles = get(), watched = get()) }
     single {
         CategoryRepository(
             channelDao = get(),
@@ -215,12 +219,22 @@ val dataModule: Module = module {
     single {
         RecommendationRepository(
             history = get(),
+            watched = get(),
             profiles = get(),
             watchEvents = get(),
             opinions = get(),
             titleMetadataDao = get(),
             channelDao = get(),
             favoriteDao = get(),
+        )
+    }
+    single {
+        PickRepository(
+            channelDao = get(),
+            channels = get(),
+            recommendations = get(),
+            popularTitles = get(),
+            profiles = get(),
         )
     }
     single {

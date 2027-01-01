@@ -29,6 +29,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
+/** One thing a viewer said about one title. [title] is the cleaned name, as [TitleKey.name] is. */
+data class HeldOpinion(
+    val title: String,
+    val kind: MediaKind,
+    val opinion: Opinion,
+    val saidAtEpochMillis: Long,
+)
+
 /**
  * Thumbs up and thumbs down, one per title per viewer.
  *
@@ -88,11 +96,31 @@ class TitleOpinionRepository(
             }
             .toMap()
 
+    /** The same, with what each was said about and when, for the titles nobody has played here. */
+    suspend fun held(): List<HeldOpinion> =
+        dao.allFor(profiles.activeProfileId).mapNotNull { it.toHeldOrNull() }
+
+    /** The titles this viewer does not want, and not again after they change their mind. */
+    fun observeUnwanted(): Flow<Set<Pair<MediaKind, String>>> =
+        profiles.activeProfile.flatMapLatest { profile -> dao.observeAllFor(profile?.id ?: Profile.NONE_ID) }
+            .map { rows ->
+                rows.mapNotNull { it.toHeldOrNull() }
+                    .filter { it.opinion == Opinion.DOWN }
+                    .mapTo(HashSet()) { it.kind to it.title }
+            }
+
+    private fun TitleOpinionEntity.toHeldOrNull(): HeldOpinion? {
+        val opinion = runCatching { Opinion.valueOf(opinion) }.getOrNull()
+        val kind = runCatching { MediaKind.valueOf(kind) }.getOrNull()
+        if (opinion == null || kind == null) return null
+        return HeldOpinion(title = titleKey, kind = kind, opinion = opinion, saidAtEpochMillis = decidedAtEpochMillis)
+    }
+
     /**
      * The same cleaning the metadata cache and the suggestions row join on.
      *
      * A title it has no key for goes by its own name (`BUG-081`). They all shared the blank one, so
      * liking one Arabic series liked every Arabic series there was.
      */
-    private fun String.key(): String = titleIdentity().searchTitle.ifBlank { trim().lowercase() }
+    private fun String.key(): String = titleIdentity().searchTitle.ifBlank { nameItself() }
 }

@@ -89,12 +89,17 @@ class FeedRowCacheRepository(
      *   a second time is the strongest signal this app gets, and it should move that title's
      *   suggestions rather than leave a fortnight-old answer standing in front of them. This is
      *   the only place in the row where order is allowed to change.
-     * - **A suggestion whose title the catalogue no longer has.** A refresh can remove it, and a
-     *   tile with nothing behind it is a tile that cannot be opened.
+     * - **A suggestion that is not in [stillWanted]**: the catalogue no longer has it, and a tile with nothing
+     *   behind it is a tile that cannot be opened; or the viewer has answered it since, by watching it or by
+     *   saying no.
+     *
+     * **And a full row makes room** (`BUG-145`). Twenty good suggestions stayed twenty good suggestions for as
+     * long as nobody watched one of them, which is a row nobody looks at any more. What has stood for a
+     * fortnight gives its place to something new, when there is something new.
      *
      * @param fresh the newly scored suggestions, best first.
      * @param watchedSince when each watched title was last played, by title.
-     * @param stillInCatalogue which of the cached stable keys resolved to a row just now.
+     * @param stillWanted which of the remembered stable keys may stay.
      * @param limit how long the row may grow to. The oldest surviving entries are kept.
      */
     // Six parameters and every one of them is a different question: which source, which row, what
@@ -106,24 +111,31 @@ class FeedRowCacheRepository(
         rowId: FeedRowId,
         fresh: List<FeedRowEntry>,
         watchedSince: Map<String, Long>,
-        stillInCatalogue: Set<String>,
+        stillWanted: Set<String>,
         limit: Int,
     ) {
         val profileId = profiles.activeProfileId
         val held = dao.rowsFor(profileId, sourceId).filter { it.rowId == rowId.name }
 
-        val kept = held.filter { entry ->
+        val standing = held.filter { entry ->
             val causeWatchedAgain = entry.becauseOf
                 ?.let { watchedSince[it] }
                 ?.let { it > entry.builtAtEpochMillis } == true
             val key = entry.stableKey
-            !causeWatchedAgain && key != null && key in stillInCatalogue
+            !causeWatchedAgain && key != null && key in stillWanted
         }
 
-        val keptKeys = kept.mapNotNull { it.stableKey }.toSet()
-        val added = fresh.filter { it.stableKey != null && it.stableKey !in keptKeys }
+        val standingKeys = standing.mapNotNull { it.stableKey }.toSet()
+        val added = fresh.filter { it.stableKey != null && it.stableKey !in standingKeys }
 
         val stamp = now()
+        val tooMany = (standing.size + added.size - limit).coerceAtLeast(0)
+        val giveWay = standing.filter { stamp - it.builtAtEpochMillis >= STALE_AFTER_MILLIS }
+            .sortedBy { it.builtAtEpochMillis }
+            .take(tooMany)
+            .mapTo(HashSet()) { it.stableKey }
+        val kept = standing.filterNot { it.stableKey in giveWay }
+
         val merged = (kept.mapNotNull { it.toEntryOrNull() } + added)
             .take(limit)
             .mapIndexed { index, entry -> entry.copy(position = index) }
@@ -171,4 +183,9 @@ class FeedRowCacheRepository(
         becauseOf = becauseOf,
         builtAtEpochMillis = builtAt,
     )
+
+    private companion object {
+        /** A fortnight: long enough to get round to something, and short of it being furniture. */
+        const val STALE_AFTER_MILLIS = 14L * 24 * 60 * 60 * 1000
+    }
 }

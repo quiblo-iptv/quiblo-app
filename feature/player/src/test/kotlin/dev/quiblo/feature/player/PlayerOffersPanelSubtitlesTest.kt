@@ -97,6 +97,7 @@ class PlayerOffersPanelSubtitlesTest {
         settingsRepository = settingsRepository,
         applicationScope = ApplicationScope(CoroutineScope(UnconfinedTestDispatcher())),
         watchEvents = mockk<WatchEventRepository>(relaxed = true),
+        watched = mockk(relaxed = true),
         diagnoser = mockk(relaxed = true),
     )
 

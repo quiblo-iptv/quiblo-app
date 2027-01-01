@@ -38,10 +38,11 @@ import org.junit.jupiter.api.Test
 class FeedRowCacheTest {
 
     private val dao = FakeFeedRowDao()
+    private var clock = NOW
     private val repository = FeedRowCacheRepository(
         dao = dao,
         profiles = fakeProfiles(),
-        now = { NOW },
+        now = { clock },
     )
 
     @Test
@@ -120,7 +121,7 @@ class FeedRowCacheTest {
     fun `a suggestion the catalogue no longer carries is dropped`() = runTest {
         repository.appendSuggestions(listOf(suggestion("a"), suggestion("b")))
 
-        repository.appendSuggestions(fresh = emptyList(), stillInCatalogue = setOf("a"))
+        repository.appendSuggestions(fresh = emptyList(), stillWanted = setOf("a"))
 
         assertEquals(listOf("a"), repository.cached(SOURCE_ID).getValue(FeedRowId.YOU_MAY_LIKE).map { it.stableKey })
     }
@@ -131,7 +132,7 @@ class FeedRowCacheTest {
 
         repository.appendSuggestions(
             fresh = (1..5).map { suggestion("new-$it") },
-            stillInCatalogue = (1..5).map { "held-$it" }.toSet(),
+            stillWanted = (1..5).map { "held-$it" }.toSet(),
             limit = 6,
         )
 
@@ -145,15 +146,49 @@ class FeedRowCacheTest {
     @Test
     fun `positions are rewritten so a row is always a run from zero`() = runTest {
         repository.appendSuggestions(listOf(suggestion("a"), suggestion("b"), suggestion("c")))
-        repository.appendSuggestions(fresh = emptyList(), stillInCatalogue = setOf("a", "c"))
+        repository.appendSuggestions(fresh = emptyList(), stillWanted = setOf("a", "c"))
 
         assertEquals(listOf(0, 1), repository.cached(SOURCE_ID).getValue(FeedRowId.YOU_MAY_LIKE).map { it.position })
+    }
+
+    /** `BUG-145`: a full row used to be a finished one, and it stood for as long as nobody watched any of it. */
+    @Test
+    fun `a full row makes room for something new once it has stood for a fortnight`() = runTest {
+        repository.appendSuggestions((1..3).map { suggestion("held-$it") }, limit = 3)
+        clock = NOW + FORTNIGHT
+
+        repository.appendSuggestions(listOf(suggestion("new")), limit = 3)
+
+        val row = repository.cached(SOURCE_ID).getValue(FeedRowId.YOU_MAY_LIKE)
+        // One in, so one out. The row is not thrown away for being old.
+        assertEquals(listOf("held-2", "held-3", "new"), row.map { it.stableKey })
+    }
+
+    @Test
+    fun `an old row with nothing new to say stays as it is`() = runTest {
+        repository.appendSuggestions((1..3).map { suggestion("held-$it") }, limit = 3)
+        clock = NOW + FORTNIGHT
+
+        repository.appendSuggestions(listOf(suggestion("held-1")), limit = 3)
+
+        assertEquals(3, repository.cached(SOURCE_ID).getValue(FeedRowId.YOU_MAY_LIKE).size)
+    }
+
+    @Test
+    fun `a full row from this week does not make room`() = runTest {
+        repository.appendSuggestions((1..3).map { suggestion("held-$it") }, limit = 3)
+        clock = NOW + FORTNIGHT - 1
+
+        repository.appendSuggestions(listOf(suggestion("new")), limit = 3)
+
+        val row = repository.cached(SOURCE_ID).getValue(FeedRowId.YOU_MAY_LIKE)
+        assertEquals(listOf("held-1", "held-2", "held-3"), row.map { it.stableKey })
     }
 
     private suspend fun FeedRowCacheRepository.appendSuggestions(
         fresh: List<FeedRowEntry>,
         watchedSince: Map<String, Long> = emptyMap(),
-        stillInCatalogue: Set<String>? = null,
+        stillWanted: Set<String>? = null,
         limit: Int = 20,
     ) = append(
         sourceId = SOURCE_ID,
@@ -161,7 +196,7 @@ class FeedRowCacheTest {
         fresh = fresh,
         watchedSince = watchedSince,
         // Everything held and everything arriving, unless a test is saying otherwise.
-        stillInCatalogue = stillInCatalogue
+        stillWanted = stillWanted
             ?: (dao.rows.mapNotNull { it.stableKey } + fresh.mapNotNull { it.stableKey }).toSet(),
         limit = limit,
     )
@@ -218,6 +253,7 @@ class FeedRowCacheTest {
 
     private companion object {
         const val SOURCE_ID = 5L
+        const val FORTNIGHT = 14L * 24 * 60 * 60 * 1000
         const val NOW = 1_780_000_000_000L
     }
 }

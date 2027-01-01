@@ -21,6 +21,7 @@ package dev.quiblo.core.data
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Opinion
 import dev.quiblo.core.model.WatchOrigin
+import dev.quiblo.source.tmdb.NO_YEAR
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.min
@@ -64,6 +65,17 @@ data class TitleFacts(
 ) {
 
     /**
+     * The genres in one vocabulary, lowercased (`BUG-145`).
+     *
+     * TMDB has two lists, one for films and one for television, and they do not agree: what is *Science
+     * Fiction* in a cinema is *Sci-Fi & Fantasy* at home. Compared as written, somebody who watches nothing
+     * but space films had no more in common with a space series than with a soap opera.
+     */
+    val sharedGenres: List<String> by lazy(LazyThreadSafetyMode.NONE) {
+        genres.flatMap { genre -> genre.lowercase().let { TELEVISION_GENRES[it] ?: listOf(it) } }.distinct()
+    }
+
+    /**
      * Film, series, anime or talk show.
      *
      * **Anime is Animation made in Japanese**, which is the one rule that separates it from a
@@ -86,6 +98,14 @@ data class TitleFacts(
 
     private companion object {
         val TALK_GENRES = setOf("talk", "news", "reality")
+
+        /** TMDB's television genres that are a film's under another name. */
+        val TELEVISION_GENRES = mapOf(
+            "action & adventure" to listOf("action", "adventure"),
+            "sci-fi & fantasy" to listOf("science fiction", "fantasy"),
+            "war & politics" to listOf("war"),
+            "kids" to listOf("family"),
+        )
         const val JAPANESE = "ja"
     }
 }
@@ -110,7 +130,14 @@ data class WatchedTitle(
     val origin: WatchOrigin = WatchOrigin.ROW,
     val isFavourite: Boolean = false,
     val opinion: Opinion = Opinion.NONE,
-)
+    /** The year in the provider's own title, or [NO_YEAR]. */
+    val year: Int = NO_YEAR,
+    /** The shelf it is on, for a title nothing else is known about. */
+    val category: String? = null,
+) {
+
+    val key: TitleKey get() = workOf(kind, title, year, facts)
+}
 
 /** Something the viewer could watch, and what the metadata cache says it is. */
 data class CandidateTitle(
@@ -118,7 +145,18 @@ data class CandidateTitle(
     val kind: MediaKind,
     val title: String,
     val facts: TitleFacts,
-)
+    /** The year in the provider's own title, or [NO_YEAR]. */
+    val year: Int = NO_YEAR,
+    /** The shelf it is on, for a title nothing else is known about. */
+    val category: String? = null,
+) {
+
+    val key: TitleKey get() = workOf(kind, title, year, facts)
+}
+
+/** The year as the provider wrote it, or as the film database knows it when the provider did not. */
+private fun workOf(kind: MediaKind, title: String, year: Int, facts: TitleFacts) =
+    TitleKey(kind, title.lowercase(), if (year != NO_YEAR) year else facts.releaseYear ?: NO_YEAR)
 
 /**
  * One suggestion, and the title that caused it.
@@ -167,6 +205,15 @@ data class Suggestion(val channelId: Long, val kind: MediaKind, val becauseOf: S
  * A blend is what makes an anime fan who also watched one cookery programme get suggestions that
  * are neither: the average of two tastes is a taste nobody has.
  *
+ * **It refuses what has nothing to do with anything** (`BUG-145`). A candidate has to be *about* something one
+ * of the seeds is about, and not be a title most people thought was bad. Being a film in English from the same
+ * decade is not a resemblance, and it used to be enough when nothing better was left.
+ *
+ * **A title nothing describes is matched by its shelf.** The film database is asked in English, so a name in
+ * Arabic is never looked up and has no genre, no year and no plot. What is left is where the provider filed it,
+ * and somebody who finished three films from one shelf has said something about that shelf. Only ever against
+ * seeds that are undescribed themselves: where there are facts, they are the better answer.
+ *
  * **It refuses to answer until it has something to say.** Below [MINIMUM_DISTINCT_TITLES] watched
  * titles, or [MINIMUM_FINISHED] watched most of the way through, it returns nothing and the row is
  * not drawn. That is the direct answer to "it should wait a bit and learn": one watched title
@@ -184,63 +231,105 @@ object Recommender {
      * @param now the wall clock, for decay.
      * @param hourOfDay the hour it is now, 0–23, for the time-of-day signal.
      * @param limit how long the row may be.
+     * @param settled titles the viewer has already answered for — seen somewhere, or said no to — whether or
+     *   not they are evidence of anything.
+     * @param perSeed how many each watched title may propose.
      */
+    // Seven questions and none of them is another's: what was watched, what there is, two about the clock, two
+    // about how long the row may be, and what may not be in it.
+    @Suppress("LongParameterList")
     fun suggest(
         watched: List<WatchedTitle>,
         candidates: List<CandidateTitle>,
         now: Long,
         hourOfDay: Int = 0,
         limit: Int = DEFAULT_LIMIT,
+        settled: List<TitleKey> = emptyList(),
+        perSeed: Int = PER_SEED,
     ): List<Suggestion> {
         if (!hasLearnedEnough(watched)) return emptyList()
 
         // A thumbs-down is not a weak seed, it is not a seed. Scoring it at a low weight would
         // still let it choose tiles whenever nothing else was competing for them.
         val seeds = watched
-            .filter { it.opinion != Opinion.DOWN && it.facts.genres.isNotEmpty() }
+            .filter { it.opinion != Opinion.DOWN && it.canPropose }
             .map { it to it.weight(now, hourOfDay) }
             .filter { (_, weight) -> weight > 0.0 }
             .sortedByDescending { it.second }
             .take(SEED_COUNT)
         if (seeds.isEmpty()) return emptyList()
 
-        val rejected = watched.filter { it.opinion == Opinion.DOWN }.mapTo(HashSet()) { it.title.lowercase() }
-        val seen = watched.mapTo(HashSet()) { it.title.lowercase() }
-        val open = candidates
-            .filter { it.title.lowercase() !in seen && it.title.lowercase() !in rejected }
-            .toMutableList()
+        val closed = SettledTitles(watched.map { it.key } + settled)
+        val open = candidates.filter { it.isWorthOffering && it.key !in closed }
 
         val rarity = rarityOf(open)
+        // Once per seed and candidate, and not again on every pick. The fatigue is all that moves between picks,
+        // and the rest is most of the work on a catalogue of sixty thousand.
+        val shelves = seeds.map { (seed, weight) -> Shelf(seed, weight, seed.affinities(open, rarity)) }
+        val taken = BooleanArray(open.size)
         val chosen = mutableListOf<Suggestion>()
         val fatigue = mutableMapOf<String, Double>()
 
         // Round by round rather than seed by seed, so a row that runs out of room still has
         // something from each of the viewer's tastes rather than four of the first one.
-        repeat(PER_SEED) {
-            seeds.forEach { (seed, weight) ->
+        repeat(perSeed) {
+            shelves.forEach { shelf ->
                 if (chosen.size >= limit) return@forEach
-                val best = open
-                    .map { it to weight * seed.affinityTo(it, rarity) * it.fatigued(fatigue) }
-                    .filter { (_, score) -> score > 0.0 }
-                    // The id breaks ties, so the same input gives the same row twice running. A
-                    // suggestions row that reshuffles on its own reads as a bug whatever caused it.
-                    .maxWithOrNull(compareBy({ it.second }, { -it.first.channelId }))
-                    ?: return@forEach
-
-                val candidate = best.first
+                val candidate = shelf.best(open, taken, fatigue)?.let { open[it] } ?: return@forEach
                 // Every copy of it and not only this one: the next quality of the same film scores the same,
                 // and was the next tile in the row (`BUG-119`).
-                open.removeAll { it.kind == candidate.kind && it.title == candidate.title }
-                chosen += Suggestion(candidate.channelId, candidate.kind, seed.title)
-                candidate.facts.genres.forEach { genre ->
-                    val key = genre.lowercase()
-                    fatigue[key] = (fatigue[key] ?: 1.0) * SATURATION
-                }
+                open.forEachIndexed { index, other -> if (other.key.mayBe(candidate.key)) taken[index] = true }
+                chosen += Suggestion(candidate.channelId, candidate.kind, shelf.seed.title)
+                candidate.subjects.forEach { fatigue[it] = (fatigue[it] ?: 1.0) * SATURATION }
             }
         }
 
         return chosen
     }
+
+    /** One watched title, and how alike every candidate is to it. */
+    private class Shelf(val seed: WatchedTitle, val weight: Double, val affinity: DoubleArray) {
+
+        /**
+         * The best candidate left, by index, or null when nothing left is like this title at all.
+         *
+         * The id breaks ties, so the same input gives the same row twice running. A suggestions row that
+         * reshuffles on its own reads as a bug whatever caused it.
+         */
+        fun best(open: List<CandidateTitle>, taken: BooleanArray, fatigue: Map<String, Double>): Int? {
+            var best = -1
+            var bestScore = 0.0
+            affinity.forEachIndexed { index, alike ->
+                if (taken[index] || alike <= 0.0) return@forEachIndexed
+                val score = weight * alike * open[index].fatigued(fatigue)
+                val isBetter = score > bestScore ||
+                    (score == bestScore && best >= 0 && open[index].channelId < open[best].channelId)
+                if (isBetter) {
+                    best = index
+                    bestScore = score
+                }
+            }
+            return best.takeIf { it >= 0 }
+        }
+    }
+
+    private fun WatchedTitle.affinities(open: List<CandidateTitle>, rarity: Map<String, Double>) =
+        DoubleArray(open.size) { affinityTo(open[it], rarity) }
+
+    /** Something has to be known about a title before it can be like another: what it is, or where it sits. */
+    private val WatchedTitle.canPropose: Boolean get() = facts.genres.isNotEmpty() || !category.isNullOrBlank()
+
+    /**
+     * Whether this may be offered at all, whoever is asking.
+     *
+     * A score of zero is a title nobody has voted on, which is not a bad one.
+     */
+    private val CandidateTitle.isWorthOffering: Boolean
+        get() = facts.rating.let { it == null || it <= 0.0 || it >= MINIMUM_RATING }
+
+    /** What the row has said once this is in it: its genres, or its shelf when it has none. */
+    private val CandidateTitle.subjects: List<String>
+        get() = facts.sharedGenres.ifEmpty { listOfNotNull(category) }
 
     /**
      * Whether there is enough here to be worth answering.
@@ -321,9 +410,13 @@ object Recommender {
     private fun WatchedTitle.affinityTo(candidate: CandidateTitle, rarity: Map<String, Double>): Double {
         val mine = facts
         val theirs = candidate.facts
+        if (mine.genres.isEmpty() || theirs.genres.isEmpty()) return shelfAffinityTo(candidate)
 
-        val genre = overlap(mine.genres.map { it.lowercase() }, theirs.genres.map { it.lowercase() })
+        val genre = overlap(mine.sharedGenres, theirs.sharedGenres)
         val keyword = weightedOverlap(mine.keywords, theirs.keywords, rarity)
+        // Being about the same thing is the ticket in. Everything below is which of those to prefer.
+        if (Weights.GENRE * genre + Weights.KEYWORD * keyword < MINIMUM_SUBJECT) return 0.0
+
         val form = if (mine.form(kind) == theirs.form(candidate.kind)) 1.0 else 0.0
         val language = when {
             mine.language == null || theirs.language == null -> 0.0
@@ -351,6 +444,13 @@ object Recommender {
             Weights.QUALITY * quality
     }
 
+    /** The same question about two titles nobody has described: are they on one shelf? */
+    private fun WatchedTitle.shelfAffinityTo(candidate: CandidateTitle): Double {
+        val isUndescribed = facts.genres.isEmpty() && candidate.facts.genres.isEmpty()
+        val isSameShelf = kind == candidate.kind && !category.isNullOrBlank() && category == candidate.category
+        return if (isUndescribed && isSameShelf) SAME_SHELF else 0.0
+    }
+
     /**
      * How much a genre is still worth once the row has used it.
      *
@@ -359,22 +459,24 @@ object Recommender {
      * has no way to notice it has already said that.
      */
     private fun CandidateTitle.fatigued(fatigue: Map<String, Double>): Double {
-        if (facts.genres.isEmpty()) return 1.0
-        return facts.genres.map { fatigue[it.lowercase()] ?: 1.0 }.average()
+        val said = subjects
+        if (said.isEmpty()) return 1.0
+        return said.sumOf { fatigue[it] ?: 1.0 } / said.size
     }
 
     /**
-     * Shared members over the square root of the candidate's count.
+     * Shared members over the square root of both counts: 1 for the same genres, 0 for none in common.
      *
-     * The square root rather than the count: dividing by the count is a mean, and a mean punishes
+     * The square roots rather than the counts: dividing by the count is a mean, and a mean punishes
      * a title that matches one loved genre strongly and carries three the viewer has no opinion
      * about — which is most titles. Not dividing at all lets anything filed under eight genres win
-     * by breadth.
+     * by breadth. Both of them rather than the candidate's alone, because that went past 1 — two titles of
+     * four genres each were twice as alike as two titles can be — and outweighed every other signal there is.
      */
     private fun overlap(mine: List<String>, theirs: List<String>): Double {
         if (mine.isEmpty() || theirs.isEmpty()) return 0.0
         val shared = theirs.count { it in mine }
-        return shared / sqrt(theirs.size.toDouble())
+        return shared / sqrt(mine.size.toDouble() * theirs.size)
     }
 
     /**
@@ -500,4 +602,18 @@ object Recommender {
     private const val KEYWORD_SATURATION = 12.0
 
     private const val MAX_RATING = 10.0
+
+    /**
+     * The least two titles may have in common and still be called alike.
+     *
+     * One genre of two against one of two, or a handful of rare words: about the smallest thing a person would
+     * point at and say "because you watched".
+     */
+    private const val MINIMUM_SUBJECT = 0.08
+
+    /** Out of ten, as the film database has it. Most films are over six, and what is under five is there for a reason. */
+    private const val MINIMUM_RATING = 5.0
+
+    /** What sharing a shelf is worth: something, and less than sharing a subject. */
+    private const val SAME_SHELF = 0.25
 }

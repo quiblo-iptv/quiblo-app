@@ -36,6 +36,7 @@ val seriesModule: Module = module {
             preferences = get(),
             opinions = get(),
             versions = get(),
+            watched = get(),
         )
     }
 }

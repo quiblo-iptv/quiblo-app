@@ -725,3 +725,45 @@ data class TitleOpinionEntity(
     val opinion: String,
     val decidedAtEpochMillis: Long,
 )
+
+/**
+ * A title one viewer has seen (`FEAT-054`).
+ *
+ * **Its own table rather than a flag on [ResumePositionEntity]**, because the two outlive each other in both
+ * directions. Somebody marks a film they saw at the cinema, which was never played here and has no resume
+ * point; and somebody removes a film from their history without un-seeing it. The resume point answers "where
+ * was I", and this answers "have I seen it".
+ *
+ * Keyed by the provider's own identity and the source beside it, for the reason [FavoriteEntity] and
+ * [ResumePositionEntity] are, and it carries the name for the reason the second of them does: a title the
+ * provider has dropped has still been seen, and must still teach the suggestions and never be one.
+ *
+ * No foreign key to the source. A viewer who changes provider has not forgotten what they watched, and the
+ * same film on the next account is found again by its name.
+ */
+@Entity(
+    tableName = "watched_titles",
+    primaryKeys = ["profileId", "sourceId", "stableKey"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("profileId", "watchedAtEpochMillis")],
+)
+data class WatchedTitleEntity(
+    val profileId: Long,
+    val sourceId: Long,
+    /** A film's own key, or the series' — never an episode's. */
+    val stableKey: String,
+    /** A [dev.quiblo.core.model.MediaKind] name. */
+    val kind: String,
+    /** The film's or series' name, as the provider wrote it. */
+    val title: String,
+    val artworkUrl: String? = null,
+    /** When it was last watched to the end, or marked. */
+    val watchedAtEpochMillis: Long,
+)

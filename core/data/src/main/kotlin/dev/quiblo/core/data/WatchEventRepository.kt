@@ -134,21 +134,21 @@ class WatchEventRepository(
         return ((hour + HOURS_IN_DAY) % HOURS_IN_DAY).toInt()
     }
 
-    private companion object {
+    internal companion object {
         /**
          * How much of something has to be watched for the occasion to count towards "how often".
          *
          * A quarter. Opening something and closing it is not a viewing, and counting it as one is
          * how a title somebody keeps bouncing off becomes their most-watched.
          */
-        const val COUNTED_FRACTION = 0.25
+        private const val COUNTED_FRACTION = 0.25
 
         /** A year. Well past the point where the scorer's own decay has made an event noise. */
-        const val RETENTION_DAYS = 365L
-        const val RETENTION_MILLIS = RETENTION_DAYS * 24 * 60 * 60 * 1000
+        private const val RETENTION_DAYS = 365L
+        private const val RETENTION_MILLIS = RETENTION_DAYS * 24 * 60 * 60 * 1000
 
         /** How many recent events the derived answers read. Bounded, because a log is not. */
-        const val EVENT_WINDOW = 500
+        private const val EVENT_WINDOW = 500
 
         /** Most intent first. See [strongestOriginByStableKey]. */
         val ORIGIN_STRENGTH = listOf(
@@ -158,6 +158,6 @@ class WatchEventRepository(
             WatchOrigin.CONTINUE,
         )
 
-        const val HOURS_IN_DAY = 24
+        private const val HOURS_IN_DAY = 24
     }
 }

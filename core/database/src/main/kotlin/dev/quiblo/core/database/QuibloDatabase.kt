@@ -38,6 +38,7 @@ import dev.quiblo.core.database.dao.TitleMetadataDao
 import dev.quiblo.core.database.dao.TitleOpinionDao
 import dev.quiblo.core.database.dao.TitleVersionDao
 import dev.quiblo.core.database.dao.WatchEventDao
+import dev.quiblo.core.database.dao.WatchedTitleDao
 import dev.quiblo.core.database.entity.CategoryOverrideEntity
 import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.database.entity.ChannelLogoEntity
@@ -53,6 +54,7 @@ import dev.quiblo.core.database.entity.SourceEntity
 import dev.quiblo.core.database.entity.TitleMetadataEntity
 import dev.quiblo.core.database.entity.TitleOpinionEntity
 import dev.quiblo.core.database.entity.WatchEventEntity
+import dev.quiblo.core.database.entity.WatchedTitleEntity
 
 /**
  * The current schema version.
@@ -62,7 +64,7 @@ import dev.quiblo.core.database.entity.WatchEventEntity
  * constant, so the version the app ships and the version the upgrade path is tested against
  * cannot drift apart.
  */
-const val SCHEMA_VERSION = 27
+const val SCHEMA_VERSION = 28
 
 /**
  * Every migration, in order, in one place.
@@ -99,13 +101,14 @@ val ALL_MIGRATIONS = arrayOf(
     MIGRATION_24_25,
     MIGRATION_25_26,
     MIGRATION_26_27,
+    MIGRATION_27_28,
 )
 
 /**
  * The single local database. There is no remote counterpart and never will be
  * (docs/FREEZE.md §2).
  */
-// Fifteen accessors, one per table, and that is what the count is: a database class is exactly as
+// Sixteen accessors, one per table, and that is what the count is: a database class is exactly as
 // large as the number of tables it holds, and splitting it to satisfy a threshold would put one
 // schema behind two names.
 @Suppress("TooManyFunctions")
@@ -126,6 +129,7 @@ val ALL_MIGRATIONS = arrayOf(
         FeedRowEntity::class,
         WatchEventEntity::class,
         TitleOpinionEntity::class,
+        WatchedTitleEntity::class,
     ],
     version = SCHEMA_VERSION,
     exportSchema = true,
@@ -163,6 +167,8 @@ abstract class QuibloDatabase : RoomDatabase() {
     abstract fun watchEventDao(): WatchEventDao
 
     abstract fun titleOpinionDao(): TitleOpinionDao
+
+    abstract fun watchedTitleDao(): WatchedTitleDao
 
     companion object {
         const val NAME = "quiblo.db"

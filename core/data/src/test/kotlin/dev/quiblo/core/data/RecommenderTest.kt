@@ -261,7 +261,9 @@ class RecommenderTest {
         )
 
         val row = Recommender.suggest(
-            watched = learned(seed = recent) + old,
+            // Few enough that the old one is among the titles that propose anything at all. It used to be seventh
+            // of seven, and its horror was put in the row by five cartoons (`BUG-145`).
+            watched = learned().take(3) + recent + old,
             candidates = listOf(
                 candidate(1, "a horror", TitleFacts(genres = listOf("Horror"))),
                 candidate(2, "a comedy", TitleFacts(genres = listOf("Comedy"))),
@@ -331,7 +333,10 @@ class RecommenderTest {
     @Test
     fun `a row does not fill up with one genre`() {
         val row = Recommender.suggest(
-            watched = learned(seed = watched("a thriller", TitleFacts(genres = listOf("Thriller")), fraction = 1.0)),
+            // Both of them things this viewer watches: a genre nobody has shown an interest in is not variety.
+            watched = learned(
+                seed = watched("a thriller", TitleFacts(genres = listOf("Thriller", "Comedy")), fraction = 1.0),
+            ),
             candidates = (1..10).map {
                 candidate(it.toLong(), "thriller $it", TitleFacts(genres = listOf("Thriller")))
             } + candidate(99, "a comedy", TitleFacts(genres = listOf("Comedy"))),
@@ -391,6 +396,141 @@ class RecommenderTest {
 
         assertEquals(2L, atNight.first().channelId)
         assertNotEquals(atNight.first().channelId, atBreakfast.first().channelId)
+    }
+
+    /**
+     * `BUG-145`: TMDB files television and cinema under two lists of genres, and they were compared as written.
+     *
+     * *Sci-Fi & Fantasy* and *Science Fiction* had nothing in common, so somebody who watches space films was
+     * as likely to be offered a soap as a space series.
+     */
+    @Test
+    fun `a genre means the same thing on a film and on a series`() {
+        val space = TitleFacts(genres = listOf("Science Fiction"), language = "en")
+        val row = Recommender.suggest(
+            watched = learned(seed = watched("a space film", space)).map { it.copy(facts = space) },
+            candidates = listOf(
+                candidate(1, "a soap", TitleFacts(genres = listOf("Soap"), language = "en")),
+                candidate(2, "a space series", TitleFacts(genres = listOf("Sci-Fi & Fantasy"), language = "en")),
+            ),
+            now = NOW,
+        )
+
+        assertEquals(listOf(2L), row.map { it.channelId })
+    }
+
+    /** Same language, same decade, same length: that is most of a catalogue, and none of it is a resemblance. */
+    @Test
+    fun `a title about nothing the viewer has watched is not offered to fill the row`() {
+        val watched = TitleFacts(genres = listOf("Animation"), language = "en", releaseYear = 2010, runtimeMinutes = 90)
+
+        val row = Recommender.suggest(
+            watched = learned().map { it.copy(facts = watched) },
+            candidates = listOf(candidate(1, "a western", watched.copy(genres = listOf("Western")))),
+            now = NOW,
+        )
+
+        assertTrue(row.isEmpty())
+    }
+
+    @Test
+    fun `a title most people thought was bad is not offered, and an unrated one may be`() {
+        val row = Recommender.suggest(
+            watched = learned(),
+            candidates = listOf(
+                candidate(1, "bad", ANIME.copy(rating = 3.1)),
+                candidate(2, "unrated", ANIME.copy(rating = 0.0)),
+                candidate(3, "good", ANIME.copy(rating = 7.4)),
+            ),
+            now = NOW,
+        )
+
+        assertEquals(setOf(2L, 3L), row.map { it.channelId }.toSet())
+    }
+
+    /** Watching the 1984 film is not having seen the 2021 one, and a name with no year may be either. */
+    @Test
+    fun `a remake is offered to somebody who has seen the original`() {
+        val row = Recommender.suggest(
+            watched = learned(seed = watched("dune", ANIME).copy(year = 1984)),
+            candidates = listOf(
+                candidate(1, "dune", ANIME).copy(year = 1984),
+                candidate(2, "dune", ANIME),
+                candidate(3, "dune", ANIME).copy(year = 2021),
+            ),
+            now = NOW,
+        )
+
+        assertEquals(listOf(3L), row.map { it.channelId })
+    }
+
+    @Test
+    fun `a film is offered to somebody who has seen the series it shares a name with`() {
+        val row = Recommender.suggest(
+            watched = learned(),
+            candidates = listOf(candidate(1, "learned 1", ANIME, kind = MediaKind.VOD)),
+            now = NOW,
+        )
+
+        assertEquals(listOf(1L), row.map { it.channelId })
+    }
+
+    /** Somebody said so, and whether they were evidence of anything is another question. */
+    @Test
+    fun `a title that was answered for is never offered`() {
+        val row = Recommender.suggest(
+            watched = learned(),
+            candidates = listOf(candidate(1, "naruto", ANIME), candidate(2, "bleach", ANIME)),
+            now = NOW,
+            settled = listOf(TitleKey(MediaKind.SERIES, "naruto")),
+        )
+
+        assertEquals(listOf(2L), row.map { it.channelId })
+    }
+
+    /**
+     * `BUG-145`: a playlist in Arabic had no suggestions at all.
+     *
+     * The film database is asked in English, so none of its titles has a genre. The shelf is what there is.
+     */
+    @Test
+    fun `titles nothing describes are suggested from the shelf they share`() {
+        val watched = (1..Recommender.MINIMUM_DISTINCT_TITLES).map {
+            watched("فيلم $it").copy(category = "أفلام عربية")
+        }
+
+        val row = Recommender.suggest(
+            watched = watched,
+            candidates = listOf(
+                candidate(1, "ليالي الصيف").copy(category = "أفلام عربية"),
+                candidate(2, "مباراة الأسبوع").copy(category = "رياضة"),
+                // Described, so the shelf is not asked: there is a better answer and it is "nothing in common".
+                candidate(3, "night ferry", ANIME).copy(category = "أفلام عربية"),
+            ),
+            now = NOW,
+        )
+
+        assertEquals(listOf(1L), row.map { it.channelId })
+    }
+
+    /** Two titles with the same four genres came out twice as alike as two titles can be. */
+    @Test
+    fun `breadth does not beat a better match`() {
+        val watched = TitleFacts(genres = listOf("Drama", "Crime", "Thriller", "Mystery"), keywords = setOf("heist"))
+        val row = Recommender.suggest(
+            watched = learned().map { it.copy(facts = watched) },
+            candidates = listOf(
+                candidate(1, "broad", watched.copy(keywords = emptySet())),
+                candidate(
+                    2,
+                    "close",
+                    TitleFacts(genres = listOf("Drama", "Crime", "Thriller"), keywords = setOf("heist")),
+                ),
+            ) + noise(),
+            now = NOW,
+        )
+
+        assertEquals(2L, row.first().channelId)
     }
 
     /**

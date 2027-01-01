@@ -27,6 +27,8 @@ import dev.quiblo.core.data.TitleOpinionRepository
 import dev.quiblo.core.data.TitleVersion
 import dev.quiblo.core.data.TitleVersionsRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedChange
+import dev.quiblo.core.data.WatchedRepository
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Opinion
@@ -103,6 +105,10 @@ sealed interface MovieDetailUiState {
          * viewer can already see is a control with nothing to do.
          */
         val versions: List<TitleVersion> = emptyList(),
+        /** When this viewer saw the film, or null when they have not (`FEAT-054`). */
+        val watchedAtEpochMillis: Long? = null,
+        /** What the last press of the eye did, until it has been said. */
+        val watchedChange: WatchedChange? = null,
     ) : MovieDetailUiState {
 
         val canResume: Boolean get() = resumePositionMillis > RESUME_THRESHOLD_MILLIS
@@ -133,6 +139,7 @@ class MovieDetailViewModel(
     private val historyRepository: WatchHistoryRepository,
     private val opinions: TitleOpinionRepository,
     private val versions: TitleVersionsRepository,
+    private val watched: WatchedRepository,
 ) : ViewModel() {
 
     private var isRefreshing = false
@@ -220,6 +227,7 @@ class MovieDetailViewModel(
             observeResumePosition(channel)
             observeOpinion(channel)
             observeVersions(channel)
+            observeWatched(channel)
 
             // Two services, and neither waits for the other (`BUG-072`): a panel that is slow to
             // describe a film would otherwise hold back what the film database already knows.
@@ -281,6 +289,40 @@ class MovieDetailViewModel(
                 }
             }
         }
+    }
+
+    /** When they saw it, and the change when they finish it in the player above this screen. */
+    private fun observeWatched(channel: Channel) {
+        viewModelScope.launch {
+            watched.observe(channel).collect { record ->
+                update { it.copy(watchedAtEpochMillis = record?.watchedAtEpochMillis) }
+            }
+        }
+    }
+
+    /**
+     * Marks the film as seen, or takes the mark back (`FEAT-054`).
+     *
+     * Beside the heart and nothing to do with it: each of the two changes its own list. What it did is held so
+     * the screen can say it and offer it back, because the other thing it does — take the film out of
+     * *Continue watching* — happens on a screen the viewer is not looking at.
+     */
+    fun toggleWatched() {
+        val channel = (_uiState.value as? MovieDetailUiState.Ready)?.channel ?: return
+        viewModelScope.launch {
+            val change = watched.toggle(channel)
+            update { it.copy(watchedChange = change) }
+        }
+    }
+
+    fun undoWatched() {
+        val change = (_uiState.value as? MovieDetailUiState.Ready)?.watchedChange ?: return
+        dismissWatchedChange()
+        viewModelScope.launch { watched.undo(change) }
+    }
+
+    fun dismissWatchedChange() {
+        update { it.copy(watchedChange = null) }
     }
 
     private fun observeOpinion(channel: Channel) {

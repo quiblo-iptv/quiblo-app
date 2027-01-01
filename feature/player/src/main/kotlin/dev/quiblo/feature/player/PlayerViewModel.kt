@@ -28,6 +28,7 @@ import dev.quiblo.core.data.ProviderSubtitleResult
 import dev.quiblo.core.data.SubtitleRepository
 import dev.quiblo.core.data.WatchEventRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.WatchedRepository
 import dev.quiblo.core.data.diagnostics.PlaybackDiagnoser
 import dev.quiblo.core.media.PlayableItem
 import dev.quiblo.core.media.PlaybackDiagnostics
@@ -42,6 +43,7 @@ import dev.quiblo.core.model.PlayerSettings
 import dev.quiblo.core.model.SubtitleOrigin
 import dev.quiblo.core.model.SubtitleStyle
 import dev.quiblo.core.model.WatchOrigin
+import dev.quiblo.source.api.SeriesDetailsResult
 import dev.quiblo.source.api.VodDetailsResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +89,8 @@ class PlayerViewModel(
      */
     private val applicationScope: ApplicationScope,
     private val watchEvents: WatchEventRepository,
+    /** Where a series goes when its last episode ends (`FEAT-054`). A film goes there by itself. */
+    private val watched: WatchedRepository,
     /** Explains a failure: whose side it is on (`FEAT-035`). */
     private val diagnoser: PlaybackDiagnoser,
 ) : ViewModel() {
@@ -231,6 +235,8 @@ class PlayerViewModel(
         val seriesStableKey: String? = null,
         val seasonNumber: Int? = null,
         val episodeNumber: Int? = null,
+        /** The series this is an episode of, or null. */
+        val series: Channel? = null,
         /** Where the viewer was when they chose it. */
         val chosenFrom: WatchOrigin = WatchOrigin.ROW,
     )
@@ -325,6 +331,7 @@ class PlayerViewModel(
                 seriesStableKey = channel.stableKey.takeIf { isEpisode },
                 seasonNumber = seasonNumber.takeIf { isEpisode },
                 episodeNumber = episodeNumber.takeIf { isEpisode },
+                series = channel.takeIf { isEpisode },
                 chosenFrom = origin,
             )
             val playbackKey = customUrl ?: channel.stableKey
@@ -725,8 +732,23 @@ class PlayerViewModel(
      */
     private fun rememberPosition() {
         val entry = currentHistoryEntry() ?: return
-        applicationScope.launch { historyRepository.saveProgress(entry) }
+        val series = playing?.series
+        applicationScope.launch {
+            historyRepository.saveProgress(entry)
+            // After the place is written, so the mark is the later of the two and the series is behind them.
+            if (entry.isFinished && series != null && endsSeries(series, entry.stableKey)) watched.add(entry)
+        }
     }
+
+    /**
+     * Whether the episode that just ended is the last there is.
+     *
+     * The list the viewer chose it from, which is still in memory. Nothing is marked when there is none: a
+     * series left in *Continue watching* can be marked by hand, and one marked by mistake disappears.
+     */
+    private suspend fun endsSeries(series: Channel, episodeKey: String): Boolean =
+        (channelRepository.getSeriesDetails(series) as? SeriesDetailsResult.Success)
+            ?.details?.isLastEpisode(episodeKey) == true
 
     /**
      * What is playing as a history entry, or null when there is nothing worth remembering.

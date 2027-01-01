@@ -26,9 +26,18 @@ import dev.quiblo.core.model.Profile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+
+/**
+ * One title this viewer has played, and every part of it they have played.
+ *
+ * @property latest the part last touched, which for a film is the film.
+ * @property parts every episode of a series with a place written down; for a film, the film alone.
+ */
+data class PlayedTitle(val latest: HistoryEntry, val parts: List<HistoryEntry>)
 
 /**
  * What the user has watched, and where they got to in it.
@@ -48,6 +57,8 @@ class WatchHistoryRepository(
     private val resumePositionDao: ResumePositionDao,
     /** Whose history this is. Resolved here so no caller can forget to say. */
     private val profiles: ProfileRepository,
+    /** What has been seen, which is what stops being something to carry on with (`FEAT-054`). */
+    private val watched: WatchedRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -109,10 +120,37 @@ class WatchHistoryRepository(
      * suggestion should be drawn from, and exactly what "continue watching" should not offer.
      *
      * A series stays, at the episode it was left on. Finishing one is how a viewer comes to want the next.
+     *
+     * **Nor anything they have seen** (`FEAT-054`): a series whose last episode is behind them, or whatever
+     * they marked by hand with half of it left. It is here again the moment it is played again, and a series is
+     * when the provider adds to it. Nothing is deleted for this, which is what lets a mark be taken back.
      */
     fun observeContinueWatching(sourceId: Long, kinds: List<MediaKind>): Flow<List<HistoryEntry>> =
-        observeHistory(sourceId, kinds, limit = HISTORY_SCAN_LIMIT)
-            .map { entries -> entries.filterNot { it.isFinished && !it.isEpisode }.take(DEFAULT_HISTORY_LIMIT) }
+        combine(observeHistory(sourceId, kinds, limit = HISTORY_SCAN_LIMIT), watched.observeAll()) { entries, seen ->
+            entries.filterNot { (it.isFinished && !it.isEpisode) || seen.settles(it) }.take(DEFAULT_HISTORY_LIMIT)
+        }
+
+    private fun WatchedTitles.settles(entry: HistoryEntry): Boolean =
+        find(entry.sourceId, entry.titleKey, entry.kind, entry.title)?.settles(entry.watchedAtEpochMillis) == true
+
+    /**
+     * Everything this viewer has played, one entry a title, for working out what to suggest.
+     *
+     * **All of it, and the whole of each series** (`BUG-145`). The list on screen is twenty titles long and
+     * stands for a series by the episode last touched, and the suggestions were drawn from that: a film
+     * finished before the last twenty was suggested again, and somebody thirty episodes into a programme who
+     * had just opened the next one had watched three per cent of it.
+     */
+    suspend fun played(sourceId: Long): List<PlayedTitle> =
+        resumePositionDao.observeHistoryOfKinds(
+            profileId = profiles.activeProfileId,
+            sourceId = sourceId,
+            kinds = listOf(MediaKind.VOD.name, MediaKind.SERIES.name),
+            limit = PLAYED_SCAN_LIMIT,
+        ).first()
+            .map { it.toDomain() }
+            .groupBy { it.titleKey }
+            .map { (_, entries) -> PlayedTitle(latest = entries.first(), parts = entries) }
 
     /**
      * Where the user got to in this item, or 0 if it has never been played (AC-PLAY-03).
@@ -124,7 +162,7 @@ class WatchHistoryRepository(
      * and the next provider uses the same numbers for other titles (`BUG-073`).
      */
     suspend fun resumePosition(sourceId: Long, stableKey: String): Long =
-        resumePositionDao.find(profiles.activeProfileId, sourceId, stableKey).resumePoint()
+        resumePositionDao.find(profiles.activeProfileId, sourceId, stableKey).resumePoint(watched.all())
 
     /**
      * The same, as a flow, and this is what a detail screen watches.
@@ -139,12 +177,18 @@ class WatchHistoryRepository(
      * milliseconds late still lands, and the button changes when it does.
      */
     fun observeResumePosition(sourceId: Long, stableKey: String): Flow<Long> =
-        profiles.activeProfile.flatMapLatest { profile ->
-            resumePositionDao.observe(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
-        }.map { it.resumePoint() }
+        combine(
+            profiles.activeProfile.flatMapLatest { profile ->
+                resumePositionDao.observe(profile?.id ?: Profile.NONE_ID, sourceId, stableKey)
+            },
+            watched.observeAll(),
+        ) { row, seen -> row.resumePoint(seen) }
 
-    private fun ResumePositionEntity?.resumePoint(): Long =
-        this?.toDomain()?.takeUnless { it.isFinished }?.positionMillis ?: 0L
+    /** A film marked as seen with half of it left is not one to resume, unless it was played since. */
+    private fun ResumePositionEntity?.resumePoint(seen: WatchedTitles): Long {
+        val entry = this?.toDomain()?.takeUnless { it.isFinished } ?: return 0L
+        return if (!entry.isEpisode && seen.settles(entry)) 0L else entry.positionMillis
+    }
 
     /**
      * The most recently watched of [stableKeys], with where it stopped.
@@ -201,6 +245,8 @@ class WatchHistoryRepository(
                 episodeNumber = entry.episodeNumber,
             ),
         )
+        // A film's credits are its end. An episode's are not the series', and only the caller knows the rest.
+        if (entry.isFinished && !entry.isEpisode) watched.add(entry)
     }
 
     /** Forgets one item, resume point and all. */
@@ -222,6 +268,15 @@ class WatchHistoryRepository(
          * would otherwise see one of them push the other off the end.
          */
         const val HISTORY_SCAN_LIMIT = 200
+
+        /**
+         * How many rows [played] reads: some years of a household's evenings.
+         *
+         * Read once per visit to Home and not kept, so the number is a promise that it ends rather than a
+         * budget. What falls off it was seen long enough ago that the scorer gives it nothing anyway, and what
+         * was finished is in the Watched list, which has no end.
+         */
+        const val PLAYED_SCAN_LIMIT = 5_000
 
         /**
          * How many keys one query names.

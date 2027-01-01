@@ -19,6 +19,7 @@
 package dev.quiblo.core.model
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -66,4 +67,38 @@ class SeriesDetailsTest {
         assertNull(details.coverUrl)
         assertTrue(details.seasons.isEmpty())
     }
+
+    /** A panel may send the newest first, so the last in the list is not the last of the series. */
+    @Test
+    fun `the last episode is the last by number, whatever order they came in`() {
+        val details = series(episode(2, 2), episode(2, 1), episode(1, 9))
+
+        assertTrue(details.isLastEpisode("2x2"))
+        assertFalse(details.isLastEpisode("1x9"))
+        assertFalse(details.isLastEpisode("somebody else's"))
+    }
+
+    @Test
+    fun `a special is not how a series ends, unless specials are all there is`() {
+        assertTrue(series(episode(1, 8), episode(0, 12)).isLastEpisode("1x8"))
+        assertFalse(series(episode(1, 8), episode(0, 12)).isLastEpisode("0x12"))
+        assertTrue(series(episode(0, 1), episode(0, 2)).isLastEpisode("0x2"))
+        assertFalse(series().isLastEpisode("1x1"))
+    }
+
+    @Test
+    fun `the last episode listed twice ends the series from either listing`() {
+        val details = series(episode(1, 2), episode(1, 2).copy(streamUrl = "1x2 in 4K"), episode(1, 1))
+
+        assertTrue(details.isLastEpisode("1x2"))
+        assertTrue(details.isLastEpisode("1x2 in 4K"))
+    }
+
+    private fun episode(season: Int, number: Int) = Episode("$season-$number", "E$number", season, number, "${season}x$number")
+
+    private fun series(vararg episodes: Episode) = SeriesDetails(
+        seriesId = "s1",
+        title = "Night Ferry",
+        seasons = episodes.groupBy { it.seasonNumber }.map { (number, held) -> Season(number, "Season $number", held) },
+    )
 }

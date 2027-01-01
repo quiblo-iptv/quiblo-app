@@ -40,7 +40,9 @@ import org.junit.jupiter.api.Test
 class WatchHistoryRepositoryTest {
 
     private val dao: ResumePositionDao = mockk(relaxed = true)
-    private val repository = WatchHistoryRepository(dao, fakeProfiles(PROFILE_ID), now = { FIXED_NOW })
+    private val watchedDao = FakeWatchedTitleDao()
+    private val watched = watchedRepository(watchedDao, PROFILE_ID, now = { FIXED_NOW })
+    private val repository = WatchHistoryRepository(dao, fakeProfiles(PROFILE_ID), watched, now = { FIXED_NOW })
 
     @Test
     fun `collapses a series to the episode last watched`() = runTest {
@@ -138,6 +140,87 @@ class WatchHistoryRepositoryTest {
         assertEquals(0L, repository.resumePosition(SOURCE_ID, "film-1"))
         assertEquals(listOf(0L, 60 * MINUTE), positions.toList())
     }
+
+    /** `FEAT-054`: the credits are where a film leaves the one list and joins the other. */
+    @Test
+    fun `a film that reaches its credits is written down as seen`() = runTest {
+        repository.saveProgress(playing("film-1", "Harbour Lights", position = 118 * MINUTE, length = 120 * MINUTE))
+        repository.saveProgress(playing("film-2", "Night Ferry", position = 60 * MINUTE, length = 120 * MINUTE))
+        // Nobody knows how long it is, so nobody knows it is over.
+        repository.saveProgress(playing("film-3", "No Length", position = 60 * MINUTE, length = 0L))
+
+        assertEquals(listOf("film-1"), watchedDao.rows.value.map { it.stableKey })
+    }
+
+    /** One episode ending is not the series ending, and this class cannot tell which one it was. */
+    @Test
+    fun `an episode that reaches its credits does not finish its series`() = runTest {
+        repository.saveProgress(
+            playing("s1e1", "Night Ferry", position = 45 * MINUTE, length = 45 * MINUTE)
+                .copy(kind = MediaKind.SERIES, seriesStableKey = "series-a", seasonNumber = 1, episodeNumber = 1),
+        )
+
+        assertTrue(watchedDao.rows.value.isEmpty())
+    }
+
+    @Test
+    fun `what was marked as seen is not one to carry on with, until it is played again`() = runTest {
+        val half = filmRow("half", watchedAt = FIXED_NOW - 1)
+            .copy(positionMillis = 60 * MINUTE, durationMillis = 120 * MINUTE)
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns flowOf(listOf(half))
+        coEvery { dao.find(any(), any(), "half") } returns half
+        suspend fun row() = repository.observeContinueWatching(SOURCE_ID, listOf(MediaKind.VOD)).first()
+        assertEquals(1, row().size)
+
+        watched.add(half.toDomain())
+
+        assertTrue(row().isEmpty())
+        assertEquals(0L, repository.resumePosition(SOURCE_ID, "half"))
+
+        // The place is still there, so taking the mark back gives it back, and so does playing on.
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns
+            flowOf(listOf(half.copy(updatedAtEpochMillis = FIXED_NOW + 1)))
+        coEvery { dao.find(any(), any(), "half") } returns half.copy(updatedAtEpochMillis = FIXED_NOW + 1)
+        assertEquals(1, row().size)
+        assertEquals(60 * MINUTE, repository.resumePosition(SOURCE_ID, "half"))
+    }
+
+    @Test
+    fun `a finished series leaves the row, and a new episode brings it back`() = runTest {
+        val last = episodeRow("s1e8", watchedAt = FIXED_NOW - 1)
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns flowOf(listOf(last))
+        suspend fun row() = repository.observeContinueWatching(SOURCE_ID, listOf(MediaKind.SERIES)).first()
+
+        watched.add(last.toDomain())
+        assertTrue(row().isEmpty())
+
+        watchedDao.changedAt[last.seriesStableKey!!] = FIXED_NOW + 1
+        assertEquals(1, row().size)
+    }
+
+    /** `BUG-145`: the suggestions read the twenty titles of the list on screen, and called that the history. */
+    @Test
+    fun `everything played is one entry a title, with all of its episodes`() = runTest {
+        val episodes = (30 downTo 1).map { episodeRow("s1e$it", episode = it, watchedAt = it.toLong()) }
+        val films = (1..40).map { filmRow("film-$it", watchedAt = 1_000L - it) }
+        every { dao.observeHistoryOfKinds(any(), any(), any(), any()) } returns flowOf(films + episodes)
+
+        val played = repository.played(SOURCE_ID)
+
+        assertEquals(41, played.size)
+        assertEquals("s1e30", played.last().latest.stableKey)
+        assertEquals(30, played.last().parts.size)
+    }
+
+    private fun playing(key: String, title: String, position: Long, length: Long) = HistoryEntry(
+        stableKey = key,
+        sourceId = SOURCE_ID,
+        kind = MediaKind.VOD,
+        title = title,
+        positionMillis = position,
+        durationMillis = length,
+        watchedAtEpochMillis = 0L,
+    )
 
     @Test
     fun `stamps the write time itself rather than trusting the caller`() = runTest {

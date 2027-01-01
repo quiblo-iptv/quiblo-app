@@ -36,10 +36,12 @@ import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.PreviewOutcome
 import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecommendationRepository
+import dev.quiblo.core.data.SettledTitles
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.Suggestion
 import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.titleKeyOf
 import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowEntry
@@ -656,8 +658,23 @@ class BrowseViewModel(
                 metadataRepository.load()
                 // No `distinctUntilChanged`: `apiKey` is a StateFlow and already conflates.
                 emitAll(metadataRepository.apiKey.map { buildExtraRows(sourceId) })
-            }
+            }.combine(recommendations.observeDismissed()) { rows, dismissed -> rows.without(dismissed) }
         }
+
+    /**
+     * The rows less what the viewer has just answered for (`FEAT-054`).
+     *
+     * They go to a suggestion, press the eye because they saw it years ago, and come back to a row that still
+     * suggests it. The row is worked out once a visit and the answer is known now. The popular rows keep
+     * everything: they say what people are watching, and that stays true of something already seen.
+     */
+    private fun List<FeedRow>.without(dismissed: SettledTitles): List<FeedRow> = mapNotNull { row ->
+        if (row.id.isRanked) return@mapNotNull row
+        val items = row.items.filterNot { item ->
+            item is FeedRowItem.Playable && titleKeyOf(item.channel.kind, item.channel.name) in dismissed
+        }
+        row.copy(items = items).takeIf { items.isNotEmpty() }
+    }
 
     /**
      * The rows as they were last worked out, with their titles resolved against the catalogue now.
@@ -790,6 +807,15 @@ class BrowseViewModel(
         }
 
         if (suggestions.isEmpty()) return
+        // Every remembered tile asked about again, and not only the ones this pass came up with. The list it
+        // was given used to be the fresh answer alone, so whatever the scorer did not happen to say twice was
+        // taken for a title the provider had dropped, and the row reshuffled on every visit (`BUG-145`).
+        val answered = recommendations.settled(sourceId)
+        val remembered = feedRowCache.cached(sourceId)[FeedRowId.YOU_MAY_LIKE].orEmpty().mapNotNull { it.stableKey }
+        val stillWanted = channelRepository.channelsByStableKeys(sourceId, remembered)
+            .filterNot { titleKeyOf(it.kind, it.name) in answered }
+            .mapTo(HashSet()) { it.stableKey }
+
         feedRowCache.append(
             sourceId = sourceId,
             rowId = FeedRowId.YOU_MAY_LIKE,
@@ -806,7 +832,7 @@ class BrowseViewModel(
                 )
             },
             watchedSince = recommendations.lastWatchedByTitle(sourceId),
-            stillInCatalogue = byId.values.map { it.stableKey }.toSet(),
+            stillWanted = stillWanted,
             limit = SUGGESTION_ROW_LIMIT,
         )
     }

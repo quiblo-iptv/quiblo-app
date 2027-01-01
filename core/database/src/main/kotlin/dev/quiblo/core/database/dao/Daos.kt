@@ -28,6 +28,7 @@ import androidx.room.Query
 import androidx.room.RoomWarnings
 import androidx.room.Transaction
 import androidx.room.Update
+import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
 import dev.quiblo.core.database.entity.CategoryOverrideEntity
 import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.database.entity.ChannelLogoEntity
@@ -43,6 +44,7 @@ import dev.quiblo.core.database.entity.SourceEntity
 import dev.quiblo.core.database.entity.TitleMetadataEntity
 import dev.quiblo.core.database.entity.TitleOpinionEntity
 import dev.quiblo.core.database.entity.WatchEventEntity
+import dev.quiblo.core.database.entity.WatchedTitleEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -149,6 +151,12 @@ data class ChannelTitle(
     val id: Long,
     val name: String,
     val kind: String,
+    /** The shelf the provider filed it on, which is all that is known of a title nothing describes. */
+    val groupTitle: String = "",
+    /** The cleaned name and year, as stored with the row. Blank where there is nothing to look up. */
+    val searchTitle: String = "",
+    val identityYear: Int = 0,
+    val scriptMask: Int = SCRIPT_MASK_UNKNOWN,
 )
 
 // Fifteen queries against one table, which is one over the threshold. A DAO's size is the size
@@ -740,7 +748,8 @@ interface ChannelDao {
      */
     @Query(
         """
-        SELECT c.id, c.name, c.kind FROM channels c
+        SELECT c.id, c.name, c.kind, c.groupTitle, c.searchTitle, c.identityYear, c.scriptMask
+        FROM channels c
         WHERE c.sourceId = :sourceId
           AND c.kind IN ('VOD', 'SERIES')
           AND (:includeHidden OR c.groupTitle NOT IN (
@@ -764,7 +773,8 @@ interface ChannelDao {
      */
     @Query(
         """
-        SELECT c.id, c.name, c.kind FROM channels c
+        SELECT c.id, c.name, c.kind, c.groupTitle, c.searchTitle, c.identityYear, c.scriptMask
+        FROM channels c
         WHERE c.scriptMask = :unknownMask
         ORDER BY c.id ASC
         LIMIT :limit
@@ -866,6 +876,30 @@ interface ChannelDao {
         profileId: Long,
         sourceId: Long,
         stableKeys: List<String>,
+    ): List<ChannelWithFavorite>
+
+    /**
+     * Every listing under one of [searchTitles], for finding a title again on another account.
+     *
+     * A provider's key means nothing to the next provider, and the cleaned name does. Every year of the name
+     * comes back: which of them is meant is the caller's question, and it holds the year.
+     */
+    @Query(
+        """
+        SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite
+        FROM channels c
+        LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
+              AND f.profileId = :profileId
+        WHERE c.sourceId = :sourceId AND c.kind = :kind AND c.searchTitle IN (:searchTitles)
+          AND c.searchTitle != ''
+        ORDER BY c.sortIndex ASC, c.id ASC
+        """,
+    )
+    suspend fun findAllBySearchTitles(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        searchTitles: List<String>,
     ): List<ChannelWithFavorite>
 
     /** Every row of a source, except those of [keptKinds]. */
@@ -1671,6 +1705,10 @@ interface TitleOpinionDao {
     @Query("SELECT * FROM title_opinions WHERE profileId = :profileId")
     suspend fun allFor(profileId: Long): List<TitleOpinionEntity>
 
+    /** The same, for a list that has to lose a title the moment somebody says it is not for them. */
+    @Query("SELECT * FROM title_opinions WHERE profileId = :profileId")
+    fun observeAllFor(profileId: Long): Flow<List<TitleOpinionEntity>>
+
     @Query("SELECT * FROM title_opinions WHERE profileId = :profileId AND titleKey = :titleKey")
     fun observeFor(profileId: Long, titleKey: String): Flow<TitleOpinionEntity?>
 
@@ -1689,4 +1727,43 @@ interface TitleOpinionDao {
      */
     @Query("DELETE FROM title_opinions WHERE profileId = :profileId")
     suspend fun clearForProfile(profileId: Long)
+}
+
+/** One seen title, and when the provider last said it changed. */
+data class WatchedTitleRow(
+    @Embedded val title: WatchedTitleEntity,
+    /** Null when the provider has dropped it, or dates nothing. For a series this is its newest episode. */
+    val changedAtEpochMillis: Long?,
+)
+
+/** What each viewer has seen (`FEAT-054`). */
+@Dao
+interface WatchedTitleDao {
+
+    /**
+     * Everything one viewer has seen, last seen first, on every source.
+     *
+     * Every source, because having seen a film is a fact about a person and not about an account. The catalogue
+     * is joined for one column: a series that has been added to since is one to carry on with again.
+     */
+    @Query(
+        """
+        SELECT w.*, MAX(c.addedAtEpochMillis) AS changedAtEpochMillis
+        FROM watched_titles w
+        LEFT JOIN channels c ON c.sourceId = w.sourceId AND c.stableKey = w.stableKey AND c.kind = w.kind
+        WHERE w.profileId = :profileId
+        GROUP BY w.profileId, w.sourceId, w.stableKey
+        ORDER BY w.watchedAtEpochMillis DESC
+        """,
+    )
+    fun observeAll(profileId: Long): Flow<List<WatchedTitleRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(title: WatchedTitleEntity)
+
+    @Query(
+        "DELETE FROM watched_titles " +
+            "WHERE profileId = :profileId AND sourceId = :sourceId AND stableKey = :stableKey",
+    )
+    suspend fun delete(profileId: Long, sourceId: Long, stableKey: String)
 }

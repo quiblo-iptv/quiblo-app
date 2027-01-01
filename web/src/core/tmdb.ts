@@ -42,8 +42,8 @@ export interface Tmdb {
 
 const BASE = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p'
-const POSTER = `${IMAGES}/w780`
-const BACKDROP = `${IMAGES}/original`
+const POSTER = `${IMAGES}/w500`
+const BACKDROP = `${IMAGES}/w1280`
 const TIMEOUT = 30_000
 
 const PATHS = {

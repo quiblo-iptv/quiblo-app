@@ -19,15 +19,20 @@
 package dev.quiblo.player
 
 import android.app.Application
+import android.content.Context
 import androidx.work.Configuration
-import dev.quiblo.core.data.CatalogueIdentityBackfill
-import dev.quiblo.core.data.ProfileRepository
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import dev.quiblo.core.data.AppStartup
 import dev.quiblo.feature.sync.SyncScheduler
 import dev.quiblo.player.di.appModules
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -42,7 +47,7 @@ import org.koin.mp.KoinPlatform.getKoin
  * §4.5, AC-NFR-03). Any initialisation added here that opens a socket is a design
  * regression.
  */
-class QuibloApplication : Application(), Configuration.Provider {
+class QuibloApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     /**
      * WorkManager's configuration, resolved from the graph.
@@ -54,6 +59,33 @@ class QuibloApplication : Application(), Configuration.Provider {
      */
     override val workManagerConfiguration: Configuration
         get() = getKoin().get()
+
+    override fun newImageLoader(context: Context): ImageLoader {
+        val imageClient = getKoin().get<OkHttpClient>()
+            .newBuilder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = IMAGE_MAX_REQUESTS
+                    maxRequestsPerHost = IMAGE_MAX_PER_HOST
+                },
+            )
+            .build()
+        return ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageClient })) }
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, IMAGE_MEMORY_CACHE_PERCENT)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR))
+                    .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                    .build()
+            }
+            .crossfade(true)
+            .build()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -67,29 +99,23 @@ class QuibloApplication : Application(), Configuration.Provider {
     }
 
     /**
-     * Clears last time's session before anything is drawn: no leftover guest, and nobody
-     * chosen.
-     *
-     * Deleting a guest is the one moment its promise can be kept for certain — a process the
-     * system killed never got to tidy up after itself — and clearing the chosen id is what
-     * makes the app ask who is watching at every launch rather than once per install (#016).
+     * Clears last time's session, runs database migrations and indexing, and schedules sync
+     * through [AppStartup] so the splash screen tracks progress before browse screens open.
      */
     private fun beginSession() {
-        val profiles: ProfileRepository = getKoin().get()
-        val backfill: CatalogueIdentityBackfill = getKoin().get()
-
         // Registered on every launch and kept on every launch. `ExistingPeriodicWorkPolicy.KEEP`
         // is what makes that safe: `UPDATE` would restart the interval each time the app opened,
         // so a household that opens Quiblo every evening would never reach four days and the sync
         // would silently never run — for exactly the viewers who use the app most.
         getKoin().get<SyncScheduler>().schedule()
+        getKoin().get<AppStartup>().start()
+    }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            profiles.beginSession()
-            // Catalogues written before schema 19 carry no cleaned title and no script mask.
-            // After the first pass this costs one indexed count, and a fresh install never has
-            // work here at all. Nothing waits for it — see [CatalogueIdentityBackfill].
-            backfill.run()
-        }
+    private companion object {
+        const val IMAGE_MAX_REQUESTS = 64
+        const val IMAGE_MAX_PER_HOST = 12
+        const val IMAGE_MEMORY_CACHE_PERCENT = 0.25
+        const val IMAGE_DISK_CACHE_BYTES = 150L * 1024L * 1024L
+        const val IMAGE_CACHE_DIR = "image_cache"
     }
 }

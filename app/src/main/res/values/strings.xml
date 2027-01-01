@@ -48,4 +48,12 @@ Quiblo is free software under the GPLv3 and comes with no warranty of any kind.<
     <string name="profile_face_label">Face %1$d of %2$d</string>
     <string name="profile_save">Save</string>
     <string name="profile_cancel">Cancel</string>
+    <string name="profile_loading">Loading profiles…</string>
+
+    <!-- Splash startup status -->
+    <string name="splash_migrating">Updating database…</string>
+    <string name="splash_indexing">Indexing library (%1$d / %2$d)…</string>
+    <string name="splash_fetching">Checking %1$s for updates…</string>
+    <string name="splash_merging">Merging %1$d titles from %2$s…</string>
+    <string name="splash_preparing">Preparing your library…</string>
 </resources>

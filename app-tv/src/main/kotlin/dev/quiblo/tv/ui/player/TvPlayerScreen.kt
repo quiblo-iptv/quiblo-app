@@ -18,10 +18,6 @@
 
 package dev.quiblo.tv.ui.player
 
-import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
-import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -86,8 +82,9 @@ import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.PlayerSettings
 import dev.quiblo.core.model.videoScale
 import dev.quiblo.designsystem.AmbientColours
+import dev.quiblo.designsystem.PLAYER_AMBIENT_SAMPLE_MILLIS
 import dev.quiblo.designsystem.ambientBackdrop
-import dev.quiblo.designsystem.ambientFrom
+import dev.quiblo.designsystem.sampleSurfaceAmbient
 import dev.quiblo.feature.player.DiagnosisState
 import dev.quiblo.feature.player.MatchContentFrameRate
 import dev.quiblo.feature.player.PlaybackInfoOverlay
@@ -109,15 +106,15 @@ import dev.quiblo.feature.player.subtitleActionHandler
 import dev.quiblo.feature.player.subtitleNoticeText
 import dev.quiblo.feature.player.trackMenu
 import dev.quiblo.tv.R
+import dev.quiblo.tv.ui.common.AmbientRequest
+import dev.quiblo.tv.ui.common.LocalAmbientSink
 import dev.quiblo.tv.ui.common.PLAYER_CROSSFADE_MILLIS
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.onBackKey
 import dev.quiblo.tv.ui.detail.DetailButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.koin.androidx.compose.koinViewModel
-import kotlin.coroutines.resume
 import dev.quiblo.feature.player.R as PlayerR
 
 /**
@@ -213,6 +210,9 @@ fun TvPlayerScreen(
 
     val rootFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
+
+    val ambientSink = LocalAmbientSink.current
+    LaunchedEffect(Unit) { ambientSink(AmbientRequest.None) }
 
     LaunchedEffect(request) {
         viewModel.load(request)
@@ -934,9 +934,11 @@ private fun VideoSurface(
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
 
     BoxWithConstraints(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
+            .background(Color.Black)
             .ambientBackdrop(ambient, crossfadeMillis = PLAYER_CROSSFADE_MILLIS),
     ) {
         val scale = remember(videoAspectRatio, mode, maxWidth, maxHeight) {
@@ -946,14 +948,24 @@ private fun VideoSurface(
                 mode = mode,
             )
         }
+        val hasBars = scale.first < 1f || scale.second < 1f
 
-        AndroidView(
-            modifier = Modifier
+        // SurfaceView punches a hole through the window at its layout bounds. Sizing it to the
+        // exact video rectangle whenever bars are present keeps the ambient backdrop visible on
+        // the letterbox or pillarbox bars instead of punching through to black.
+        val surfaceModifier = if (hasBars) {
+            Modifier.size(width = maxWidth * scale.first, height = maxHeight * scale.second)
+        } else {
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     scaleX = scale.first
                     scaleY = scale.second
-                },
+                }
+        }
+
+        AndroidView(
+            modifier = surfaceModifier,
             factory = { context ->
                 SurfaceView(context).also {
                     controller.attachSurface(it)
@@ -967,22 +979,20 @@ private fun VideoSurface(
          *
          * A frame that small costs nothing to copy and nothing to read, and it is already the
          * blur — sampling six colours out of thirty-two pixels cannot pick up a detail, only a
-         * cast. The pace is YouTube's rather than the picture's: see `AMBIENT_SAMPLE_MILLIS`.
+         * cast. The pace is YouTube's rather than the picture's: see `PLAYER_AMBIENT_SAMPLE_MILLIS`.
          *
-         * Stopped whenever there is no first frame, so nothing is sampled off a dead surface, and
-         * never started when the setting is off — a feature switched off does not do its work and
-         * discard the answer.
+         * Stopped whenever there is no first frame, no visible bars, or the setting is off.
          */
-        LaunchedEffect(hasRenderedFirstFrame, surface, ambientEnabled) {
+        LaunchedEffect(hasRenderedFirstFrame, surface, ambientEnabled, hasBars) {
             val view = surface ?: return@LaunchedEffect
-            if (!hasRenderedFirstFrame || !ambientEnabled) {
+            if (!hasRenderedFirstFrame || !ambientEnabled || !hasBars) {
                 ambient = AmbientColours.None
                 return@LaunchedEffect
             }
 
             while (isActive) {
-                ambient = sampleAmbient(view) ?: ambient
-                delay(AMBIENT_SAMPLE_MILLIS)
+                ambient = sampleSurfaceAmbient(view) ?: ambient
+                delay(PLAYER_AMBIENT_SAMPLE_MILLIS)
             }
         }
 
@@ -1194,50 +1204,6 @@ private fun ZapNotice(name: String) {
         )
     }
 }
-
-/**
- * One frame off the video surface, as colours, or null if it could not be read.
- *
- * `PixelCopy` is the only way to read a `SurfaceView` — its content is a separate layer that
- * the view hierarchy never draws, so every ordinary capture route returns an empty rectangle.
- * It is also allowed to fail for perfectly normal reasons: the surface is gone, the stream is
- * between items, the decoder is secure. **Every one of those returns null and keeps the light
- * that is already on screen**, because the alternative is the room going dark at a cut.
- */
-private suspend fun sampleAmbient(view: SurfaceView): AmbientColours? =
-    suspendCancellableCoroutine { continuation ->
-        if (!view.holder.surface.isValid) {
-            continuation.resume(null)
-            return@suspendCancellableCoroutine
-        }
-
-        val frame = Bitmap.createBitmap(AMBIENT_WIDTH, AMBIENT_HEIGHT, Bitmap.Config.ARGB_8888)
-        runCatching {
-            PixelCopy.request(view, frame, { result ->
-                val colours = if (result == PixelCopy.SUCCESS) ambientFrom(frame) else null
-                frame.recycle()
-                if (continuation.isActive) continuation.resume(colours)
-            }, Handler(Looper.getMainLooper()))
-        }.onFailure {
-            frame.recycle()
-            if (continuation.isActive) continuation.resume(null)
-        }
-    }
-
-/** Small enough to be free, and small enough to be the blur. See the caller. */
-private const val AMBIENT_WIDTH = 32
-private const val AMBIENT_HEIGHT = 18
-
-/**
- * How often the surface is read.
- *
- * Once a second, behind a 2.5s crossfade (`PLAYER_CROSSFADE_MILLIS`). The 400ms this replaces
- * was chosen to keep the light close behind the picture, and it did — close enough to flicker
- * with every cut, which was the complaint the second time round. The light is meant to drift
- * like YouTube's: a cast that follows the scene, not a copy of the frame. Sampling faster than
- * the fade can show buys nothing, so this is slowed with it.
- */
-private const val AMBIENT_SAMPLE_MILLIS = 1_000L
 
 /**
  * Longer than it was, because the controls are now something a viewer navigates rather than

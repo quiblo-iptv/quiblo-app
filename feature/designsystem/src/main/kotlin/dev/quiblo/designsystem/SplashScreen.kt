@@ -125,6 +125,16 @@ fun QuibloSplashScreen(
      * Defaults to true: the splash runs for [durationMillis] and nothing waits on anything.
      */
     isReady: Boolean = true,
+    /**
+     * Whether local database migration and indexing have completed.
+     *
+     * Unlike [isReady] (which is bounded by [durationMillis] so a slow provider never locks the
+     * app), critical local database work is always waited for before composing the app underneath,
+     * preventing blank profile lists and SQLite lock contention on first launch after an upgrade.
+     */
+    isCriticalWorkDone: Boolean = true,
+    /** Short status line shown beneath the wordmark while startup work is running. */
+    statusText: String? = null,
     /** The floor of the window. Defaults to [durationMillis], which is a fixed-length splash. */
     minDurationMillis: Long = durationMillis,
     insetForSystemBars: Boolean = true,
@@ -144,6 +154,7 @@ fun QuibloSplashScreen(
     // Held in state rather than read from the parameters: the effect below is not restarted when
     // they change, and a captured `isReady` would be the value from the frame the splash started.
     val ready by rememberUpdatedState(isReady)
+    val criticalDone by rememberUpdatedState(isCriticalWorkDone)
     val prepare by rememberUpdatedState(onPrepareReveal)
     val revealStart by rememberUpdatedState(onRevealStart)
     val complete by rememberUpdatedState(onSplashComplete)
@@ -155,6 +166,9 @@ fun QuibloSplashScreen(
         val prepareAt = PREPARE_AT_MILLIS.coerceAtMost(shortestRest)
 
         delay(prepareAt)
+        if (!criticalDone) {
+            snapshotFlow { criticalDone }.first { it }
+        }
         prepare()
         delay(shortestRest - prepareAt)
         // Waits for the app behind to be worth showing, and gives up at the cap.
@@ -225,6 +239,21 @@ fun QuibloSplashScreen(
             QuibloWordmark(
                 height = with(LocalDensity.current) { titleSize.toDp() },
                 modifier = Modifier.wipedIn(clock) { diveAt },
+            )
+        }
+
+        if (!statusText.isNullOrBlank()) {
+            Text(
+                text = statusText,
+                color = QuibloColours.Paper.copy(alpha = STATUS_ALPHA),
+                fontSize = STATUS_TEXT_SIZE,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(insets)
+                    .padding(horizontal = STATUS_HORIZONTAL_PADDING, vertical = STATUS_BOTTOM_PADDING)
+                    .graphicsLayer { alpha = SplashFrame.at(clock.value, diveAt).chrome }
+                    .testTag(SPLASH_STATUS_TAG),
             )
         }
 
@@ -515,8 +544,15 @@ private const val WORD_RISE = 0.28f
 private const val WIPE_SOFTNESS = 0.35f
 private const val MILLIS_PER_SECOND = 1000f
 
+const val SPLASH_STATUS_TAG = "splash-status"
+
 private const val VERSION_ALPHA = 0.6f
 private val VERSION_TEXT_SIZE = 14.sp
 private val VERSION_TRACKING = 0.8.sp
 private val VERSION_END_PADDING = 32.dp
 private val VERSION_BOTTOM_PADDING = 28.dp
+
+private const val STATUS_ALPHA = 0.72f
+private val STATUS_TEXT_SIZE = 14.sp
+private val STATUS_HORIZONTAL_PADDING = 32.dp
+private val STATUS_BOTTOM_PADDING = 64.dp

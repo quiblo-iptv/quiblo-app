@@ -55,6 +55,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +65,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
 import dev.quiblo.core.model.Channel
@@ -119,6 +122,15 @@ internal fun TvPickContent(state: PickUiState, actions: PickActions, modifier: M
     val ambientSink = LocalAmbientSink.current
     LaunchedEffect(artwork) { ambientSink(AmbientRequest.Artwork(artwork)) }
 
+    val context = LocalContext.current
+    val upcomingPosters = state.cards.drop(1).take(POSTER_PREFETCH_COUNT).mapNotNull(state::posterOf)
+    LaunchedEffect(upcomingPosters) {
+        val loader = SingletonImageLoader.get(context)
+        upcomingPosters.forEach { url ->
+            loader.enqueue(ImageRequest.Builder(context).data(url).build())
+        }
+    }
+
     BackHandler { actions.goBackFrom(state.stage) }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -135,7 +147,7 @@ private fun Deck(state: PickUiState, actions: PickActions) {
     // Whatever the remote rests on below the chips: the card, or what there is to press when there is none.
     val table = remember { FocusRequester() }
     val chosenSource = remember { FocusRequester() }
-    val allCategories = remember { FocusRequester() }
+    val allGenres = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
     // Whether the viewer went up to the chips, and not merely whether the remote is on one. Android hands it to
@@ -158,7 +170,7 @@ private fun Deck(state: PickUiState, actions: PickActions) {
             TvPickChips(
                 state = state,
                 chosenSource = chosenSource,
-                allCategories = allCategories,
+                allGenres = allGenres,
                 onShow = actions.onShow,
                 onDrawFrom = actions.onDrawFrom,
                 onOpenList = { isListOpen = true },
@@ -187,17 +199,17 @@ private fun Deck(state: PickUiState, actions: PickActions) {
         }
 
         if (isListOpen) {
-            TvCategoryPanel(
+            TvGenrePanel(
                 state = state,
-                onChoose = { title ->
+                onChoose = { genre ->
                     isListOpen = false
-                    actions.onDrawFrom(PickFrom.OneCategory(title))
+                    actions.onDrawFrom(PickFrom.OneGenre(genre))
                     // Not the card: it belongs to the deck being cleared away, and the next one is not dealt yet.
                     scope.launch { chosenSource.insistOnFocus() }
                 },
                 onClose = {
                     isListOpen = false
-                    scope.launch { allCategories.insistOnFocus() }
+                    scope.launch { allGenres.insistOnFocus() }
                 },
             )
         }
@@ -322,6 +334,7 @@ private fun KeyEvent.handledBy(hands: Hands): Boolean {
     return true
 }
 
+private const val POSTER_PREFETCH_COUNT = 3
 private val COLUMN_GAP = 28.dp
 private val WORDS_MAX_WIDTH = 400.dp
 

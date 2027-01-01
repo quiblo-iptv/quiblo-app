@@ -10,7 +10,7 @@ import { releaseYearIn } from '../core/titles'
 import { useAmbientSink } from './artwork'
 import { monthLabel, monthOf, watchedNote } from './dates'
 import { shelf } from './home'
-import { useClock, useLibrary, useTopics } from './hooks'
+import { useLibrary, useTopics } from './hooks'
 import type { Section } from './lists'
 import { Column, Row, useExtent } from './lists'
 import { useNavigation } from './navigation'
@@ -30,8 +30,8 @@ interface Filter {
 
 const START: Filter = { list: 'favourites', kind: null }
 
-/** What a list can be narrowed to. A channel has no end, so nobody has seen one. */
-const KINDS: Readonly<Record<List, readonly MediaKind[]>> = { favourites: ['VOD', 'SERIES', 'LIVE'], watched: ['VOD', 'SERIES'] }
+/** My List is VOD-only (Movies and Series). Live channels have their own Live section. */
+const KINDS: Readonly<Record<List, readonly MediaKind[]>> = { favourites: ['VOD', 'SERIES'], watched: ['VOD', 'SERIES'] }
 const LABELS: Readonly<Record<MediaKind, StringId>> = { LIVE: 'media_kind_live', VOD: 'media_kind_movies', SERIES: 'media_kind_series' }
 const LIST_LEAD = 16
 const ROOM_FOR_ROWS = 340
@@ -101,9 +101,8 @@ export function MyListTab() {
 }
 
 /** What an empty list says: how something gets onto it. */
-function emptyText({ list, kind }: Filter): StringId {
-  if (list === 'watched') return 'my_list_watched_empty'
-  return kind === 'LIVE' ? 'my_list_channels_empty' : 'my_list_favourites_empty'
+function emptyText({ list }: Filter): StringId {
+  return list === 'watched' ? 'my_list_watched_empty' : 'my_list_favourites_empty'
 }
 
 interface Group {
@@ -112,10 +111,15 @@ interface Group {
   readonly channels: readonly Channel[]
 }
 
-/** Favourites by what they are. What has been seen by when, the latest first, as it arrives. */
+/** Favourites by what they are (Movies and Series). What has been seen by when, the latest first, as it arrives. */
 export function groupsOf({ catalogue, seen }: Library, { list, kind }: Filter, now: number): readonly Group[] {
   if (list === 'favourites') {
-    const all = catalogue.favourites()
+    const seenKeys = new Set<string>()
+    const all = catalogue.favourites().filter((it) => {
+      if (it.kind === 'LIVE' || seenKeys.has(it.key)) return false
+      seenKeys.add(it.key)
+      return true
+    })
     return KINDS.favourites.flatMap((each) => {
       const channels = kind === null || kind === each ? all.filter((it) => it.kind === each) : []
       return channels.length ? [{ key: each, title: t(LABELS[each]), channels }] : []
@@ -123,7 +127,7 @@ export function groupsOf({ catalogue, seen }: Library, { list, kind }: Filter, n
   }
   const months = new Map<number, { title: string; channels: Channel[] }>()
   for (const { channel, at } of seen.list()) {
-    if (kind !== null && kind !== channel.kind) continue
+    if (channel.kind === 'LIVE' || (kind !== null && kind !== channel.kind)) continue
     const held = months.get(monthOf(at))
     if (held) held.channels.push(channel)
     else months.set(monthOf(at), { title: monthLabel(at, now), channels: [channel] })
@@ -134,23 +138,8 @@ export function groupsOf({ catalogue, seen }: Library, { list, kind }: Filter, n
 /** One thing kept, with a line about what its list is about, and the other list's mark when it is on that too. */
 function Kept({ channel, list, width, onPress }: { channel: Channel; list: List; width: number; onPress: () => void }) {
   const { catalogue, seen } = useLibrary()
-  const onNow = useOnNow(channel)
-  const at = channel.kind === 'LIVE' ? null : seen.at(channel)
+  const at = seen.at(channel)
   const mark = list === 'watched' ? catalogue.isFavourite(channel) && 'favourite' : at !== null && 'seen'
-  const caption = list === 'watched' ? at !== null && watchedNote(at)
-    : channel.kind === 'LIVE' ? onNow : releaseYearIn(channel.name)?.toString()
+  const caption = list === 'watched' ? at !== null && watchedNote(at) : releaseYearIn(channel.name)?.toString()
   return <Poster tile={tileOf(channel)} width={width} onPress={onPress} caption={caption || null} showCaption mark={mark || null} />
-}
-
-/**
- * What a favourite channel is showing. Asked for here, where the catalogue does not ask: this list shows it, and is as
- * long as somebody made it by hand.
- */
-function useOnNow(channel: Channel): string | null {
-  const { guide } = useLibrary()
-  const isLive = channel.kind === 'LIVE'
-  useTopics(...(isLive ? ['guide' as const] : []))
-  const now = useClock(30_000)
-  useEffect(() => { if (isLive) void guide.refresh(channel) }, [channel.key])
-  return isLive ? guide.nowNext(channel).find((it) => it.start <= now && now < it.end)?.title ?? null : null
 }

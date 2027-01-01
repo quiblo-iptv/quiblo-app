@@ -70,7 +70,6 @@ val browseModule: Module = module {
     viewModel {
         PickViewModel(
             sourceRepository = get(),
-            categoryRepository = get(),
             picks = get(),
             recommendations = get(),
             metadataRepository = get(),

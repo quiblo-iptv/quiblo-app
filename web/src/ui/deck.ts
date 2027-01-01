@@ -5,7 +5,6 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { PickCard, PickFrom } from '../core/library'
-import type { Category } from '../core/model'
 import { useLibrary, useTopics } from './hooks'
 import type { PickKind } from './navigation'
 
@@ -13,7 +12,7 @@ import type { PickKind } from './navigation'
 export interface Deck {
   readonly kind: PickKind
   readonly from: PickFrom
-  readonly categories: readonly Category[]
+  readonly genres: readonly string[]
   /** What can be drawn from without opening the whole list. */
   readonly shortcuts: readonly PickFrom[]
   /** What is still to be answered, the top card first. */
@@ -38,26 +37,32 @@ export interface Deck {
 export const PICKS_WANTED = 3
 /** Another hand is dealt when fewer than this are left: a large catalogue takes a moment to read. */
 const IN_HAND = 8
-/** The two categories this viewer put first when they arranged them. */
-const SHORTCUTS = 2
+/** The top three genres available for this kind. */
+const SHORTCUTS = 3
 export const QUIBLO: PickFrom = { deck: 'QUIBLO' }
 const ANYTHING: PickFrom = { deck: 'ANYTHING' }
 
 export const isSameDeck = (a: PickFrom, b: PickFrom) =>
-  a.deck === b.deck && (a.deck !== 'CATEGORY' || b.deck !== 'CATEGORY' || a.title === b.title)
+  a.deck === b.deck && (a.deck !== 'GENRE' || b.deck !== 'GENRE' || a.genre === b.genre)
 
 /** What was asked for. One that is made anew is the same question, dealt again. */
 interface Game { readonly kind: PickKind; readonly from: PickFrom }
 interface Pile { readonly of: Game; readonly cards: readonly PickCard[]; readonly isOver: boolean }
 
 export function useDeck(opened: PickKind): Deck {
-  const { catalogue, picks } = useLibrary()
+  const { picks } = useLibrary()
   useTopics('picks', 'watched', 'titles', 'catalogue', 'categories', 'settings', 'profiles')
   const [game, setGame] = useState<Game>({ kind: opened, from: QUIBLO })
-  const [dealt, setDealt] = useState<Pile>({ of: game, cards: [], isOver: false })
+  const [dealt, setDealt] = useState<Pile>(() => {
+    const cached = picks.cachedDeck(opened, QUIBLO)
+    return { of: game, cards: cached?.cards ?? [], isOver: cached?.isOver ?? false }
+  })
   const [tonight, setTonight] = useState<PickCard | null>(null)
   const { kind, from } = game
-  const pile: Pile = dealt.of === game ? dealt : { of: game, cards: [], isOver: false }
+  const cachedForGame = dealt.of === game ? null : picks.cachedDeck(kind, from)
+  const pile: Pile = dealt.of === game
+    ? dealt
+    : { of: game, cards: cachedForGame?.cards ?? [], isOver: cachedForGame?.isOver ?? false }
   const cards = picks.open(pile.cards)
   const answers = picks.answers(kind)
   const wanted = picks.wanted(kind).slice(0, PICKS_WANTED)
@@ -70,7 +75,13 @@ export function useDeck(opened: PickKind): Deck {
     const lay = (more: readonly PickCard[]) => {
       if (dealing.current !== game) return
       dealing.current = null
-      setDealt((held) => ({ of: game, cards: [...(held.of === game ? held.cards : []), ...more], isOver: !more.length }))
+      setDealt((held) => {
+        const base = held.of === game ? held.cards : (picks.cachedDeck(kind, from)?.cards ?? [])
+        const nextCards = [...base, ...more]
+        const nextOver = !more.length
+        picks.rememberDeck(kind, from, nextCards, nextOver)
+        return { of: game, cards: nextCards, isOver: nextOver }
+      })
     }
     picks.deal(kind, from, [...pile.cards, ...answers.map((it) => it.card)]).then(lay, () => lay([]))
   })
@@ -79,16 +90,16 @@ export function useDeck(opened: PickKind): Deck {
     setTonight(null)
     setGame({ kind, from })
   }
-  const categories = catalogue.categories(kind).filter((it) => it.itemCount > 0)
+  const genres = picks.genres(kind)
   const shortcuts: PickFrom[] = [QUIBLO, ANYTHING]
-  for (const { title } of categories.slice(0, SHORTCUTS)) shortcuts.push({ deck: 'CATEGORY', title })
+  for (const genre of genres.slice(0, SHORTCUTS)) shortcuts.push({ deck: 'GENRE', genre })
   // The one chosen out of the list joins them, or nothing on the screen would say where the cards come from.
   if (!shortcuts.some((it) => isSameDeck(it, from))) shortcuts.push(from)
   return {
-    kind, from, categories, shortcuts, cards, wanted, tonight,
+    kind, from, genres, shortcuts, cards, wanted, tonight,
     hasRefusals: answers.some((it) => !it.isWanted),
     isDealing: !cards.length && !pile.isOver,
-    // The other kind, from the beginning: a category of films says nothing about series.
+    // The other kind, from the beginning: a genre of films is reset when switching kinds.
     show: (other) => {
       setTonight(null)
       setGame({ kind: other, from: QUIBLO })
@@ -98,7 +109,11 @@ export function useDeck(opened: PickKind): Deck {
     // Back on top whatever it was drawn from. From three yeses it is the third, which makes this the way back.
     undo: () => {
       const taken = picks.takeBack(kind)
-      if (taken) setDealt({ ...pile, cards: [taken, ...pile.cards.filter((it) => it.channel.key !== taken.channel.key)] })
+      if (taken) {
+        const nextCards = [taken, ...pile.cards.filter((it) => it.channel.key !== taken.channel.key)]
+        picks.rememberDeck(kind, from, nextCards, pile.isOver)
+        setDealt({ ...pile, cards: nextCards })
+      }
     },
     choose: setTonight,
     showAgain: () => {

@@ -239,7 +239,10 @@ class SeriesDetailViewModel(
      * *Continue watching* — happens on a screen the viewer is not looking at.
      */
     fun toggleWatched() {
-        val channel = (_uiState.value as? SeriesDetailUiState.Success)?.channel ?: return
+        val current = _uiState.value as? SeriesDetailUiState.Success ?: return
+        val channel = current.channel
+        val optimisticAt = if (current.watchedAtEpochMillis == null) System.currentTimeMillis() else null
+        update { it.copy(watchedAtEpochMillis = optimisticAt) }
         viewModelScope.launch {
             val change = watched.toggle(channel)
             update { it.copy(watchedChange = change) }
@@ -248,7 +251,8 @@ class SeriesDetailViewModel(
 
     fun undoWatched() {
         val change = (_uiState.value as? SeriesDetailUiState.Success)?.watchedChange ?: return
-        dismissWatchedChange()
+        val restoredAt = if (change.isSeenNow) null else change.removed.maxOfOrNull { it.watchedAtEpochMillis }
+        update { it.copy(watchedChange = null, watchedAtEpochMillis = restoredAt) }
         viewModelScope.launch { watched.undo(change) }
     }
 

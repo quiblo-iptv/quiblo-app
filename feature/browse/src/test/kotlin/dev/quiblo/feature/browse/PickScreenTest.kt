@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
 import dev.quiblo.core.data.PickReason
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.TitleMetadata
@@ -76,7 +75,7 @@ class PickScreenTest {
             isLoading = false,
             hasSource = true,
             cards = (1L..5L).map { card(it) },
-            categories = listOf("Drama", "Crime", "Comedy").map { Category(0L, 1L, it, itemCount = 5) },
+            genres = listOf("Drama", "Crime", "Comedy", "Horror"),
         ),
     )
 
@@ -135,16 +134,16 @@ class PickScreenTest {
     }
 
     @Test
-    fun `any category can be drawn from, and the one in use is on the row`() {
+    fun `any genre can be drawn from, and the one in use is on the row`() {
         show()
         compose.onNodeWithText("Quiblo suggests").assertIsSelected()
-        compose.onNodeWithText("All categories…").performScrollTo().performClick()
-        compose.onNodeWithText("Comedy").performClick()
-        assertEquals(listOf("from ${PickFrom.OneCategory("Comedy")}"), done)
+        compose.onNodeWithText("All genres…").performScrollTo().performClick()
+        compose.onNodeWithText("Horror").performClick()
+        assertEquals(listOf("from ${PickFrom.OneGenre("Horror")}"), done)
 
-        state = state.copy(from = PickFrom.OneCategory("Comedy"))
+        state = state.copy(from = PickFrom.OneGenre("Horror"))
         compose.waitForIdle()
-        compose.onNode(hasText("Comedy") and isATab()).assertIsSelected()
+        compose.onNode(hasText("Horror") and isATab()).performScrollTo().assertIsSelected()
     }
 
     @Test
@@ -198,7 +197,7 @@ class PickScreenTest {
 
     @Test
     fun `an empty deck says whether anything was turned down`() {
-        state = state.copy(cards = emptyList(), from = PickFrom.OneCategory("Drama"))
+        state = state.copy(cards = emptyList(), from = PickFrom.OneGenre("Drama"))
         show()
         compose.onNodeWithText("Nothing new here").assertIsDisplayed()
         compose.onNodeWithText("Show them again").assertDoesNotExist()

@@ -77,7 +77,7 @@ import dev.quiblo.feature.browse.R as BrowseR
 internal fun TvPickChips(
     state: PickUiState,
     chosenSource: FocusRequester,
-    allCategories: FocusRequester,
+    allGenres: FocusRequester,
     onShow: (MediaKind) -> Unit,
     onDrawFrom: (PickFrom) -> Unit,
     onOpenList: () -> Unit,
@@ -122,29 +122,29 @@ internal fun TvPickChips(
         ) {
             state.shortcuts.forEach { from ->
                 TvChip(
-                    label = from.label(state.categories),
+                    label = from.label(),
                     isSelected = from == state.from,
                     onClick = { onDrawFrom(from) },
                     modifier = if (from == state.from) Modifier.focusRequester(chosenSource) else Modifier,
                 )
             }
-            if (state.categories.isNotEmpty()) {
+            if (state.genres.isNotEmpty()) {
                 TvChip(
-                    label = stringResource(BrowseR.string.pick_all_categories),
+                    label = stringResource(BrowseR.string.pick_all_genres),
                     isSelected = false,
                     onClick = onOpenList,
-                    modifier = Modifier.focusRequester(allCategories),
+                    modifier = Modifier.focusRequester(allGenres),
                 )
             }
         }
     }
 }
 
-/** Every category, down the left of the screen, over a deck that waits. */
+/** Every genre, down the left of the screen, over a deck that waits. */
 @Composable
-internal fun TvCategoryPanel(state: PickUiState, onChoose: (String) -> Unit, onClose: () -> Unit) {
-    val chosen = (state.from as? PickFrom.OneCategory)?.title
-    val opening = remember { state.categories.indexOfFirst { it.title == chosen }.coerceAtLeast(0) }
+internal fun TvGenrePanel(state: PickUiState, onChoose: (String) -> Unit, onClose: () -> Unit) {
+    val chosen = (state.from as? PickFrom.OneGenre)?.genre
+    val opening = remember { state.genres.indexOfFirst { it == chosen }.coerceAtLeast(0) }
     val openingRow = remember { FocusRequester() }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = opening)
 
@@ -176,7 +176,7 @@ internal fun TvCategoryPanel(state: PickUiState, onChoose: (String) -> Unit, onC
                 },
         ) {
             Text(
-                text = stringResource(BrowseR.string.pick_categories),
+                text = stringResource(BrowseR.string.pick_genres),
                 color = Color.White,
                 fontFamily = QuibloDisplayFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -184,10 +184,10 @@ internal fun TvCategoryPanel(state: PickUiState, onChoose: (String) -> Unit, onC
                 modifier = Modifier.padding(bottom = 12.dp),
             )
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(state.categories, key = { _, category -> category.title }) { index, category ->
+                itemsIndexed(state.genres, key = { _, genre -> genre }) { index, genre ->
                     TvFocusRow(
-                        label = PickFrom.OneCategory(category.title).label(state.categories),
-                        onClick = { onChoose(category.title) },
+                        label = genre,
+                        onClick = { onChoose(genre) },
                         modifier = if (index == opening) Modifier.focusRequester(openingRow) else Modifier,
                     )
                 }

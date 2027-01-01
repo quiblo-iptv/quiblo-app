@@ -67,21 +67,17 @@ data class MyListFilter(
     val kind: MediaKind? = null,
     val query: String = "",
 ) {
-    /** What the list can be narrowed to. A channel has no end, so nobody has seen one. */
+    /** What the list can be narrowed to: on-demand films and series only (live channels live on the Live tab). */
     val kinds: List<MediaKind>
-        get() = when (section) {
-            MyListSection.FAVOURITES -> listOf(MediaKind.VOD, MediaKind.SERIES, MediaKind.LIVE)
-            MyListSection.WATCHED -> listOf(MediaKind.VOD, MediaKind.SERIES)
-        }
+        get() = listOf(MediaKind.VOD, MediaKind.SERIES)
 }
 
 /** What an empty list says: how something gets onto it. */
 @get:StringRes
 val MyListFilter.emptyTextRes: Int
-    get() = when {
-        section == MyListSection.WATCHED -> R.string.my_list_watched_empty
-        kind == MediaKind.LIVE -> R.string.my_list_channels_empty
-        else -> R.string.my_list_favourites_empty
+    get() = when (section) {
+        MyListSection.WATCHED -> R.string.my_list_watched_empty
+        MyListSection.FAVOURITES -> R.string.my_list_favourites_empty
     }
 
 /** One thing kept. */
@@ -216,29 +212,32 @@ class MyListViewModel(
     private fun favourites(sourceId: Long, query: String): Flow<List<MyListTile>> = combine(
         channelRepository.observeFavorites(sourceId, query),
         watched.observeAll(),
-        guide.observeNowPlaying(sourceId),
-    ) { channels, seen, nowPlaying ->
-        channels.map { channel -> channel.asFavourite(seen, nowPlaying[channel.stableKey]) }
+    ) { channels, seen ->
+        channels
+            .filter { it.kind != MediaKind.LIVE }
+            .distinctBy { it.stableKey }
+            .map { channel -> channel.asFavourite(seen) }
     }
 
-    private fun Channel.asFavourite(seen: WatchedTitles, onNow: Programme?): MyListTile = MyListTile(
+    private fun Channel.asFavourite(seen: WatchedTitles): MyListTile = MyListTile(
         channel = this,
-        watchedAtEpochMillis = if (kind == MediaKind.LIVE) null else seen.find(this)?.watchedAtEpochMillis,
-        note = when (kind) {
-            MediaKind.LIVE -> onNow?.let(MyListNote::OnNow)
-            MediaKind.VOD, MediaKind.SERIES -> name.releaseYear()?.let(MyListNote::Year)
-        },
+        watchedAtEpochMillis = seen.find(this)?.watchedAtEpochMillis,
+        note = name.releaseYear()?.let(MyListNote::Year),
     )
 
     private fun seen(sourceId: Long, query: String): Flow<List<MyListTile>> =
         watched.observeList(sourceId).map { titles ->
-            titles.filter { it.channel.name.contains(query.trim(), ignoreCase = true) }.map {
-                MyListTile(
-                    channel = it.channel,
-                    watchedAtEpochMillis = it.watchedAtEpochMillis,
-                    note = MyListNote.Seen(it.watchedAtEpochMillis),
-                )
-            }
+            val trimmed = query.trim()
+            titles
+                .filter { it.channel.kind != MediaKind.LIVE }
+                .filter { trimmed.isEmpty() || it.channel.name.contains(trimmed, ignoreCase = true) }
+                .map {
+                    MyListTile(
+                        channel = it.channel,
+                        watchedAtEpochMillis = it.watchedAtEpochMillis,
+                        note = MyListNote.Seen(it.watchedAtEpochMillis),
+                    )
+                }
         }
 
     /** Favourites by what they are; what has been seen by when, latest first, as it arrives. */

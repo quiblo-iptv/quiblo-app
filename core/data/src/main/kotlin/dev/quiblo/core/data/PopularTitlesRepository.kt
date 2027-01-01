@@ -26,6 +26,7 @@ import dev.quiblo.core.model.Profile
 import dev.quiblo.source.tmdb.PopularTitle
 import dev.quiblo.source.tmdb.TmdbClient
 import dev.quiblo.source.tmdb.TmdbPopular
+import dev.quiblo.source.tmdb.titleIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -104,41 +105,57 @@ class PopularTitlesRepository(
         val held = dao.all()
         if (held.isEmpty()) return emptyList()
 
-        // Hidden categories are included. This row is about what a provider carries, and a
-        // viewer who has tidied a category out of their browse list has not said the films in
-        // it stopped existing — the script filter is the setting that speaks to that.
-        //
-        // That filter is applied where these ids become rows, in `ChannelRepository.channelsByIds`,
-        // and not here: this stage has cleaned titles rather than catalogue rows, and the mask
-        // lives on the row. It runs *after* [perKind] is taken, so hiding a writing system can
-        // leave the row shorter than the cap. That is the honest order — the alternative is
-        // reaching further down TMDB's list to backfill places a hidden title vacated, which
-        // would make the filter change which titles are popular.
-        // Every category, so no profile: with `includeHidden` on, nothing is filtered by whose
-        // hiding it is and there is nobody to ask about.
-        val titles = channelDao.titlesForMetadata(sourceId, includeHidden = true, profileId = Profile.NONE_ID)
+        val topByKind = KIND_ORDER.associateWith { kind ->
+            held.asSequence()
+                .filter { it.kind == kind.name }
+                .sortedBy { it.rank }
+                // Taken by rank, before the match rather than after it. TMDB's top ten is the
+                // top ten whatever one provider happens to stock, and reaching down to
+                // eleventh place to fill a gap left by a title the viewer cannot play would
+                // publish a ranking nobody measured.
+                .take(perKind)
+                .toList()
+        }
+
+        // Fast indexed lookup for the ~10-20 popular titles rather than scanning 60,000 catalogue rows.
+        val matchedRows = KIND_ORDER.flatMap { kind ->
+            val searchTitles = topByKind[kind].orEmpty()
+                .map { it.title.titleIdentity().searchTitle }
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (searchTitles.isEmpty()) {
+                emptyList()
+            } else {
+                channelDao.findAllBySearchTitles(Profile.NONE_ID, sourceId, kind.name, searchTitles)
+                    .map { row ->
+                        dev.quiblo.core.database.dao.ChannelTitle(
+                            id = row.channel.id,
+                            name = row.channel.name,
+                            kind = row.channel.kind,
+                            groupTitle = row.channel.groupTitle,
+                            searchTitle = row.channel.searchTitle,
+                            identityYear = row.channel.identityYear,
+                            scriptMask = row.channel.scriptMask,
+                        )
+                    }
+            }
+        }
+        val titles = matchedRows.ifEmpty {
+            channelDao.titlesForMetadata(sourceId, includeHidden = true, profileId = Profile.NONE_ID)
+        }
 
         return withContext(matchDispatcher) {
             val index = CatalogueIndex(titles)
             KIND_ORDER.flatMap { kind ->
-                held.asSequence()
-                    .filter { it.kind == kind.name }
-                    .sortedBy { it.rank }
-                    // Taken by rank, before the match rather than after it. TMDB's top ten is the
-                    // top ten whatever one provider happens to stock, and reaching down to
-                    // eleventh place to fill a gap left by a title the viewer cannot play would
-                    // publish a ranking nobody measured.
-                    .take(perKind)
-                    .map { row ->
-                        PopularEntry(
-                            rank = row.rank,
-                            kind = kind,
-                            channelId = index.find(row.title, row.year, kind),
-                            title = row.title,
-                            posterUrl = TmdbClient.toHighResTmdbUrl(row.posterUrl, isBackdrop = false),
-                        )
-                    }
-                    .toList()
+                topByKind[kind].orEmpty().map { row ->
+                    PopularEntry(
+                        rank = row.rank,
+                        kind = kind,
+                        channelId = index.find(row.title, row.year, kind),
+                        title = row.title,
+                        posterUrl = TmdbClient.toHighResTmdbUrl(row.posterUrl, isBackdrop = false),
+                    )
+                }
             }
         }
     }

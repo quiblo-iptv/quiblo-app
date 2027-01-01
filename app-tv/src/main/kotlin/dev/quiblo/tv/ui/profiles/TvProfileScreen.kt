@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,54 +127,64 @@ fun TvProfileScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = stringResource(
-                if (state.isFirstRun) R.string.tv_profile_welcome else R.string.tv_profile_who,
-            ),
-            color = Color.White,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-
-        Text(
-            text = stringResource(R.string.tv_profile_detail),
-            color = Color.White.copy(alpha = 0.55f),
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp, bottom = 28.dp),
-        )
-
-        val beingEdited = editing
-        if (isAdding) {
-            AddProfile(
-                onAdd = { name, avatar ->
-                    viewModel.addAndSelect(name, avatar)
-                    isAdding = false
-                },
-                onCancel = { isAdding = false },
-            )
-        } else if (beingEdited != null) {
-            TvEditProfile(
-                profile = beingEdited,
-                onSave = { name, avatar ->
-                    if (name.trim() != beingEdited.name) viewModel.rename(beingEdited, name)
-                    if (avatar != beingEdited.avatar) viewModel.setAvatar(beingEdited, avatar)
-                    editing = null
-                },
-                onDelete = {
-                    viewModel.delete(beingEdited)
-                    editing = null
-                },
-                onCancel = { editing = null },
+        if (state.isLoading) {
+            CircularProgressIndicator(color = Color.White)
+            Text(
+                text = stringResource(R.string.tv_profile_loading),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 16.dp),
             )
         } else {
-            Chooser(
-                profiles = state.profiles,
-                onSelect = viewModel::select,
-                onEdit = { editing = it },
-                onAdd = { isAdding = true },
-                onGuest = { viewModel.startGuest(guestName) },
+            Text(
+                text = stringResource(
+                    if (state.isFirstRun) R.string.tv_profile_welcome else R.string.tv_profile_who,
+                ),
+                color = Color.White,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.SemiBold,
             )
+
+            Text(
+                text = stringResource(R.string.tv_profile_detail),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, bottom = 28.dp),
+            )
+
+            val beingEdited = editing
+            if (isAdding) {
+                AddProfile(
+                    onAdd = { name, avatar ->
+                        viewModel.addAndSelect(name, avatar)
+                        isAdding = false
+                    },
+                    onCancel = { isAdding = false },
+                )
+            } else if (beingEdited != null) {
+                TvEditProfile(
+                    profile = beingEdited,
+                    onSave = { name, avatar ->
+                        if (name.trim() != beingEdited.name) viewModel.rename(beingEdited, name)
+                        if (avatar != beingEdited.avatar) viewModel.setAvatar(beingEdited, avatar)
+                        editing = null
+                    },
+                    onDelete = {
+                        viewModel.delete(beingEdited)
+                        editing = null
+                    },
+                    onCancel = { editing = null },
+                )
+            } else {
+                Chooser(
+                    profiles = state.profiles,
+                    onSelect = viewModel::select,
+                    onEdit = { editing = it },
+                    onAdd = { isAdding = true },
+                    onGuest = { viewModel.startGuest(guestName) },
+                )
+            }
         }
     }
 }

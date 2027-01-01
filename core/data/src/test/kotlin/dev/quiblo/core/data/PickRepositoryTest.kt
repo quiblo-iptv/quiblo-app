@@ -18,8 +18,13 @@
 
 package dev.quiblo.core.data
 
+import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
+import dev.quiblo.core.common.TitleScript
+import dev.quiblo.core.common.toMask
 import dev.quiblo.core.database.dao.ChannelDao
-import dev.quiblo.core.database.dao.ChannelTitle
+import dev.quiblo.core.database.dao.ChannelWithFavorite
+import dev.quiblo.core.database.dao.TitleMetadataDao
+import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
@@ -31,17 +36,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
-/** What the deck may and may not hold, and what it remembers (`FEAT-055`). */
+/** What the deck may and may not hold, genres, deck caching, and what it remembers (`FEAT-055`). */
 class PickRepositoryTest {
 
     private val channelDao: ChannelDao = mockk()
+    private val titleMetadataDao: TitleMetadataDao = mockk()
     private val channels: ChannelRepository = mockk()
     private val recommendations: RecommendationRepository = mockk()
     private val popularTitles: PopularTitlesRepository = mockk()
+    private val hiddenScripts = MutableStateFlow<Set<TitleScript>>(emptySet())
 
     private val viewer = MutableStateFlow<Profile?>(Profile(id = 1L, name = "Test"))
     private val profiles: ProfileRepository = mockk<ProfileRepository>().apply {
@@ -57,18 +66,80 @@ class PickRepositoryTest {
         recommendations = recommendations,
         popularTitles = popularTitles,
         profiles = profiles,
+        titleMetadataDao = titleMetadataDao,
+        hiddenScripts = hiddenScripts,
         matchDispatcher = Dispatchers.Unconfined,
         random = Random(seed = 7),
         now = { clock },
     )
 
     /** Titles the provider lists, and nothing said about any of them. */
-    private fun catalogue(vararg films: Channel, unreadable: Set<Long> = emptySet()) {
-        coEvery { channelDao.titlesForMetadata(SOURCE_ID, includeHidden = false, profileId = any()) } returns
-            films.map { ChannelTitle(id = it.id, name = it.name, kind = it.kind.name, groupTitle = it.groupTitle) }
+    private fun catalogue(
+        vararg films: Channel,
+        unreadable: Set<Long> = emptySet(),
+        metadataGenres: Map<Long, List<String>> = emptyMap(),
+        hiddenIds: Set<Long> = emptySet(),
+    ) {
+        val visible = films.filter { it.id !in hiddenIds }
+        val rows = visible.map { ch ->
+            ChannelWithFavorite(
+                channel = ChannelEntity(
+                    id = ch.id,
+                    sourceId = ch.sourceId,
+                    stableKey = ch.stableKey,
+                    name = ch.name,
+                    streamUrl = ch.streamUrl,
+                    kind = ch.kind.name,
+                    groupTitle = ch.groupTitle,
+                    scriptMask = if (ch.id in unreadable) setOf(TitleScript.ARABIC).toMask() else SCRIPT_MASK_UNKNOWN,
+                ),
+                isFavorite = ch.isFavorite,
+            )
+        }
+        coEvery { channelDao.sampleRandom(any(), SOURCE_ID, any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val hiddenMask = arg<Int>(3)
+            val limit = arg<Int>(5)
+            rows.filter {
+                it.channel.kind == kind &&
+                    (it.channel.scriptMask == SCRIPT_MASK_UNKNOWN || (hiddenMask and it.channel.scriptMask) == 0)
+            }.take(limit)
+        }
+        coEvery { channelDao.sampleRandomByGenre(any(), SOURCE_ID, any(), any(), any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val genre = arg<String>(3)
+            val altGenre = arg<String>(4)
+            val limit = arg<Int>(7)
+            rows.filter { row ->
+                val genres = metadataGenres[row.channel.id].orEmpty()
+                row.channel.kind == kind && (genre in genres || (altGenre.isNotEmpty() && altGenre in genres))
+            }.take(limit)
+        }
+        coEvery { channelDao.sampleRandomByGroupKeyword(any(), SOURCE_ID, any(), any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val keyword = arg<String>(3)
+            val limit = arg<Int>(6)
+            rows.filter {
+                it.channel.kind == kind && it.channel.groupTitle.contains(keyword, ignoreCase = true)
+            }.take(limit)
+        }
+        coEvery { channelDao.distinctGroupTitlesForKind(SOURCE_ID, any(), any()) } answers {
+            val kind = secondArg<String>()
+            visible.filter { it.kind.name == kind }.map { it.groupTitle }.distinct()
+        }
+        coEvery { channelDao.visibleIds(any(), any()) } answers {
+            val ids = secondArg<List<Long>>()
+            val visibleIds = visible.map { it.id }.toSet()
+            ids.filter { it in visibleIds }
+        }
+        coEvery { titleMetadataDao.genresForKind(any()) } answers {
+            val kind = firstArg<String>()
+            visible.filter { it.kind.name == kind }
+                .mapNotNull { metadataGenres[it.id]?.joinToString("\n") }
+        }
         coEvery { channels.channelsByIds(any()) } answers {
             val wanted = firstArg<List<Long>>()
-            films.filter { it.id in wanted && it.id !in unreadable }
+            visible.filter { it.id in wanted && it.id !in unreadable }
         }
         answeredFor()
         liked()
@@ -81,7 +152,7 @@ class PickRepositoryTest {
     }
 
     private fun liked(vararg ids: Long) {
-        coEvery { recommendations.suggestions(any(), any(), any(), any(), any()) } returns
+        coEvery { recommendations.suggestions(any(), any(), any(), any(), any(), any()) } returns
             ids.map { Suggestion(it, MediaKind.VOD, "low tide") }
     }
 
@@ -106,13 +177,28 @@ class PickRepositoryTest {
     }
 
     @Test
-    fun `a category deck holds that category and says so`() = runTest {
-        catalogue(film(1, "Alpha", group = "Drama"), film(2, "Bravo", group = "Comedy"))
+    fun `a genre deck uses movie metadata genres and falls back to clean genre keywords`() = runTest {
+        catalogue(
+            film(1, "Alpha", group = "EN | Drama Movies"),
+            film(2, "Bravo", group = "UK - Horror 4K"),
+            film(3, "Charlie", group = "Provider Misc"),
+            metadataGenres = mapOf(3L to listOf("Science Fiction", "Action")),
+        )
 
-        val cards = deal(PickFrom.OneCategory("Comedy"))
+        val genres = repository.availableGenres(SOURCE_ID, MediaKind.VOD)
+        assertTrue("Action" in genres)
+        assertTrue("Sci-Fi" in genres)
+        assertTrue("Horror" in genres)
+        assertTrue("Drama" in genres)
+        assertTrue(genres.none { "EN |" in it || "Provider" in it })
 
-        assertEquals(listOf(2L), cards.ids)
-        assertEquals(PickReason.FromCategory("Comedy"), cards.single().reason)
+        val sciFi = deal(PickFrom.OneGenre("Sci-Fi"))
+        assertEquals(listOf(3L), sciFi.ids)
+        assertEquals(PickReason.FromGenre("Sci-Fi"), sciFi.single().reason)
+
+        val horror = deal(PickFrom.OneGenre("Horror"))
+        assertEquals(listOf(2L), horror.ids)
+        assertEquals(PickReason.FromGenre("Horror"), horror.single().reason)
     }
 
     @Test
@@ -122,9 +208,9 @@ class PickRepositoryTest {
         assertEquals(1, deal(PickFrom.Anything).size)
     }
 
-    /** A hidden writing system comes back as nothing, and on some playlists that is most of them. */
     @Test
-    fun `what cannot be read is passed over, however much of it there is`() = runTest {
+    fun `what cannot be read is filtered out by script mask`() = runTest {
+        hiddenScripts.value = setOf(TitleScript.ARABIC)
         val films = (1L..400L).map { film(it, "Film number $it") }
         catalogue(*films.toTypedArray(), unreadable = (1L..395L).toSet())
 
@@ -162,12 +248,29 @@ class PickRepositoryTest {
     fun `a popular title is not dealt when it was seen, is put away, or is the other kind`() = runTest {
         catalogue(film(1, "Alpha"), film(2, "Bravo"))
         answeredFor("Alpha")
-        // 9 is in a category this viewer has hidden, so the catalogue was never told of it.
+        // 9 is in a category this viewer has hidden, so visibleIds never returns it.
         popular(1, 9)
         assertTrue(deal(PickFrom.Quiblo).none { it.reason == PickReason.PopularNow })
 
         popular(2, kind = MediaKind.SERIES)
         assertTrue(deal(PickFrom.Quiblo).none { it.reason == PickReason.PopularNow })
+    }
+
+    @Test
+    fun `dealt decks are cached for the evening and cleared on startOver or forgetRefusals`() {
+        val alpha = PickCard(film(1, "Alpha"), PickReason.AtRandom)
+        repository.rememberDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo, listOf(alpha), isOver = false)
+
+        val cached = repository.cachedDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo)
+        assertNotNull(cached)
+        assertEquals(listOf(alpha), cached?.cards)
+
+        repository.forgetRefusals(SOURCE_ID, MediaKind.VOD)
+        assertNull(repository.cachedDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo))
+
+        repository.rememberDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo, listOf(alpha), isOver = false)
+        clock += 13 * 60 * 60 * 1000L
+        assertNull(repository.cachedDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo))
     }
 
     @Test

@@ -360,10 +360,12 @@ class TmdbClient(
 
     companion object {
         const val BASE_URL = "https://api.themoviedb.org/3"
-        const val IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w780"
 
-        /** High-res for hero backdrops on TV screens. */
-        const val BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/original"
+        /** Sized for poster cards on phone and TV without downloading oversized multi-megabyte originals. */
+        const val IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
+
+        /** Crisp 1280px hero backdrops for phone and TV, ~5-10x smaller than uncompressed originals. */
+        const val BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280"
 
         private const val JWT_DOT_COUNT = 2
         private const val RETRY_AFTER_HEADER = "Retry-After"

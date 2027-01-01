@@ -27,6 +27,7 @@ import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * What a title *is*, past what kind of file it is.
@@ -75,6 +76,14 @@ data class TitleFacts(
         genres.flatMap { genre -> genre.lowercase().let { TELEVISION_GENRES[it] ?: listOf(it) } }.distinct()
     }
 
+    private val isTalkShow: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+        genres.any { it.lowercase() in TALK_GENRES }
+    }
+
+    private val isAnime: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+        language == JAPANESE && genres.any { it.equals("animation", ignoreCase = true) }
+    }
+
     /**
      * Film, series, anime or talk show.
      *
@@ -86,14 +95,11 @@ data class TitleFacts(
      * A talk show is Talk or News, which TMDB files consistently and which nobody browsing for a
      * drama wants offered.
      */
-    fun form(kind: MediaKind): TitleForm {
-        val lowered = genres.map { it.lowercase() }
-        return when {
-            lowered.any { it in TALK_GENRES } -> TitleForm.TALK_SHOW
-            lowered.any { it == "animation" } && language == JAPANESE -> TitleForm.ANIME
-            kind == MediaKind.SERIES -> TitleForm.SERIES
-            else -> TitleForm.FILM
-        }
+    fun form(kind: MediaKind): TitleForm = when {
+        isTalkShow -> TitleForm.TALK_SHOW
+        isAnime -> TitleForm.ANIME
+        kind == MediaKind.SERIES -> TitleForm.SERIES
+        else -> TitleForm.FILM
     }
 
     private companion object {
@@ -234,9 +240,10 @@ object Recommender {
      * @param settled titles the viewer has already answered for — seen somewhere, or said no to — whether or
      *   not they are evidence of anything.
      * @param perSeed how many each watched title may propose.
+     * @param random when non-null, samples weighted-randomly among each seed's top matches so Pick for me
+     *   surfaces fresh, varied titles matching the viewer's taste instead of repeating the same top items.
      */
-    // Seven questions and none of them is another's: what was watched, what there is, two about the clock, two
-    // about how long the row may be, and what may not be in it.
+    // Eight questions and none of them is another's.
     @Suppress("LongParameterList")
     fun suggest(
         watched: List<WatchedTitle>,
@@ -246,6 +253,7 @@ object Recommender {
         limit: Int = DEFAULT_LIMIT,
         settled: List<TitleKey> = emptyList(),
         perSeed: Int = PER_SEED,
+        random: Random? = null,
     ): List<Suggestion> {
         if (!hasLearnedEnough(watched)) return emptyList()
 
@@ -261,11 +269,18 @@ object Recommender {
 
         val closed = SettledTitles(watched.map { it.key } + settled)
         val open = candidates.filter { it.isWorthOffering && it.key !in closed }
+        if (open.isEmpty()) return emptyList()
+
+        // Index open candidates by (kind, name) so marking all duplicate copies of a chosen title
+        // is O(1) instead of scanning the entire catalogue on every pick.
+        val indicesByTitle = HashMap<Pair<MediaKind, String>, MutableList<Int>>(open.size)
+        open.forEachIndexed { index, candidate ->
+            indicesByTitle.getOrPut(candidate.kind to candidate.key.name) { mutableListOf() }.add(index)
+        }
 
         val rarity = rarityOf(open)
-        // Once per seed and candidate, and not again on every pick. The fatigue is all that moves between picks,
-        // and the rest is most of the work on a catalogue of sixty thousand.
-        val shelves = seeds.map { (seed, weight) -> Shelf(seed, weight, seed.affinities(open, rarity)) }
+        val capPerShelf = maxOf(limit * SHELF_CAP_MULTIPLIER, MIN_SHELF_CAP)
+        val shelves = seeds.map { (seed, weight) -> Shelf(seed, weight, seed.topAffinities(open, rarity, capPerShelf)) }
         val taken = BooleanArray(open.size)
         val chosen = mutableListOf<Suggestion>()
         val fatigue = mutableMapOf<String, Double>()
@@ -275,10 +290,13 @@ object Recommender {
         repeat(perSeed) {
             shelves.forEach { shelf ->
                 if (chosen.size >= limit) return@forEach
-                val candidate = shelf.best(open, taken, fatigue)?.let { open[it] } ?: return@forEach
+                val chosenIndex = shelf.pick(open, taken, fatigue, random) ?: return@forEach
+                val candidate = open[chosenIndex]
                 // Every copy of it and not only this one: the next quality of the same film scores the same,
                 // and was the next tile in the row (`BUG-119`).
-                open.forEachIndexed { index, other -> if (other.key.mayBe(candidate.key)) taken[index] = true }
+                indicesByTitle[candidate.kind to candidate.key.name]?.forEach { idx ->
+                    if (open[idx].key.mayBe(candidate.key)) taken[idx] = true
+                }
                 chosen += Suggestion(candidate.channelId, candidate.kind, shelf.seed.title)
                 candidate.subjects.forEach { fatigue[it] = (fatigue[it] ?: 1.0) * SATURATION }
             }
@@ -287,25 +305,60 @@ object Recommender {
         return chosen
     }
 
-    /** One watched title, and how alike every candidate is to it. */
-    private class Shelf(val seed: WatchedTitle, val weight: Double, val affinity: DoubleArray) {
+    private data class ScoredIndex(val index: Int, val affinity: Double, val channelId: Long)
+
+    /** One watched title, and its strongest positive-affinity candidates sorted descending. */
+    private class Shelf(
+        val seed: WatchedTitle,
+        val weight: Double,
+        val top: List<ScoredIndex>,
+    ) {
 
         /**
-         * The best candidate left, by index, or null when nothing left is like this title at all.
-         *
-         * The id breaks ties, so the same input gives the same row twice running. A suggestions row that
-         * reshuffles on its own reads as a bug whatever caused it.
+         * Picks the next candidate for this seed, deterministically when [random] is null or
+         * via score-weighted random sampling across the top [RANDOM_POOL_SIZE] matches when non-null.
          */
-        fun best(open: List<CandidateTitle>, taken: BooleanArray, fatigue: Map<String, Double>): Int? {
+        fun pick(
+            open: List<CandidateTitle>,
+            taken: BooleanArray,
+            fatigue: Map<String, Double>,
+            random: Random?,
+        ): Int? {
+            if (random == null) return bestDeterministic(open, taken, fatigue)
+            val pool = mutableListOf<Pair<Int, Double>>()
+            for (entry in top) {
+                if (taken[entry.index]) continue
+                val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
+                if (score > 0.0) pool += entry.index to (score * score)
+                if (pool.size >= RANDOM_POOL_SIZE) break
+            }
+            if (pool.isEmpty()) return null
+            val total = pool.sumOf { it.second }
+            if (total <= 0.0) return pool.first().first
+            var target = random.nextDouble() * total
+            for ((index, w) in pool) {
+                target -= w
+                if (target <= 0.0) return index
+            }
+            return pool.last().first
+        }
+
+        private fun bestDeterministic(
+            open: List<CandidateTitle>,
+            taken: BooleanArray,
+            fatigue: Map<String, Double>,
+        ): Int? {
             var best = -1
             var bestScore = 0.0
-            affinity.forEachIndexed { index, alike ->
-                if (taken[index] || alike <= 0.0) return@forEachIndexed
-                val score = weight * alike * open[index].fatigued(fatigue)
+            for (entry in top) {
+                if (taken[entry.index]) continue
+                // Since top is sorted by affinity descending and fatigued <= 1.0, no later entry can beat bestScore.
+                if (weight * entry.affinity < bestScore) break
+                val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
                 val isBetter = score > bestScore ||
-                    (score == bestScore && best >= 0 && open[index].channelId < open[best].channelId)
+                    (score == bestScore && best >= 0 && entry.channelId < open[best].channelId)
                 if (isBetter) {
-                    best = index
+                    best = entry.index
                     bestScore = score
                 }
             }
@@ -313,8 +366,19 @@ object Recommender {
         }
     }
 
-    private fun WatchedTitle.affinities(open: List<CandidateTitle>, rarity: Map<String, Double>) =
-        DoubleArray(open.size) { affinityTo(open[it], rarity) }
+    private fun WatchedTitle.topAffinities(
+        open: List<CandidateTitle>,
+        rarity: Map<String, Double>,
+        cap: Int,
+    ): List<ScoredIndex> {
+        val positive = ArrayList<ScoredIndex>()
+        open.forEachIndexed { index, candidate ->
+            val alike = affinityTo(candidate, rarity)
+            if (alike > 0.0) positive += ScoredIndex(index, alike, candidate.channelId)
+        }
+        positive.sortWith(compareByDescending<ScoredIndex> { it.affinity }.thenBy { it.channelId })
+        return if (positive.size > cap) positive.subList(0, cap) else positive
+    }
 
     /** Something has to be known about a title before it can be like another: what it is, or where it sits. */
     private val WatchedTitle.canPropose: Boolean get() = facts.genres.isNotEmpty() || !category.isNullOrBlank()
@@ -493,9 +557,13 @@ object Recommender {
      */
     private fun weightedOverlap(mine: Set<String>, theirs: Set<String>, rarity: Map<String, Double>): Double {
         if (mine.isEmpty() || theirs.isEmpty()) return 0.0
-        val shared = mine.intersect(theirs)
-        if (shared.isEmpty()) return 0.0
-        val score = shared.sumOf { rarity[it] ?: 0.0 }
+        val small = if (mine.size <= theirs.size) mine else theirs
+        val large = if (mine.size <= theirs.size) theirs else mine
+        var score = 0.0
+        for (word in small) {
+            if (word in large) score += rarity[word] ?: 0.0
+        }
+        if (score <= 0.0) return 0.0
         return min(score / KEYWORD_SATURATION, 1.0)
     }
 
@@ -620,4 +688,11 @@ object Recommender {
 
     /** What sharing a shelf is worth: something, and less than sharing a subject. */
     private const val SAME_SHELF = 0.25
+
+    /** How many top candidates each seed keeps for selection, avoiding scanning the whole catalogue. */
+    private const val SHELF_CAP_MULTIPLIER = 4
+    private const val MIN_SHELF_CAP = 240
+
+    /** How many top matches per seed Pick for me samples randomly among for variety. */
+    private const val RANDOM_POOL_SIZE = 16
 }

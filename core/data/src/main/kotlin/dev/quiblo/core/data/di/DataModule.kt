@@ -20,6 +20,7 @@ package dev.quiblo.core.data.di
 
 import android.content.Context
 import dev.quiblo.core.data.AndroidPickedSubtitleFiles
+import dev.quiblo.core.data.AppStartup
 import dev.quiblo.core.data.ApplicationScope
 import dev.quiblo.core.data.CatalogueIdentityBackfill
 import dev.quiblo.core.data.CatalogueWarmup
@@ -160,7 +161,7 @@ val dataModule: Module = module {
         )
     }
     // Named, like every definition here whose last parameter is a dispatcher with a default.
-    single { CatalogueIdentityBackfill(channelDao = get()) }
+    single { CatalogueIdentityBackfill(channelDao = get(), transactions = get()) }
     // Named, for the reason given above: it ends in a dispatcher and a clock.
     single { WatchedRepository(dao = get(), channelDao = get(), favoriteDao = get(), profiles = get()) }
     single { WatchHistoryRepository(resumePositionDao = get(), profiles = get(), watched = get()) }
@@ -235,6 +236,8 @@ val dataModule: Module = module {
             recommendations = get(),
             popularTitles = get(),
             profiles = get(),
+            titleMetadataDao = get(),
+            hiddenScripts = get<ScriptFilterRepository>().hiddenScripts,
         )
     }
     single {
@@ -256,4 +259,13 @@ val dataModule: Module = module {
     }
     // One for the process: the splash and anything else that asks join the same run.
     single { LaunchSync(sourceRepository = get()) }
+    single {
+        AppStartup(
+            profiles = get(),
+            backfill = get(),
+            launchSync = get(),
+            warmup = get(),
+            sources = get(),
+        )
+    }
 }

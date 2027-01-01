@@ -20,7 +20,6 @@ package dev.quiblo.feature.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.quiblo.core.data.CategoryRepository
 import dev.quiblo.core.data.ChannelLogoRepository
 import dev.quiblo.core.data.PickAnswer
 import dev.quiblo.core.data.PickCard
@@ -31,7 +30,6 @@ import dev.quiblo.core.data.RecommendationRepository
 import dev.quiblo.core.data.SettledTitles
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.TitleMetadataRepository
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import dev.quiblo.core.model.TitleMetadata
@@ -48,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -76,8 +75,8 @@ data class PickUiState(
     /** True while there is nothing on the table because the cards are still being dealt. */
     val isLoading: Boolean = true,
     val hasSource: Boolean = false,
-    /** Every category of [kind] that is not hidden, in the viewer's order. */
-    val categories: List<Category> = emptyList(),
+    /** Available movie or series genres for [kind], ordered by frequency. */
+    val genres: List<String> = emptyList(),
     /** What is still to be answered, top card first. */
     val cards: List<PickCard> = emptyList(),
     /** What was said yes to, in the order it was said. Never more than [PICKS_WANTED]. */
@@ -101,15 +100,15 @@ data class PickUiState(
     val canUndo: Boolean get() = picks.isNotEmpty() || hasRefusals
 
     /**
-     * What the deck can be drawn from without opening the whole list: Quiblo, chance, and the first two
-     * categories, which are the two this viewer put first when they arranged them.
+     * What the deck can be drawn from without opening the full genre list: Quiblo, chance, and the top
+     * genres available for this kind.
      *
-     * The one chosen out of the list joins them, or nothing on the screen would say where the cards come from.
+     * The chosen genre joins them when selected from the full list so the active deck is always shown.
      */
     val shortcuts: List<PickFrom>
         get() = (
             listOf(PickFrom.Quiblo, PickFrom.Anything) +
-                categories.take(CATEGORY_SHORTCUTS).map { PickFrom.OneCategory(it.title) } + from
+                genres.take(GENRE_SHORTCUTS).map(PickFrom::OneGenre) + from
             ).distinct()
 
     /** The cover of a card: the provider's own first, as everywhere. */
@@ -119,21 +118,20 @@ data class PickUiState(
     fun factsOf(card: PickCard): TitleMetadata? = facts[card.channel.stableKey]
 
     private companion object {
-        const val CATEGORY_SHORTCUTS = 2
+        const val GENRE_SHORTCUTS = 3
     }
 }
 
 /**
  * One title at a time, yes or not now, until there are three to choose between (`FEAT-055`).
  *
- * Shared by the phone, which swipes, and the television, which presses left and right. What is said is kept by
- * [PickRepository] and not here, so leaving to look at something and coming back does not deal the same cards.
+ * Shared by the phone, which swipes, and the television, which presses left and right. What is said and what has
+ * been dealt are kept by [PickRepository] and not here, so leaving and coming back restores the deck instantly.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LongParameterList") // What a card says, and a collaborator for each part of it.
 class PickViewModel(
     sourceRepository: SourceRepository,
-    private val categoryRepository: CategoryRepository,
     private val picks: PickRepository,
     private val recommendations: RecommendationRepository,
     private val metadataRepository: TitleMetadataRepository,
@@ -199,25 +197,30 @@ class PickViewModel(
     private val pile = MutableStateFlow(Pile())
 
     private fun play(sourceId: Long, game: Game, blank: PickUiState): Flow<PickUiState> = channelFlow {
-        pile.value = Pile()
+        val cached = picks.cachedDeck(sourceId, game.kind, game.from)
+        pile.value = cached?.let { Pile(cards = it.cards, isOver = it.isOver) } ?: Pile()
         val table = combine(
             pile,
             picks.observeAnswers(sourceId, game.kind),
             recommendations.observeDismissed(),
             ::Table,
         )
+        val genres = flow {
+            emit(emptyList())
+            emit(picks.availableGenres(sourceId, game.kind))
+        }
         launch { table.collect { keepDealt(sourceId, game, it) } }
         launch { lookUp(table) }
         combine(
             table,
-            categoryRepository.observeCategories(sourceId, game.kind),
+            genres,
             combine(facts, artwork.posters, ::Pair),
             tonight,
-        ) { now, categories, (known, posters), chosen ->
+        ) { now, availableGenres, (known, posters), chosen ->
             val left = now.left
             blank.copy(
                 isLoading = left.isEmpty() && !now.pile.isOver,
-                categories = categories,
+                genres = availableGenres,
                 cards = left,
                 picks = now.wanted,
                 hasRefusals = now.answers.any { !it.isWanted },
@@ -243,7 +246,9 @@ class PickViewModel(
             from = game.from,
             except = held.cards.map { it.key } + table.answers.map { it.card.key },
         )
-        pile.update { it.copy(cards = it.cards + more, isOver = more.isEmpty()) }
+        val updated = held.copy(cards = held.cards + more, isOver = more.isEmpty())
+        pile.value = updated
+        picks.rememberDeck(sourceId, game.kind, game.from, updated.cards, updated.isOver)
     }
 
     /** The covers of the cards coming up, and the year, the genres and the plot of the one being looked at. */
@@ -277,7 +282,7 @@ class PickViewModel(
         show(kind)
     }
 
-    /** The other kind, from the beginning: a category of films says nothing about series. */
+    /** The other kind, from the beginning: a genre of films is reset when switching kinds. */
     fun show(kind: MediaKind) {
         tonight.value = null
         game.value = Game(kind = kind)
@@ -298,8 +303,13 @@ class PickViewModel(
      * From three yeses this is the third of them, which makes it the way back to the deck.
      */
     fun undo() {
-        val taken = playing()?.let { (source, kind) -> picks.takeBack(source, kind) } ?: return
-        pile.update { held -> held.copy(cards = listOf(taken) + held.cards.filterNot { it.key == taken.key }) }
+        val (source, current) = playingGame() ?: return
+        val taken = picks.takeBack(source, current.kind) ?: return
+        val updated = pile.value.let { held ->
+            held.copy(cards = listOf(taken) + held.cards.filterNot { it.key == taken.key })
+        }
+        pile.value = updated
+        picks.rememberDeck(source, current.kind, current.from, updated.cards, updated.isOver)
     }
 
     /** This one, tonight: off the top of the deck, out of the three, or the last word. */
@@ -317,14 +327,14 @@ class PickViewModel(
     fun startOver() = again(picks::startOver)
 
     private fun again(forget: (Long, MediaKind) -> Unit) {
-        val (source, kind) = playing() ?: return
-        forget(source, kind)
+        val (source, current) = playingGame() ?: return
+        forget(source, current.kind)
         tonight.value = null
         game.update { it?.copy(shuffles = it.shuffles + 1) }
     }
 
-    /** Whose cards are on the table, and which kind, once both are known. */
-    private fun playing(): Pair<Long, MediaKind>? = sourceId.value.id?.let { id -> game.value?.let { id to it.kind } }
+    /** Whose cards are on the table, and which game, once both are known. */
+    private fun playingGame(): Pair<Long, Game>? = sourceId.value.id?.let { id -> game.value?.let { id to it } }
 
     private companion object {
         /** As long as the catalogue's own. See `BrowseViewModel`. */

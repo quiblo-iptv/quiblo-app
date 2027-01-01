@@ -33,7 +33,6 @@ import dev.quiblo.core.data.GuideRepository
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularEntry
 import dev.quiblo.core.data.PopularTitlesRepository
-import dev.quiblo.core.data.PreviewOutcome
 import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecommendationRepository
 import dev.quiblo.core.data.SettledTitles
@@ -55,7 +54,6 @@ import dev.quiblo.core.model.active
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -75,8 +73,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /** What a browse screen renders. */
 data class BrowseUiState(
@@ -135,8 +131,7 @@ data class BrowseUiState(
     /**
      * What the user has already started, most recent first.
      *
-     * Empty for Live and for Favourites: a channel is not something anyone continues, and
-     * Favourites is a list the user built by hand rather than one built by watching.
+     * Empty for Live: a channel is not something anyone continues.
      */
     val history: List<HistoryEntry> = emptyList(),
     /**
@@ -253,7 +248,7 @@ internal class RecentKeys(private val capacity: Int = DEFAULT_CAPACITY) {
  * What a browse screen is a list *of*, as opposed to what kind of thing is in it.
  *
  * **This was a boolean until Recently Added arrived**, and a second boolean beside it would
- * have made "favourites and recently added at once" a state the type allowed and every reader
+ * have made "category rows and recently added at once" a state the type allowed and every reader
  * downstream had to be trusted never to produce. An enum cannot express it, so nothing has to
  * check. `TvBarSpot` in the television app is the same decision for the same reason.
  */
@@ -279,9 +274,6 @@ enum class BrowseScope {
      */
     CATEGORY_ROWS,
 
-    /** Titles this viewer marked, across every kind. Ignores the script filter, by design. */
-    FAVOURITES,
-
     /**
      * The newest films and series on the service, merged and newest first.
      *
@@ -305,7 +297,7 @@ enum class BrowseScope {
 /**
  * Which feed a browse screen is showing.
  *
- * The two travel together everywhere — a screen is Movies, or it is Favourites — so they
+ * The two travel together everywhere — a screen is Movies, or it is Recently Added — so they
  * are one argument rather than two that can be passed in the wrong combination.
  */
 data class BrowseFeed(
@@ -331,9 +323,10 @@ data class BrowseFeed(
 }
 
 /**
- * Drives Live, Movies, Series, Favourites and Recently Added.
+ * Drives Live, Movies, Series, Home and Recently Added.
  *
- * One implementation rather than five, parameterised by [feed]. The screens differ in what
+ * One implementation rather than five, parameterised by [feed]. What a viewer keeps is not one of them: it
+ * is a list with sections, and [MyListViewModel] drives that. The screens differ in what
  * they show, not in how they behave.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -348,10 +341,10 @@ class BrowseViewModel(
     sourceRepository: SourceRepository,
     private val channelRepository: ChannelRepository,
     private val categoryRepository: CategoryRepository,
-    private val guideRepository: GuideRepository,
+    guideRepository: GuideRepository,
     private val metadataRepository: TitleMetadataRepository,
     private val historyRepository: WatchHistoryRepository,
-    private val channelLogoRepository: ChannelLogoRepository,
+    channelLogoRepository: ChannelLogoRepository,
     private val popularTitles: PopularTitlesRepository,
     private val recommendations: RecommendationRepository,
     private val feedRowCache: FeedRowCacheRepository,
@@ -361,34 +354,12 @@ class BrowseViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
-    /**
-     * Channels whose guide has already been requested this session.
-     *
-     * Rows are re-composed constantly while scrolling; without this the same channel
-     * would be fetched dozens of times.
-     */
-    private val guideRequested = RecentKeys()
+    /** What is on now, and the sheet about one channel. */
+    private val guide = ChannelGuide(viewModelScope, guideRepository, now)
 
-    /** Caps concurrent guide requests so scrolling cannot stampede a panel. */
-    private val guideLimiter = Semaphore(MAX_CONCURRENT_GUIDE_FETCHES)
+    /** Scores and covers for the tiles that have been on screen. */
+    private val artwork = TitleArtwork(viewModelScope, metadataRepository, channelLogoRepository)
 
-    /**
-     * Channels whose *full* listing has been asked for this session.
-     *
-     * Kept apart from [guideRequested]: a channel whose now/next is already cached still has
-     * a day of listings nobody has fetched, so one set cannot answer both questions.
-     */
-    private val fullGuideRequested = RecentKeys()
-
-    /** The same two guards for the metadata service, which rate-limits per key. */
-    private val ratingRequested = RecentKeys()
-    private val ratingLimiter = Semaphore(MAX_CONCURRENT_RATING_FETCHES)
-
-    /** The same guard again, for the channel logo index. */
-    private val logoRequested = RecentKeys()
-
-    private val ratings = MutableStateFlow<Map<String, Double>>(emptyMap())
-    private val posters = MutableStateFlow<Map<String, String>>(emptyMap())
     private val heroItems = MutableStateFlow<List<HeroItem>>(emptyList())
     private var heroJob: Job? = null
 
@@ -483,12 +454,11 @@ class BrowseViewModel(
      * `cachedIn` is what makes the stream survive a configuration change, and it belongs to the
      * ViewModel because that is the only thing here that outlives one.
      *
-     * Only [BrowseScope.CATALOGUE] is paged from the database. Favourites is a list somebody built
-     * by hand, Recently Added is already capped at forty, and the television's poster grid groups
-     * its whole answer — none of the three is a list long enough to page, and two of them cannot
-     * be paged at all. They arrive here as one page of [listedItems] instead (#91): the phone's
-     * Favourites screen draws this stream and nothing else, and it used to be handed an empty one
-     * — so a favourite was saved and never shown.
+     * Only [BrowseScope.CATALOGUE] is paged from the database. Recently Added
+     * is already capped, and the television's poster grid groups its whole answer — neither is a list
+     * long enough to page, and one of them cannot be paged at all. They arrive here as one page of
+     * [listedItems] instead (#91): a screen that draws this stream and nothing else was once handed an
+     * empty one, and that is how a favourite was saved and never shown.
      */
     val pagedItems: Flow<PagingData<Channel>> =
         if (feed.scope != BrowseScope.CATALOGUE) {
@@ -531,8 +501,6 @@ class BrowseViewModel(
         Triple(categories, selected, searchText)
     }.flatMapLatest { (categories, selected, searchText) ->
         val rows = when (feed.scope) {
-            BrowseScope.FAVOURITES ->
-                channelRepository.observeFavorites(sourceId, searchText).map(::BrowseRows)
             // No search term: this feed has no field to type one into, and applying the one
             // left over from another screen would silently filter a list the viewer never
             // asked to filter.
@@ -563,7 +531,7 @@ class BrowseViewModel(
         combine(
             rows,
             guideFor(sourceId),
-            combine(ratings, posters) { r, p -> r to p },
+            combine(artwork.ratings, artwork.posters) { r, p -> r to p },
             combine(historyFor(sourceId), extraRowsFor(sourceId)) { entries, extras -> entries to extras },
             heroFor(sourceId),
         ) { list, guide, (scores, art), (history, extras), hero ->
@@ -758,7 +726,7 @@ class BrowseViewModel(
         // from supplied, and there is no catalogue row to look one up for.
         (popularRows.values.flatten() + suggestionRow)
             .filterIsInstance<FeedRowItem.Playable>()
-            .forEach { requestPreview(it.channel.stableKey, it.channel.name, it.channel.kind) }
+            .forEach { artwork.request(it.channel.stableKey, it.channel.name, it.channel.kind) }
 
         rememberRows(sourceId, popular, suggestions, byId)
 
@@ -851,8 +819,8 @@ class BrowseViewModel(
      *
      * The phone's catalogue draws them as a filter rail; the television's poster grid draws one
      * row per category and reads this for their *order*, which is the provider's and cannot be
-     * recovered from the items. Favourites and Recently Added are single lists with no rail, and
-     * both were subscribing to a query whose every answer they threw away at the state boundary.
+     * recovered from the items. Recently Added is a single list with no rail, and
+     * was subscribing to a query whose every answer it threw away at the state boundary.
      * The same reasoning as [guideFor] and [historyFor]: a feed subscribes to what it can
      * display, and to nothing else.
      */
@@ -881,17 +849,12 @@ class BrowseViewModel(
      * were combining in a query whose every answer they discarded — and it is not a cheap
      * query: it asks for every programme airing now across the whole source.
      *
-     * Keyed on [BrowseFeed.kind] alone rather than also excluding favourites, because the
-     * favourites feed is built with [MediaKind.LIVE] and *does* render a programme line
-     * for the live channels in it. Excluding it would have been a silent regression on a
-     * screen that displays this today.
-     *
      * The same reasoning as [historyFor] immediately below, in the other direction: each
      * feed subscribes to what it can display and to nothing else.
      */
     private fun guideFor(sourceId: Long): Flow<GuideFeed> =
         if (feed.kind == MediaKind.LIVE) {
-            combine(guideRepository.observeNowPlaying(sourceId), guideOutcome, ::GuideFeed)
+            combine(guide.observeNowPlaying(sourceId), guide.outcome, ::GuideFeed)
         } else {
             flowOf(GuideFeed())
         }
@@ -908,43 +871,11 @@ class BrowseViewModel(
     )
 
     /**
-     * How the guide requests have gone so far on this feed.
-     *
-     * Kept as a running summary rather than per channel. Per channel would be more precise and
-     * would say nothing more: the two answers worth putting on a screen are "your provider is
-     * refusing us" and "your provider has no listings for these channels", and both are facts
-     * about the account rather than about one row.
-     */
-    private val guideOutcome = MutableStateFlow<GuideOutcome?>(null)
-
-    /**
-     * Folds one channel's answer into that summary.
-     *
-     * The precedence is the point. One channel with listings proves the guide works, so
-     * [GuideOutcome.STORED] outranks everything and is never overwritten — otherwise a working
-     * guide would report itself broken the moment it met one channel the panel knows nothing
-     * about, which on a large account is most of them. Below that, a refusal outranks silence,
-     * because it is the one a viewer can do something about.
-     */
-    private fun recordGuideOutcome(outcome: GuideOutcome) {
-        guideOutcome.update { current ->
-            when {
-                current == GuideOutcome.STORED || outcome == GuideOutcome.STORED -> GuideOutcome.STORED
-                current == GuideOutcome.BLOCKED || outcome == GuideOutcome.BLOCKED -> GuideOutcome.BLOCKED
-                else -> outcome
-            }
-        }
-    }
-
-    /**
      * The "continue watching" feed for this screen.
      *
-     * Nothing for Live, which records no position, and nothing for Favourites, which is a
-     * list the user curated rather than one derived from what they watched — putting
-     * history there would mix two different meanings of "things I care about" into one
-     * screen. Nothing for Recently Added either, for the third meaning: it answers what the
-     * provider has just put on, and what the viewer was halfway through is the opposite of
-     * new.
+     * Nothing for Live, which records no position. Nothing for Recently Added either: it
+     * answers what the provider has just put on, and what the viewer was halfway through is
+     * the opposite of new.
      *
      * Artwork is requested for entries the provider gave none for, which is the same
      * request the poster grid makes and therefore usually already answered from the cache.
@@ -960,7 +891,7 @@ class BrowseViewModel(
             }
             historyRepository.observeContinueWatching(sourceId, kinds).onEach { entries ->
                 entries.filter { it.artworkUrl.isNullOrBlank() }
-                    .forEach { requestPreview(it.titleKey, it.title, it.kind) }
+                    .forEach { artwork.request(it.titleKey, it.title, it.kind) }
             }
         }
 
@@ -974,228 +905,33 @@ class BrowseViewModel(
     suspend fun channelForHistory(entry: HistoryEntry): Channel? =
         channelRepository.findByStableKey(entry.sourceId, entry.titleKey)
 
-    /**
-     * Called as a row scrolls into view.
-     *
-     * Guide data is fetched for what the user can actually see rather than for the whole
-     * account, because a 20,000-channel account would otherwise mean 20,000 requests.
-     *
-     * Only live channels have a guide. Series carry a `providerStreamId` too — it is the
-     * series id, not a stream id — so without the [MediaKind] check, scrolling the Series
-     * tab fires a `get_short_epg` per row that can only ever come back empty. Panels
-     * count those against their anti-flood rules and start refusing the account, which
-     * takes series details and refresh down with it.
-     *
-     * **Every guide request goes through here, including the top-of-list prefetch.** That
-     * prefetch — `017`'s fix for a television list that drew blank until somebody focused a row
-     * — used to live in this class, which could see the whole list. The list is paged now, so
-     * the screen is what knows which rows exist and `TvLiveScreen` calls this for the first ten
-     * of them. Nothing about the guard moved: the kind check, the stream-id check, the
-     * once-per-session dedupe and the concurrency limit are all still here, and there is still
-     * no path around them.
-     */
+    /** A row scrolled into view and the list has stopped. See [ChannelGuide.onVisible]. */
     fun onRowVisible(channel: Channel) {
         if (channel.kind != MediaKind.LIVE) return
-        requestChannelLogo(channel)
-        if (channel.providerStreamId == null) return
-        if (!guideRequested.add(channel.stableKey)) return
-
-        viewModelScope.launch {
-            guideLimiter.withPermit {
-                val outcome = if (guideRepository.hasGuideFor(channel.sourceId, channel.stableKey)) {
-                    // Already cached from an earlier session, and it counts: the screen is
-                    // about to draw a programme line, so the guide plainly works here.
-                    GuideOutcome.STORED
-                } else {
-                    guideRepository.refreshGuideFor(channel)
-                }
-                recordGuideOutcome(outcome)
-            }
-        }
+        artwork.requestLogo(channel)
+        guide.onVisible(channel)
     }
 
     /**
-     * Called as a poster comes into view, and only from the poster grid.
+     * A poster came into view, and only from a poster grid.
      *
      * Separate from [onRowVisible] rather than folded into it, because the two prefetch
      * different things for different reasons: a list row displays a guide entry and a
-     * poster displays a score, and a list row showing a film has no use for either. The
-     * kind check keeps live channels out — a television channel is not a title, and asking
-     * a film database about one returns whatever film shares its name.
+     * poster displays a score, and a list row showing a film has no use for either.
      */
-    fun onPosterVisible(channel: Channel) {
-        // A live channel gets its logo looked up and nothing else. No guide: a card shows
-        // no programme, and a grid holds several times more items than a list, so asking
-        // the panel per tile is a burst of requests whose answers nothing renders — the
-        // behaviour that got this project's account blocked twice.
-        if (channel.kind == MediaKind.LIVE) {
-            requestChannelLogo(channel)
-            return
-        }
-        requestPreview(channel.stableKey, channel.name, channel.kind)
-    }
+    fun onPosterVisible(channel: Channel) = artwork.onVisible(channel)
 
-    /**
-     * Looks up a missing logo in the channel reference list.
-     *
-     * Only for a channel the playlist gave no artwork for, and only when the user has
-     * turned the feature on — the repository enforces the second part, and the first is
-     * enforced here so a playlist with complete artwork never reaches it at all.
-     *
-     * Costs no network request per channel: the whole index is one file, downloaded once
-     * and then queried locally. Guarded by the same set as the metadata lookups because
-     * scrolling re-composes the same rows constantly.
-     */
-    private fun requestChannelLogo(channel: Channel) {
-        if (!channel.logoUrl.isNullOrBlank()) return
-        if (!logoRequested.add(channel.stableKey)) return
-
-        viewModelScope.launch {
-            val logo = channelLogoRepository.logoFor(channel)
-            if (logo == null) {
-                // Nothing was found, or nothing was asked because the feature is off.
-                // Forgetting the row is what lets logos fill in when the switch is turned
-                // on mid-session, rather than staying blank until the app restarts.
-                logoRequested.remove(channel.stableKey)
-                return@launch
-            }
-            posters.update { it + (channel.stableKey to logo) }
-        }
-    }
-
-    /**
-     * Fetches a film's or series' score and poster.
-     *
-     * Per visible tile rather than per category, deliberately. A category can hold
-     * thousands of films, and asking about all of them the moment it is opened would spend
-     * the user's whole rate limit on titles they scrolled past — the same mistake as
-     * requesting a guide for 20,000 channels, made against a service that answers with a
-     * hard limit rather than a slow one. There is no batch endpoint that would make the
-     * whole-category version cheap; TMDB has no way to ask about many titles at once.
-     *
-     * Costs one request per title once, then nothing: the answer, including "no match",
-     * is cached in the database across launches.
-     *
-     * The poster comes back in the same response as the score, so filling the very common
-     * gap where a panel lists a series with no cover at all costs nothing extra. It is
-     * offered rather than applied: the tile still prefers the provider's own artwork and
-     * only reaches for this when there is none.
-     *
-     * @param key what the answer is filed under — a channel's identity, or a history
-     *   entry's title key, which for a film are the same string.
-     */
-    private fun requestPreview(key: String, title: String, kind: MediaKind) {
-        if (!ratingRequested.add(key)) return
-
-        viewModelScope.launch {
-            ratingLimiter.withPermit {
-                if (!metadataRepository.isEnabled) {
-                    // Nothing was asked, so nothing has been answered. Forgetting the row
-                    // again is what lets tiles fill in when a user adds a key mid-session,
-                    // instead of staying blank until the app is restarted.
-                    ratingRequested.remove(key)
-                    return@withPermit
-                }
-                val preview = when (val outcome = metadataRepository.previewOutcomeFor(title, kind)) {
-                    is PreviewOutcome.Found -> outcome.metadata
-
-                    // The service answered and holds nothing. Remembered, so the tile costs
-                    // nothing the next twenty times it scrolls past.
-                    PreviewOutcome.NoMatch -> return@withPermit
-
-                    /*
-                     * Nothing usable came back — a rate limit, a dropped connection, a panel of
-                     * tiles all asking at once on a television that has just woken its Wi-Fi.
-                     *
-                     * **Forgotten rather than remembered, and that is `030` #2.** A refusal is not
-                     * an answer about this title, but the guard above could not tell the two
-                     * apart: one failed request left a poster blank for the rest of the session
-                     * while the very same title opened with its cover on a detail screen, which
-                     * fetches for itself. Forgetting the key lets the next pass over this tile ask
-                     * again; a genuine miss is cached in the database, so the cost of being wrong
-                     * about which kind of null this was is a local read.
-                     */
-                    PreviewOutcome.Unanswered -> {
-                        ratingRequested.remove(key)
-                        return@withPermit
-                    }
-                }
-                // update {} rather than `value = value + x`, which is a read-modify-write with
-                // four of these in flight. It is safe today only because viewModelScope resumes
-                // on Main.immediate — not a property this code should be depending on.
-                preview.rating?.let { rating -> ratings.update { it + (key to rating) } }
-                preview.posterUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                    posters.update { it + (key to url) }
-                }
-            }
-        }
-    }
-
-    /**
-     * What the preview banner over a catalogue says about the title the remote is resting on.
-     *
-     * **Local first, and the network only once the remote has stopped.** The cached record —
-     * often the cheap half a poster tile already fetched, with a year and artwork but no plot —
-     * is emitted straight away, so the banner keeps up with a held remote for free. The full
-     * record is asked for only after [PREVIEW_SETTLE_MILLIS] on the same title, which a caller
-     * collecting with the title as its key cancels the moment the remote moves on: walking a row
-     * costs no requests at all, and resting on a title costs the one its detail screen would
-     * have made anyway, cached across launches like every other answer.
-     *
-     * Empty for a live channel and when the metadata service is off. Neither has anything to add
-     * to the name and the artwork the banner already has.
-     */
-    fun titlePreview(channel: Channel): Flow<TitleMetadata?> = flow {
-        if (channel.kind == MediaKind.LIVE || !metadataRepository.isEnabled) {
-            emit(null)
-            return@flow
-        }
-        val cached = metadataRepository.cachedPreviewFor(channel.name, channel.kind)
-        emit(cached)
-        if (cached != null && !cached.isPartial) return@flow
-
-        delay(PREVIEW_SETTLE_MILLIS)
-        // Through the same limiter as the poster lookups: this is the same rate limit.
-        val full = ratingLimiter.withPermit { metadataRepository.forTitle(channel.name, channel.kind) }
-        if (full != null) emit(full)
-    }
+    /** What the preview banner over a catalogue says about the title the remote is resting on. */
+    fun titlePreview(channel: Channel): Flow<TitleMetadata?> = artwork.preview(channel)
 
     /** Now and next for one channel, for the detail sheet (AC-EPG-02). */
-    fun nowNextFor(channel: Channel) = guideRepository.observeNowNext(channel.sourceId, channel.stableKey)
+    fun nowNextFor(channel: Channel): Flow<List<Programme>> = guide.nowNext(channel)
 
-    /**
-     * Everything stored for one channel across the window a timeline draws (INC-F4).
-     *
-     * Read from storage, so the timeline opens on whatever was last cached and fills in when
-     * [requestFullGuide] answers. With no connection it draws the cache and nothing waits.
-     */
-    fun scheduleFor(channel: Channel): Flow<List<Programme>> {
-        val window = guideWindow(now())
-        return guideRepository.observeSchedule(
-            sourceId = channel.sourceId,
-            channelKey = channel.stableKey,
-            fromEpochMillis = window.first,
-            toEpochMillis = window.last,
-        )
-    }
+    /** Everything stored for one channel across the window a timeline draws (INC-F4). */
+    fun scheduleFor(channel: Channel): Flow<List<Programme>> = guide.schedule(channel)
 
-    /**
-     * Asks the panel for the whole listing, on an explicit request from the viewer (INC-F4).
-     *
-     * Deliberately not folded into [onRowVisible]: this is the heavier `get_simple_data_table`
-     * call, and a list makes that request per row it passes. Long-pressing one channel is a
-     * viewer asking once, which is the only shape this call is safe in (AC-TV-05).
-     *
-     * Requested once per channel per session, on the same reasoning as the now/next prefetch —
-     * a sheet reopened while scrolling should not ask the panel again for a listing it has.
-     */
-    fun requestFullGuide(channel: Channel) {
-        if (channel.kind != MediaKind.LIVE) return
-        if (channel.providerStreamId == null) return
-        if (!fullGuideRequested.add(channel.stableKey)) return
-
-        viewModelScope.launch { recordGuideOutcome(guideRepository.refreshFullGuideFor(channel)) }
-    }
+    /** Asks the panel for the whole listing, on an explicit request from the viewer (INC-F4). */
+    fun requestFullGuide(channel: Channel) = guide.requestFull(channel)
 
     fun selectCategory(groupTitle: String?) {
         selectedCategory.value = groupTitle
@@ -1284,7 +1020,6 @@ class BrowseViewModel(
          * with last spring is answering a question nobody asked.
          */
         const val RECENT_WINDOW_MILLIS = 30L * 24 * 60 * 60 * 1000
-        const val MAX_CONCURRENT_GUIDE_FETCHES = 3
 
         /**
          * How long the remembered suggestions row may grow to.
@@ -1296,17 +1031,6 @@ class BrowseViewModel(
          */
         const val SUGGESTION_ROW_LIMIT = 20
 
-        /**
-         * Four at a time against the metadata service.
-         *
-         * Higher than the guide limit because TMDB is a public API sized for this, where
-         * the panel on the other end of a guide request is one user's subscription and the
-         * thing this project keeps getting blocked by.
-         */
-        const val MAX_CONCURRENT_RATING_FETCHES = 4
-
-        /** How long the remote rests on a title before the preview banner asks about its plot. */
-        const val PREVIEW_SETTLE_MILLIS = 700L
         const val HERO_ITEM_COUNT = 5
     }
 }

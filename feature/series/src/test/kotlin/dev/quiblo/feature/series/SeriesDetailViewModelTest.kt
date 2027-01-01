@@ -181,6 +181,7 @@ class SeriesDetailViewModelTest {
     fun `a series finished while its page is open is shown as seen`() = runTest(testDispatcher) {
         coEvery { channelRepository.findById(10L) } returns sampleChannel
         coEvery { channelRepository.getSeriesDetails(sampleChannel) } returns SeriesDetailsResult.Success(sampleDetails)
+        coEvery { historyRepository.mostRecentlyWatched(any(), any()) } returns null
         val viewModel = SeriesDetailViewModel(
             channelId = 10L,
             channelRepository = channelRepository,

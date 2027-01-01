@@ -29,8 +29,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,6 +83,7 @@ import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Episode
 import dev.quiblo.core.model.Opinion
 import dev.quiblo.core.model.Season
+import dev.quiblo.feature.browse.WatchedLine
 import dev.quiblo.feature.browse.runtimeLabel
 import dev.quiblo.feature.series.SeriesDetailUiState
 import dev.quiblo.feature.series.SeriesDetailViewModel
@@ -92,12 +91,14 @@ import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
 import dev.quiblo.tv.ui.detail.DETAIL_COLUMN_GAP
+import dev.quiblo.tv.ui.detail.DetailActions
 import dev.quiblo.tv.ui.detail.DetailArtwork
 import dev.quiblo.tv.ui.detail.DetailButton
 import dev.quiblo.tv.ui.detail.DetailFacts
 import dev.quiblo.tv.ui.detail.DetailOverview
 import dev.quiblo.tv.ui.detail.DetailTitle
 import dev.quiblo.tv.ui.detail.TvVersionRow
+import dev.quiblo.tv.ui.detail.WatchedButton
 import dev.quiblo.tv.ui.detail.genresOrEmpty
 import dev.quiblo.tv.ui.detail.messageRes
 import dev.quiblo.tv.ui.detail.openDetailScreen
@@ -187,6 +188,8 @@ fun TvSeriesScreen(
                 state = current,
                 onPlayEpisode = onPlayEpisode,
                 onToggleFavorite = viewModel::toggleFavorite,
+                onToggleWatched = viewModel::toggleWatched,
+                onWatchedChangeRead = viewModel::dismissWatchedChange,
                 onRemoveFromHistory = viewModel::removeFromHistory,
                 onRefreshMetadata = viewModel::refreshMetadata,
                 onRate = viewModel::rate,
@@ -271,6 +274,8 @@ internal fun Loaded(
     state: SeriesDetailUiState.Success,
     onPlayEpisode: (Episode, List<Episode>, Long?) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onWatchedChangeRead: () -> Unit,
     onRemoveFromHistory: () -> Unit,
     onRefreshMetadata: () -> Unit,
     onRate: (Opinion) -> Unit,
@@ -374,6 +379,8 @@ internal fun Loaded(
                     firstAction = firstAction,
                     onPlayEpisode = play,
                     onToggleFavorite = onToggleFavorite,
+                    onToggleWatched = onToggleWatched,
+                    onWatchedChangeRead = onWatchedChangeRead,
                     onRemoveFromHistory = onRemoveFromHistory,
                     onRefreshMetadata = onRefreshMetadata,
                     onRate = onRate,
@@ -453,6 +460,8 @@ private fun SeriesHeader(
     firstAction: FocusRequester,
     onPlayEpisode: (Episode, Long?) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onWatchedChangeRead: () -> Unit,
     onRemoveFromHistory: () -> Unit,
     onRefreshMetadata: () -> Unit,
     onRate: (Opinion) -> Unit,
@@ -491,11 +500,15 @@ private fun SeriesHeader(
                 cast = state.metadata?.topCast.orEmpty(),
             )
 
+            WatchedLine(atEpochMillis = state.watchedAtEpochMillis, modifier = Modifier.padding(top = 10.dp))
+
             SeriesActions(
                 state = state,
                 firstAction = firstAction,
                 onPlayEpisode = onPlayEpisode,
                 onToggleFavorite = onToggleFavorite,
+                onToggleWatched = onToggleWatched,
+                onWatchedChangeRead = onWatchedChangeRead,
                 onRemoveFromHistory = onRemoveFromHistory,
                 onRefreshMetadata = onRefreshMetadata,
                 onRate = onRate,
@@ -504,35 +517,27 @@ private fun SeriesHeader(
     }
 }
 
-/** Resume, play or start again, favouriting and forgetting — the row the remote lands on. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Resume, play or start again, favouriting, having seen and forgetting — the row the remote lands on. */
+// Every branch is a button that is there or not, or that says one of two things. See `TvMovieScreen`.
+@Suppress("LongParameterList", "CyclomaticComplexMethod")
 @Composable
-@Suppress("LongParameterList")
 private fun SeriesActions(
     state: SeriesDetailUiState.Success,
     firstAction: FocusRequester,
     onPlayEpisode: (Episode, Long?) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onWatchedChangeRead: () -> Unit,
     onRemoveFromHistory: () -> Unit,
     onRefreshMetadata: () -> Unit,
     onRate: (Opinion) -> Unit,
 ) {
     val hasResume = state.resumeEpisode != null
+    val playLabel = stringResource(
+        if (state.watchedAtEpochMillis == null) R.string.tv_detail_play else R.string.tv_detail_watch_again,
+    )
 
-    // Wraps rather than overflows.
-    //
-    // A `Row` cannot make room it does not have: with a resume button, a start-again button, a
-    // favourites button and now a history one, the last of them ran off the edge and was cut
-    // mid-word (#014). Shortening a label buys one release and loses the next one to a
-    // translation. Wrapping cannot be lost that way, and a second line of buttons is reachable
-    // by the D-pad for free because it is still one focus group.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .padding(top = 14.dp)
-            .focusGroup(),
-    ) {
+    DetailActions(change = state.watchedChange, onChangeRead = onWatchedChangeRead) {
         state.resumeEpisode?.let { episode ->
             DetailButton(
                 icon = Icons.Filled.PlayArrow,
@@ -550,11 +555,10 @@ private fun SeriesActions(
         state.firstEpisode?.let { first ->
             DetailButton(
                 icon = if (hasResume) Icons.Filled.SkipPrevious else Icons.Filled.PlayArrow,
-                label = if (hasResume) null else stringResource(R.string.tv_detail_play),
-                contentDescription = stringResource(
-                    if (hasResume) R.string.tv_detail_from_start else R.string.tv_detail_play,
-                ),
-                onClick = { onPlayEpisode(first, null) },
+                label = if (hasResume) null else playLabel,
+                contentDescription = if (hasResume) stringResource(R.string.tv_detail_from_start) else playLabel,
+                // Zero and not null, which the player reads as "wherever it was left" (`BUG-146`).
+                onClick = { onPlayEpisode(first, 0L) },
                 isPrimary = !hasResume,
                 modifier = if (hasResume) Modifier else Modifier.focusRequester(firstAction),
             )
@@ -567,6 +571,8 @@ private fun SeriesActions(
             ),
             onClick = onToggleFavorite,
         )
+
+        WatchedButton(isWatched = state.watchedAtEpochMillis != null, onToggle = onToggleWatched)
 
         // What the viewer thought — about the series, not the episode. Nobody has an opinion
         // about episode four of season two separately from the show, and a thumbs-down on one

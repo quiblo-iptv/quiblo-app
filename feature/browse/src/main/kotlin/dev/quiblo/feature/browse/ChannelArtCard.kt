@@ -35,12 +35,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +92,7 @@ import dev.quiblo.designsystem.posterLift
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ChannelArtCard(
+fun ChannelArtCard(
     channel: Channel,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -105,6 +107,12 @@ internal fun ChannelArtCard(
      * being served, where this is a guess from a title search.
      */
     fallbackPosterUrl: String? = null,
+    /** A second line under the name, for a list that has something to add to it: a day, a year, a programme. */
+    note: String? = null,
+    /** Puts the eye on the poster, for a favourite this viewer has also seen (`FEAT-054`). */
+    isSeen: Boolean = false,
+    /** What a long press does. By default it runs a long name past, which is all there is to do with one. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     // A long title is truncated until asked for. Hover covers a mouse or trackpad; long
     // press is the equivalent on a touch screen, where there is no hover to speak of.
@@ -136,7 +144,7 @@ internal fun ChannelArtCard(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = { scrollTitle = !scrollTitle },
+                    onLongClick = onLongClick ?: { scrollTitle = !scrollTitle },
                 ),
         ) {
             Artwork(
@@ -182,6 +190,14 @@ internal fun ChannelArtCard(
                     tint = if (channel.isFavorite) MaterialTheme.colorScheme.primary else Color.White,
                 )
             }
+
+            if (isSeen) {
+                SeenBadge(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp),
+                )
+            }
         }
 
         // The television's caption: under the picture, quieter than it until it is reached for.
@@ -201,6 +217,35 @@ internal fun ChannelArtCard(
                 .fillMaxWidth()
                 .padding(start = 2.dp, end = 2.dp, top = 8.dp)
                 .then(if (animateTitle) Modifier.basicMarquee() else Modifier),
+        )
+
+        note?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
+    }
+}
+
+/** "You have seen this", on a favourite. On the poster, like the heart, and on a dark circle of its own. */
+@Composable
+private fun SeenBadge(modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(24.dp)
+            .background(color = Color.Black.copy(alpha = SEEN_BADGE_ALPHA), shape = CircleShape),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Visibility,
+            contentDescription = stringResource(R.string.my_list_seen_badge),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -276,6 +321,9 @@ private val POSTER_SHAPE = RoundedCornerShape(8.dp)
 /** How far down the poster the wash under the badges reaches, and how dark it starts. */
 private const val BADGE_WASH_HEIGHT = 0.28f
 private const val BADGE_WASH_ALPHA = 0.45f
+
+/** Dark enough for the amber to hold on a white poster. */
+private const val SEEN_BADGE_ALPHA = 0.6f
 
 /** The television's caption alpha, for a title nobody is reaching for. */
 private const val IDLE_TITLE_ALPHA = 0.78f

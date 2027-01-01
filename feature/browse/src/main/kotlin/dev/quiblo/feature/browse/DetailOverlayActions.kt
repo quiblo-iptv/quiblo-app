@@ -21,6 +21,7 @@ package dev.quiblo.feature.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /**
- * Back and favourite, floating over a detail screen instead of sitting in a title bar.
+ * Back, seen and favourite, floating over a detail screen instead of sitting in a title bar.
  *
  * A detail screen already states what it is about, in full, at a size you can read — so an
  * app bar carrying the same title above it says the name twice and spends a strip of the
@@ -49,7 +52,10 @@ import androidx.compose.ui.unit.dp
  * visible height, and the title it holds is the one thing on the screen that was never in
  * doubt.
  *
- * The two controls it did carry are worth keeping, so they stay, as buttons on the content.
+ * The controls it did carry are worth keeping, so they stay, as buttons on the content. The eye joined the
+ * heart with `FEAT-054`: both are answers about the title rather than things to do with it, and each keeps its
+ * own list without touching the other's.
+ *
  * Each gets its own circular scrim because what sits behind them is arbitrary: a backdrop
  * in portrait, a plain surface in landscape, and any artwork at all underneath. A scrim
  * makes contrast a property of the button rather than a property of the film.
@@ -57,8 +63,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DetailOverlayActions(
     isFavorite: Boolean,
+    isWatched: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleWatched: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -66,12 +74,23 @@ fun DetailOverlayActions(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ScrimIconButton(
             icon = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = stringResource(R.string.detail_back),
             onClick = onBack,
+        )
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        ScrimIconButton(
+            icon = if (isWatched) Icons.Filled.Visibility else Icons.Outlined.Visibility,
+            contentDescription = stringResource(
+                if (isWatched) R.string.watched_unmark else R.string.watched_mark,
+            ),
+            onClick = onToggleWatched,
+            tint = if (isWatched) MaterialTheme.colorScheme.primary else Color.White,
         )
 
         ScrimIconButton(
@@ -81,8 +100,8 @@ fun DetailOverlayActions(
                 if (isFavorite) R.string.browse_favorite_remove else R.string.browse_favorite_add,
             ),
             onClick = onToggleFavorite,
-            // The one place a theme colour is right here: a filled heart is a state, and
-            // the accent is what says so.
+            // The one thing a theme colour is right for here: a filled heart, like a filled eye, is a
+            // state, and the accent is what says so.
             tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
         )
     }

@@ -198,6 +198,21 @@ class WatchHistoryRepositoryTest {
         assertEquals(1, row().size)
     }
 
+    /** The last minute of the last episode is not somewhere to carry on from (`FEAT-054`). */
+    @Test
+    fun `a series that has been seen has nothing to resume until it is played again`() = runTest {
+        var last = episodeRow("s1e8", watchedAt = FIXED_NOW - 1)
+        coEvery { dao.mostRecentOf(any(), any(), any()) } answers { last }
+        every { dao.observeMostRecentOf(any(), any(), any()) } answers { flowOf(last) }
+        watched.add(last.toDomain())
+
+        assertNull(repository.mostRecentlyWatched(SOURCE_ID, listOf(last.stableKey)))
+        assertNull(repository.observeMostRecentlyWatched(SOURCE_ID, listOf(last.stableKey)).first())
+
+        last = episodeRow("s1e1", watchedAt = FIXED_NOW + 1)
+        assertEquals("s1e1", repository.mostRecentlyWatched(SOURCE_ID, listOf(last.stableKey))?.first)
+    }
+
     /** `BUG-145`: the suggestions read the twenty titles of the list on screen, and called that the history. */
     @Test
     fun `everything played is one entry a title, with all of its episodes`() = runTest {

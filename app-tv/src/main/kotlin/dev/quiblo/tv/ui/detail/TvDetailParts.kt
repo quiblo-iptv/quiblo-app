@@ -28,10 +28,13 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,16 +42,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -61,13 +73,18 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import dev.quiblo.core.common.cleanedForDisplay
 import dev.quiblo.core.data.TitleVersion
+import dev.quiblo.core.data.WatchedChange
 import dev.quiblo.core.model.TitleMetadata
 import dev.quiblo.designsystem.AutoDirection
 import dev.quiblo.designsystem.QuibloDisplayFamily
 import dev.quiblo.designsystem.travellingGlow
+import dev.quiblo.feature.browse.WATCHED_NOTICE_MILLIS
+import dev.quiblo.feature.browse.messageRes
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.rememberArtworkChain
+import kotlinx.coroutines.delay
+import dev.quiblo.feature.browse.R as BrowseR
 
 /**
  * The parts a film and a series detail screen both need.
@@ -266,6 +283,88 @@ private fun DetailButtonContent(
     }
 }
 
+/**
+ * What the line under the actions is saying, told to it by the actions themselves.
+ *
+ * @property onArrived the remote has reached another button, so whatever was being said about the last one is over.
+ */
+@Stable
+private class TvActionLine(val onArrived: () -> Unit) {
+    var name by mutableStateOf("")
+}
+
+private val LocalActionLine = staticCompositionLocalOf<TvActionLine?> { null }
+
+/**
+ * A title's buttons, and a line under them that names the one the remote is on (`FEAT-054`).
+ *
+ * All but the first are pictures, and with the eye there are two of them that keep the title in a list. From a
+ * sofa nobody finds out which is which by pressing. The line is also where the eye's answer goes: most of what
+ * pressing it does happens on another tab.
+ *
+ * **Its height is there whether or not it says anything.** The actions sit in a page that scrolls, and a line that
+ * came and went would move everything under it each time the remote passed a button that has its name on it.
+ *
+ * Wraps rather than overflows. A `Row` cannot make room it does not have: with a resume button, a start-again
+ * button, a favourites button and a history one, the last of them ran off the edge and was cut mid-word (#014).
+ * Shortening a label buys one release and loses the next one to a translation. Wrapping cannot be lost that way,
+ * and a second line of buttons is reachable by the D-pad for free because it is still one focus group.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DetailActions(
+    change: WatchedChange?,
+    onChangeRead: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttons: @Composable () -> Unit,
+) {
+    val changeRead by rememberUpdatedState(onChangeRead)
+    val line = remember { TvActionLine(onArrived = { changeRead() }) }
+    LaunchedEffect(change) {
+        if (change == null) return@LaunchedEffect
+        delay(WATCHED_NOTICE_MILLIS)
+        changeRead()
+    }
+
+    Column(modifier = modifier) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .onFocusChanged { if (!it.hasFocus) line.name = "" }
+                .focusGroup(),
+        ) {
+            CompositionLocalProvider(LocalActionLine provides line, content = buttons)
+        }
+        Text(
+            text = change?.let { stringResource(it.messageRes) } ?: line.name,
+            color = if (change == null) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary,
+            fontSize = 14.sp,
+            lineHeight = ACTION_LINE_TEXT,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .height(ACTION_LINE_HEIGHT)
+                .fillMaxWidth(),
+        )
+    }
+}
+
+/** "I've seen this", beside the heart and as independent of it as the heart is of everything else. */
+@Composable
+internal fun WatchedButton(isWatched: Boolean, onToggle: () -> Unit, onFocus: (() -> Unit)? = null) {
+    DetailButton(
+        icon = if (isWatched) Icons.Filled.Visibility else Icons.Outlined.Visibility,
+        contentDescription = stringResource(
+            if (isWatched) BrowseR.string.watched_unmark else BrowseR.string.watched_mark,
+        ),
+        onClick = onToggle,
+        onFocus = onFocus,
+    )
+}
+
 /** A focusable action. The only kind of control these screens have. */
 @Composable
 fun DetailButton(
@@ -280,8 +379,16 @@ fun DetailButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
+    val line = LocalActionLine.current
     LaunchedEffect(isFocused) {
-        if (isFocused) onFocus?.invoke()
+        if (isFocused) {
+            line?.onArrived()
+            onFocus?.invoke()
+        }
+    }
+    // Apart from the arriving, because pressing a button renames it without the remote having gone anywhere.
+    LaunchedEffect(isFocused, label, contentDescription) {
+        if (isFocused) line?.name = contentDescription.takeIf { label == null }.orEmpty()
     }
 
     Box(
@@ -371,6 +478,10 @@ val DETAIL_COLUMN_GAP = 32.dp
  */
 private val ARTWORK_WIDTH = 160.dp
 private const val POSTER_ASPECT_RATIO = 2f / 3f
+
+/** The line under the actions, at a height that does not ask whether anything is written on it. */
+private val ACTION_LINE_HEIGHT = 20.dp
+private val ACTION_LINE_TEXT = 18.sp
 
 /** Three lines beside a 240dp cover, so the plot never pushes the actions off screen. */
 private const val OVERVIEW_MAX_LINES = 3

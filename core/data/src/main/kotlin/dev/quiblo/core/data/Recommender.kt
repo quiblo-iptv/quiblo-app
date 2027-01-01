@@ -408,9 +408,13 @@ object Recommender {
      * the answer. The weights are in [Weights] with the sentence that justifies each.
      */
     private fun WatchedTitle.affinityTo(candidate: CandidateTitle, rarity: Map<String, Double>): Double {
+        val isDescribed = facts.genres.isNotEmpty() && candidate.facts.genres.isNotEmpty()
+        return if (isDescribed) subjectAffinityTo(candidate, rarity) else shelfAffinityTo(candidate)
+    }
+
+    private fun WatchedTitle.subjectAffinityTo(candidate: CandidateTitle, rarity: Map<String, Double>): Double {
         val mine = facts
         val theirs = candidate.facts
-        if (mine.genres.isEmpty() || theirs.genres.isEmpty()) return shelfAffinityTo(candidate)
 
         val genre = overlap(mine.sharedGenres, theirs.sharedGenres)
         val keyword = weightedOverlap(mine.keywords, theirs.keywords, rarity)
@@ -611,7 +615,7 @@ object Recommender {
      */
     private const val MINIMUM_SUBJECT = 0.08
 
-    /** Out of ten, as the film database has it. Most films are over six, and what is under five is there for a reason. */
+    /** Out of ten, as the film database has it. Most films are over six: what is under five is there for a reason. */
     private const val MINIMUM_RATING = 5.0
 
     /** What sharing a shelf is worth: something, and less than sharing a subject. */

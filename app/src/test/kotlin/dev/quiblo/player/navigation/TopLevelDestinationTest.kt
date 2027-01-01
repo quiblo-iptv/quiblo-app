@@ -33,14 +33,14 @@ import org.junit.jupiter.api.Test
 class TopLevelDestinationTest {
 
     @Test
-    fun `the bar reads home, live, movies, series, favourites, sources`() {
+    fun `the bar reads home, live, movies, series, my list, sources`() {
         assertEquals(
             listOf(
                 TopLevelDestination.HOME,
                 TopLevelDestination.LIVE,
                 TopLevelDestination.VOD,
                 TopLevelDestination.SERIES,
-                TopLevelDestination.FAVORITES,
+                TopLevelDestination.MY_LIST,
                 TopLevelDestination.SOURCES,
             ),
             TopLevelDestination.entries,
@@ -78,7 +78,7 @@ class TopLevelDestinationTest {
                 TopLevelDestination.HOME,
                 TopLevelDestination.VOD,
                 TopLevelDestination.SERIES,
-                TopLevelDestination.FAVORITES,
+                TopLevelDestination.MY_LIST,
                 TopLevelDestination.SOURCES,
             ),
             TopLevelDestination.visible(setOf(AppTab.LIVE)),

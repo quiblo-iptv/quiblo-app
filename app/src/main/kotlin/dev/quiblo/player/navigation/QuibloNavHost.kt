@@ -28,7 +28,7 @@ import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.feature.browse.HomeScreen
-import dev.quiblo.feature.favorites.FavoritesScreen
+import dev.quiblo.feature.favorites.MyListScreen
 import dev.quiblo.feature.live.LiveScreen
 import dev.quiblo.feature.player.PlayerScreen
 import dev.quiblo.feature.remote.RemoteScreen
@@ -84,22 +84,25 @@ fun QuibloNavHost(
             VodScreen(onItemClick = { channel -> navController.navigate(MovieDetailRoute(channel.id)) })
         }
         composable<MovieDetailRoute> { entry ->
+            val route = entry.toRoute<MovieDetailRoute>()
             MovieDetailScreen(
-                channelId = entry.toRoute<MovieDetailRoute>().channelId,
+                channelId = route.channelId,
                 onBack = { navController.popBackStack() },
                 // Another copy of the same film — the 4K one, the subtitled one. It replaces
                 // this screen rather than stacking on it: two detail screens for one film is
                 // two presses of Back to leave a film the viewer opened once.
                 onOpenVersion = { versionId ->
-                    navController.navigate(MovieDetailRoute(versionId)) {
-                        popUpTo(MovieDetailRoute(entry.toRoute<MovieDetailRoute>().channelId)) {
-                            inclusive = true
-                        }
+                    navController.navigate(route.copy(channelId = versionId)) {
+                        popUpTo(route) { inclusive = true }
                     }
                 },
                 onPlay = { channel, startMillis ->
                     navController.navigate(
-                        PlayerRoute(channelId = channel.id, startPositionMillis = startMillis),
+                        PlayerRoute(
+                            channelId = channel.id,
+                            origin = route.origin,
+                            startPositionMillis = startMillis,
+                        ),
                     )
                 },
             )
@@ -137,8 +140,10 @@ fun QuibloNavHost(
                 },
             )
         }
-        composable<FavoritesRoute> {
-            FavoritesScreen(onItemClick = { channel -> navController.navigate(favouriteDestination(channel)) })
+        composable<MyListRoute> {
+            MyListScreen(
+                onOpen = { channel, section -> navController.navigate(myListDestination(channel, section)) },
+            )
         }
         composable<SourcesRoute> { SourcesScreen() }
         composable<SettingsRoute> { SettingsScreen(onOpenRemote = { navController.navigate(RemoteRoute) }) }

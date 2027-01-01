@@ -31,9 +31,12 @@ import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.ProfileRepository
 import dev.quiblo.core.data.RecentlyAddedFeed
 import dev.quiblo.core.data.RecommendationRepository
+import dev.quiblo.core.data.SettledTitles
 import dev.quiblo.core.data.SourceRepository
+import dev.quiblo.core.data.Suggestion
 import dev.quiblo.core.data.TitleMetadataRepository
 import dev.quiblo.core.data.WatchHistoryRepository
+import dev.quiblo.core.data.titleKeyOf
 import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.FeedRowId
@@ -89,6 +92,9 @@ class BrowseViewModelTest {
     private val channelLogoRepository: ChannelLogoRepository = mockk(relaxed = true)
     private val feedRowCache: FeedRowCacheRepository = mockk(relaxed = true)
 
+    /** What the viewer has answered for while the rows are on screen. */
+    private val dismissed = MutableStateFlow(SettledTitles(emptyList()))
+
     private val isMerged = MutableStateFlow(false)
 
     /**
@@ -126,6 +132,7 @@ class BrowseViewModelTest {
         every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns
             flowOf(RecentlyAddedFeed())
         every { historyRepository.observeContinueWatching(any(), any()) } returns flowOf(emptyList())
+        every { recommendations.observeDismissed() } returns dismissed
     }
 
     @AfterEach
@@ -154,18 +161,6 @@ class BrowseViewModelTest {
     @Test
     fun `still asks for the guide on the live feed`() = runTest {
         val viewModel = viewModelFor(BrowseFeed(MediaKind.LIVE))
-
-        viewModel.uiState.drain()
-
-        verify { guideRepository.observeNowPlaying(SOURCE.id) }
-    }
-
-    @Test
-    fun `still asks for the guide on the favourites feed`() = runTest {
-        // Favourites is built with MediaKind.LIVE and renders a programme line for the live
-        // channels in it, so it keeps the guide. This is the case a narrower condition
-        // would have broken silently.
-        val viewModel = viewModelFor(BrowseFeed(MediaKind.LIVE, BrowseScope.FAVOURITES))
 
         viewModel.uiState.drain()
 
@@ -272,15 +267,16 @@ class BrowseViewModelTest {
     }
 
     /**
-     * Favourites saved and never shown (#91).
+     * A row saved and never shown (#91).
      *
-     * The phone's Favourites screen draws the paged stream and nothing else, and every scope but
+     * The phone's browse screen draws the paged stream and nothing else, and every scope but
      * the catalogue handed it an empty one. The rows were in [BrowseUiState.items] all along.
      */
     @Test
-    fun `a favourite reaches the list the screen draws`() = runTest {
-        every { channelRepository.observeFavorites(SOURCE.id, any()) } returns flowOf(listOf(POPULAR_CHANNEL))
-        val viewModel = viewModelFor(BrowseFeed(MediaKind.LIVE, BrowseScope.FAVOURITES))
+    fun `a list handed over whole reaches the stream the screen draws`() = runTest {
+        every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns
+            flowOf(RecentlyAddedFeed(items = listOf(POPULAR_CHANNEL)))
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.RECENTLY_ADDED))
 
         viewModel.listedItems.test {
             testDispatcher.scheduler.advanceUntilIdle()
@@ -530,14 +526,72 @@ class BrowseViewModelTest {
             awaitItem()
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(listOf(POPULAR_CHANNEL.id), viewModel.uiState.value.heroItems.map { it.channel.id })
-            coVerify(exactly = 1) { recommendations.suggestions(any(), any()) }
+            coVerify(exactly = 1) { recommendations.suggestions(any(), any(), any(), any()) }
 
             profile.value = Profile(id = 2L, name = "Sam")
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(listOf(samsFilm.id), viewModel.uiState.value.heroItems.map { it.channel.id })
-            coVerify(exactly = 2) { recommendations.suggestions(any(), any()) }
+            coVerify(exactly = 2) { recommendations.suggestions(any(), any(), any(), any()) }
 
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /**
+     * Somebody opens a suggestion, presses the eye, and comes back (`FEAT-054`).
+     *
+     * The row is worked out once a visit. What people are watching is a different claim, and one that having
+     * seen the film does not change.
+     */
+    @Test
+    fun `a suggestion goes the moment it is answered for, and a popular title stays`() = runTest {
+        every { metadataRepository.apiKey } returns MutableStateFlow("a-key")
+        coEvery { popularTitles.popular(any(), any()) } returns listOf(POPULAR_ENTRY)
+        coEvery { recommendations.suggestions(any(), any(), any(), any()) } returns
+            listOf(Suggestion(POPULAR_CHANNEL.id, MediaKind.VOD, becauseOf = "Another Film"))
+        coEvery { channelRepository.channelsByIds(any()) } returns listOf(POPULAR_CHANNEL)
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU))
+
+        viewModel.uiState.drain()
+        assertEquals(
+            listOf(FeedRowId.POPULAR_MOVIES, FeedRowId.YOU_MAY_LIKE),
+            viewModel.uiState.value.extraRows.map { it.id },
+        )
+
+        dismissed.value = SettledTitles(listOf(titleKeyOf(MediaKind.VOD, POPULAR_CHANNEL.name)))
+        viewModel.uiState.drain()
+        assertEquals(listOf(FeedRowId.POPULAR_MOVIES), viewModel.uiState.value.extraRows.map { it.id })
+    }
+
+    /**
+     * What is remembered is asked about by itself (`BUG-145`).
+     *
+     * The cache used to be told that only this pass' answer was still wanted, so a row of twenty was thrown
+     * away every time the scorer came back with one.
+     */
+    @Test
+    fun `a remembered suggestion is kept while the catalogue has it and nobody has seen it`() = runTest {
+        val kept = POPULAR_CHANNEL.copy(id = 93L, name = "A Remembered Film", streamUrl = "http://host.invalid/93")
+        val seen = POPULAR_CHANNEL.copy(id = 94L, name = "A Seen Film", streamUrl = "http://host.invalid/94")
+        every { metadataRepository.apiKey } returns MutableStateFlow(null)
+        coEvery { recommendations.suggestions(any(), any(), any(), any()) } returns
+            listOf(Suggestion(POPULAR_CHANNEL.id, MediaKind.VOD, becauseOf = "Another Film"))
+        coEvery { recommendations.settled(SOURCE.id) } returns
+            SettledTitles(listOf(titleKeyOf(MediaKind.VOD, seen.name)))
+        coEvery { channelRepository.channelsByIds(any()) } returns listOf(POPULAR_CHANNEL)
+        coEvery { channelRepository.channelsByStableKeys(any(), any()) } returns listOf(kept, seen)
+
+        viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU)).uiState.drain()
+
+        coVerify {
+            feedRowCache.append(
+                sourceId = SOURCE.id,
+                rowId = FeedRowId.YOU_MAY_LIKE,
+                fresh = any(),
+                watchedSince = any(),
+                stillWanted = setOf(kept.stableKey),
+                limit = any(),
+            )
         }
     }
 

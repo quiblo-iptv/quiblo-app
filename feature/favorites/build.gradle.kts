@@ -22,10 +22,23 @@ plugins {
 
 android {
     namespace = "dev.quiblo.feature.favorites"
+
+    testOptions {
+        unitTests {
+            // Robolectric renders the real Compose UI. See `:feature:browse`.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
     implementation(projects.core.data)
     implementation(projects.core.model)
     implementation(projects.feature.browse)
+
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testRuntimeOnly(libs.junit.vintage.engine)
 }

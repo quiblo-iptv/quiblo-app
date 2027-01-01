@@ -88,8 +88,7 @@ class RecommendationRepository(
         // Two ways there is nothing honest to say: this profile has said nothing about anything,
         // or nothing in the catalogue has been described yet. Both draw no row at all. The third —
         // "not enough yet" — is the scorer's own, because it is a judgement rather than an absence.
-        if (said.isNothing) return emptyList()
-        val factRows = titleMetadataDao.allFactRows()
+        val factRows = if (said.isNothing) emptyList() else titleMetadataDao.allFactRows()
         if (factRows.isEmpty()) return emptyList()
 
         // Hidden categories are left out here, unlike the popular row. A suggestion is the app

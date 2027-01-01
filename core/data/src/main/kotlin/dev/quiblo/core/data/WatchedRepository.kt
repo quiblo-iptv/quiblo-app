@@ -187,7 +187,9 @@ class WatchedRepository(
     /** Puts back what [toggle] changed, with the day it had. */
     suspend fun undo(change: WatchedChange) {
         if (change.isSeenNow) remove(change.channel)
-        change.removed.forEach { write(it.sourceId, it.stableKey, it.kind, it.title, it.artworkUrl, it.watchedAtEpochMillis) }
+        change.removed.forEach {
+            write(it.sourceId, it.stableKey, it.kind, it.title, it.artworkUrl, it.watchedAtEpochMillis)
+        }
     }
 
     /**

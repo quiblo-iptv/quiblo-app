@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test
 class TvTabOrderTest {
 
     @Test
-    fun `the bar reads home, search, live, movies, series, favourites`() {
+    fun `the bar reads home, search, live, movies, series, my list`() {
         assertEquals(
             listOf(
                 TvTab.FOR_YOU,
@@ -41,7 +41,7 @@ class TvTabOrderTest {
                 TvTab.LIVE,
                 TvTab.MOVIES,
                 TvTab.SERIES,
-                TvTab.FAVOURITES,
+                TvTab.MY_LIST,
             ),
             TvTab.entries,
         )

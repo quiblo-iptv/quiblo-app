@@ -94,7 +94,13 @@ class SeriesDetailsTest {
         assertTrue(details.isLastEpisode("1x2 in 4K"))
     }
 
-    private fun episode(season: Int, number: Int) = Episode("$season-$number", "E$number", season, number, "${season}x$number")
+    private fun episode(season: Int, number: Int) = Episode(
+        id = "$season-$number",
+        title = "E$number",
+        seasonNumber = season,
+        episodeNumber = number,
+        streamUrl = "${season}x$number",
+    )
 
     private fun series(vararg episodes: Episode) = SeriesDetails(
         seriesId = "s1",

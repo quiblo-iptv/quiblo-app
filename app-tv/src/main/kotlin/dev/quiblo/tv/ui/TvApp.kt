@@ -87,6 +87,7 @@ import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.ambientBackdrop
 import dev.quiblo.designsystem.driftingGlow
 import dev.quiblo.designsystem.rememberAmbient
+import dev.quiblo.feature.browse.MyListSection
 import dev.quiblo.feature.sources.AskForHomeNetwork
 import dev.quiblo.tv.BuildConfig
 import dev.quiblo.tv.R
@@ -105,6 +106,7 @@ import dev.quiblo.tv.ui.common.tryRequestFocus
 import dev.quiblo.tv.ui.consent.TvConsentScreen
 import dev.quiblo.tv.ui.detail.TvMovieScreen
 import dev.quiblo.tv.ui.live.TvLiveScreen
+import dev.quiblo.tv.ui.mylist.TvMyListScreen
 import dev.quiblo.tv.ui.player.TvPlaybackRequest
 import dev.quiblo.tv.ui.player.TvPlayerScreen
 import dev.quiblo.tv.ui.profiles.TvProfileScreen
@@ -900,11 +902,13 @@ private fun TvTabContent(
             onResume = onOpenChannel,
         )
 
-        TvTab.FAVOURITES -> TvPosterRows(
-            kind = MediaKind.VOD,
-            favouritesOnly = true,
-            onPlay = { items, index -> onOpen(items, index, WatchOrigin.FAVOURITE) },
-            onResume = onOpenChannel,
+        TvTab.MY_LIST -> TvMyListScreen(
+            onOpen = { items, index, section ->
+                // Choosing from among one's favourites says more than choosing off a shelf does. Opening
+                // something on Watched is not that choice, whatever else the title is.
+                val origin = if (section == MyListSection.FAVOURITES) WatchOrigin.FAVOURITE else WatchOrigin.ROW
+                onOpen(items, index, origin)
+            },
         )
 
         TvTab.FOR_YOU -> Unit

@@ -194,7 +194,8 @@ class WatchHistoryRepository(
      * The most recently watched of [stableKeys], with where it stopped.
      *
      * Used to offer "resume" for a container — a series — whose parts are tracked
-     * individually. Returns null when none of them has ever been played.
+     * individually. Returns null when none of them has ever been played, and when the series has been seen
+     * and not played since (`FEAT-054`): the last episode's last minute is not a place to carry on from.
      *
      * Asked in batches, because a daily programme has more episodes than one query may name
      * (`BUG-076`): see [KEYS_PER_QUERY].
@@ -202,24 +203,27 @@ class WatchHistoryRepository(
     suspend fun mostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Pair<String, Long>? =
         stableKeys.chunked(KEYS_PER_QUERY)
             .map { resumePositionDao.mostRecentOf(profiles.activeProfileId, sourceId, it) }
-            .latest()
+            .latest(watched.all())
 
     /** The same, as a flow, for the reason [observeResumePosition] is one. */
     fun observeMostRecentlyWatched(sourceId: Long, stableKeys: List<String>): Flow<Pair<String, Long>?> =
         if (stableKeys.isEmpty()) {
             flowOf(null)
         } else {
-            profiles.activeProfile.flatMapLatest { profile ->
+            val latest = profiles.activeProfile.flatMapLatest { profile ->
                 val profileId = profile?.id ?: Profile.NONE_ID
                 combine(
                     stableKeys.chunked(KEYS_PER_QUERY)
                         .map { resumePositionDao.observeMostRecentOf(profileId, sourceId, it) },
-                ) { batches -> batches.asList().latest() }
+                ) { batches -> batches.asList() }
             }
+            combine(latest, watched.observeAll()) { rows, seen -> rows.latest(seen) }
         }
 
-    private fun List<ResumePositionEntity?>.latest(): Pair<String, Long>? =
-        filterNotNull().maxByOrNull { it.updatedAtEpochMillis }?.let { it.stableKey to it.positionMillis }
+    private fun List<ResumePositionEntity?>.latest(seen: WatchedTitles): Pair<String, Long>? =
+        filterNotNull().maxByOrNull { it.updatedAtEpochMillis }
+            ?.takeUnless { seen.settles(it.toDomain()) }
+            ?.let { it.stableKey to it.positionMillis }
 
     /**
      * Records where playback stopped, and enough about the item to list it later.

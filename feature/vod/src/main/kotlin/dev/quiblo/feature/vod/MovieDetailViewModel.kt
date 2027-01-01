@@ -132,6 +132,8 @@ sealed interface MovieDetailUiState {
  * not carry one — asking for a plot per entry across a whole VOD library would be a
  * request nobody reads the result of.
  */
+// One repository for each thing the page says about a film, and a holder around them would only rename the list.
+@Suppress("LongParameterList")
 class MovieDetailViewModel(
     private val channelId: Long,
     private val channelRepository: ChannelRepository,

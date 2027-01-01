@@ -19,13 +19,10 @@
 package dev.quiblo.tv.ui.detail
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +63,7 @@ import dev.quiblo.core.data.ScanRefusal
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Opinion
 import dev.quiblo.core.model.releaseYearIn
+import dev.quiblo.feature.browse.WatchedLine
 import dev.quiblo.feature.browse.runtimeLabel
 import dev.quiblo.feature.browse.runtimeLabelFromMinutes
 import dev.quiblo.feature.vod.MovieDetailUiState
@@ -153,6 +151,8 @@ fun TvMovieScreen(
                 state = current,
                 onPlay = onPlay,
                 onToggleFavorite = viewModel::toggleFavorite,
+                onToggleWatched = viewModel::toggleWatched,
+                onWatchedChangeRead = viewModel::dismissWatchedChange,
                 onRemoveFromHistory = viewModel::removeFromHistory,
                 onRefreshMetadata = viewModel::refreshMetadata,
                 onRate = viewModel::rate,
@@ -162,17 +162,18 @@ fun TvMovieScreen(
     }
 }
 
-// Sixteen branches, and every one of them is a control that is present or absent for its own
-// reason: resume, start again, favourite, two opinions, forget, refresh, and the two messages.
+// Seventeen branches, and every one of them is a control that is present or absent for its own
+// reason: resume, start again, favourite, seen, two opinions, forget, refresh, and the two messages.
 // Splitting the row into helpers to satisfy a count would scatter the ordering decision that
 // AC-TV-01 is about — what a remote walks past to reach what it wants — across four functions.
 @Suppress("CyclomaticComplexMethod")
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Loaded(
     state: MovieDetailUiState.Ready,
     onPlay: (Long?) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onWatchedChangeRead: () -> Unit,
     onRemoveFromHistory: () -> Unit,
     onRefreshMetadata: () -> Unit,
     onRate: (Opinion) -> Unit,
@@ -264,16 +265,9 @@ private fun Loaded(
                         cast = state.metadata?.topCast.orEmpty(),
                     )
 
-                    // Wraps rather than overflows — see the note on the series screen. With four
-                    // controls the last one ran off the edge and was cut mid-word (#014), and a
-                    // shorter label only postpones that until somebody translates it.
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .padding(top = 14.dp)
-                            .focusGroup(),
-                    ) {
+                    WatchedLine(atEpochMillis = state.watchedAtEpochMillis, modifier = Modifier.padding(top = 10.dp))
+
+                    DetailActions(change = state.watchedChange, onChangeRead = onWatchedChangeRead) {
                         val onScrollToTop = {
                             if (scrollState.value > 0) {
                                 scope.launch { scrollState.animateScrollTo(0) }
@@ -301,7 +295,13 @@ private fun Loaded(
                         } else {
                             DetailButton(
                                 icon = Icons.Filled.PlayArrow,
-                                label = stringResource(R.string.tv_detail_play),
+                                label = stringResource(
+                                    if (state.watchedAtEpochMillis == null) {
+                                        R.string.tv_detail_play
+                                    } else {
+                                        R.string.tv_detail_watch_again
+                                    },
+                                ),
                                 onClick = { onPlay(null) },
                                 isPrimary = true,
                                 modifier = Modifier.focusRequester(firstAction),
@@ -315,6 +315,12 @@ private fun Loaded(
                                 if (state.isFavorite) R.string.tv_detail_unfavourite else R.string.tv_detail_favourite
                             ),
                             onClick = onToggleFavorite,
+                            onFocus = onScrollToTop,
+                        )
+
+                        WatchedButton(
+                            isWatched = state.watchedAtEpochMillis != null,
+                            onToggle = onToggleWatched,
                             onFocus = onScrollToTop,
                         )
 

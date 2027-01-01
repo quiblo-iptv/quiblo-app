@@ -13,7 +13,6 @@
     <string name="browse_favorite_remove">Remove from favourites</string>
     <string name="browse_history_remove">Remove from watch history</string>
     <string name="browse_no_results">Nothing matches that search.</string>
-    <string name="browse_no_favorites">Tap the heart on anything to keep it here.</string>
     <string name="browse_no_source">Add a playlist in Sources to see content here.</string>
     <string name="browse_empty_kind">Nothing of this type in your source.</string>
     <string name="browse_now">Now</string>
@@ -37,6 +36,30 @@
     <string name="browse_continue_episode">S%1$d E%2$d</string>
 
     <string name="detail_back">Back</string>
+
+    <!--
+      What somebody keeps, and what they have seen (FEAT-054). Here rather than in either app, for the
+      reason the kinds are below: one word for one thing, on the phone and on the television.
+    -->
+    <string name="my_list">My List</string>
+    <string name="my_list_favourites">Favourites</string>
+    <string name="my_list_watched">Watched</string>
+    <string name="my_list_all">All</string>
+    <string name="my_list_favourites_empty">Tap the heart on anything to keep it here.</string>
+    <string name="my_list_channels_empty">Tap the heart on any channel to keep it here.</string>
+    <string name="my_list_watched_empty">Finish something, or mark it as watched, and it lands here.</string>
+    <!-- What TalkBack says for the small eye on a poster in Favourites. -->
+    <string name="my_list_seen_badge">Watched</string>
+    <string name="watched_mark">Mark as watched</string>
+    <string name="watched_unmark">Remove from Watched</string>
+    <string name="watched_moved">Moved to Watched</string>
+    <string name="watched_removed">Removed from Watched</string>
+    <string name="watched_undo">Undo</string>
+    <string name="watched_today">Watched today</string>
+    <!-- The day: "Watched 28 December". -->
+    <string name="watched_on">Watched %1$s</string>
+    <!-- Under a poster in Watched, in the place of its date. -->
+    <string name="watched_note_today">Today</string>
     <string name="title_facts_rating">★ %1$.1f</string>
 
     <!-- Lengths. Written the way a listings page writes them rather than as a clock, because

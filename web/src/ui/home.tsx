@@ -8,9 +8,11 @@ import type { FeaturedTitle } from '../core/library'
 import type { Channel, FeedEntry, FeedRowId } from '../core/model'
 import { cleanedForDisplay } from '../core/titles'
 import { Artwork, useAmbientSink } from './artwork'
+import { Mark } from './brand'
 import { useAsync, useLibrary, useRemote, useTopics } from './hooks'
 import type { Section } from './lists'
 import { Column, Row } from './lists'
+import type { PickKind } from './navigation'
 import { useNavigation } from './navigation'
 import { ActionButton, IconButton, Message, RatingBadge, Spinner } from './parts'
 import type { Tile } from './poster'
@@ -39,6 +41,22 @@ export function Home() {
     }
     const history = library.history.continueWatching(['VOD', 'SERIES'])
     if (history.length) list.push(continueSection(history, library, navigation, 'home-continue'))
+
+    const kinds = PICKS.filter((it) => !library.catalogue.isEmpty(it))
+    if (kinds.length) {
+      const rows = (['POPULAR_MOVIES', 'POPULAR_SERIES', 'YOU_MAY_LIKE'] as const).map((it) => library.titles.feed(it))
+      const shown = [
+        ...rows.reduce<readonly FeedEntry[]>((all, it) => all.concat(it), []).map((it) => it.channel),
+        ...library.catalogue.recentlyAdded(RECENT_LIMIT).items,
+      ]
+      list.push(shelf('picks', t('pick_home_heading'), PICK_TILE_HEIGHT, () => (
+        <div class="pick-tiles">
+          {kinds.map((kind) => (
+            <PickTile key={kind} kind={kind} covers={coversOf(kind, shown)} onPress={() => navigation.push({ kind: 'pick', of: kind })} />
+          ))}
+        </div>
+      )))
+    }
 
     const feed = (row: FeedRowId, title: StringId, isRanked: boolean) => {
       const entries = eachOnce(library.titles.feed(row).map(tileOfEntry))
@@ -85,6 +103,36 @@ export function Home() {
       sections={sections} class={slides.length ? 'home' : 'home bare'} memory="home"
       lead={slides.length ? 0 : BELOW_THE_BAR} trail={LIST_TRAIL}
     />
+  )
+}
+
+const PICKS: readonly PickKind[] = ['VOD', 'SERIES']
+
+/**
+ * Two covers of one kind for its tile, off the rows already on the screen. None is looked up: a tile that had to ask
+ * for its pictures would be the one thing on Home still loading.
+ */
+function coversOf(kind: PickKind, shown: readonly (Channel | null)[]): readonly string[] {
+  const covers: string[] = []
+  for (const it of shown) {
+    if (it?.kind === kind && it.logoUrl && !covers.includes(it.logoUrl)) covers.push(it.logoUrl)
+    if (covers.length === 2) break
+  }
+  return covers
+}
+
+/** "Can't decide?" for one kind (FEAT-055): `TvPickTiles.kt`. */
+function PickTile({ kind, covers, onPress }: { kind: PickKind; covers: readonly string[]; onPress: () => void }) {
+  const ambient = useAmbientSink()
+  return (
+    <div data-f tabIndex={-1} role="button" class="pick-tile" onClick={onPress} onFocus={() => ambient({ kind: 'drift' })}>
+      <span>{t(kind === 'VOD' ? 'pick_random_movie' : 'pick_random_series')}</span>
+      <div class="fan" aria-hidden="true">
+        <i><Artwork urls={[covers[0]]} /></i>
+        <i><Artwork urls={[covers[1]]} /></i>
+        <b><Mark size={36} lit /></b>
+      </div>
+    </div>
   )
 }
 
@@ -150,6 +198,8 @@ export const LIST_TRAIL = 32
 /** What the bar covers, and the gaps round the row of what is half watched, which Android's list keeps when it is empty. */
 const BELOW_THE_BAR = 108
 const CONTINUE_HEIGHT = 216
+/** A tile, and the room round it that the frame of a focused one needs. */
+const PICK_TILE_HEIGHT = 166
 const HERO_HEIGHT = 560
 const HERO_CYCLE_MILLIS = 8000
 const RECENT_LIMIT = 60

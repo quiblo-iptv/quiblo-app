@@ -171,6 +171,7 @@ html.playing .frame:not(.awake) { opacity: 0; }
 .badge { position: absolute; top: .6rem; left: .6rem; padding: .2rem .6rem; border-radius: .6rem; background: rgba(0,0,0,.6);
   font-size: 1.1rem; line-height: 1.6rem; font-weight: 600; white-space: nowrap; }
 .badge.kind { left: auto; right: .6rem; font-size: 1.2rem; }
+.mark-badge { position: absolute; right: .6rem; bottom: .6rem; padding: .5rem; border-radius: 50%; background: rgba(0,0,0,.6); color: var(--glow); }
 .unavailable img.on { opacity: .4; }
 .progress { position: absolute; left: 0; right: 0; bottom: 0; height: .4rem; background: rgba(0,0,0,.55); }
 .progress i, .now .bar i { display: block; height: 100%; background: #fff; }
@@ -321,6 +322,11 @@ input.field { position: absolute; top: 0; left: 0; user-select: text; -webkit-us
 .detail-button.primary .glow { opacity: 1; }
 .detail-button.primary:focus .glow { opacity: 0; }
 .detail-button:focus { background: #fff; color: #000; font-weight: 600; }
+.seen-line { display: flex; align-items: center; margin-top: 1rem; font-size: 1.4rem; line-height: 2rem; color: var(--glow); }
+.seen-line .icon { margin-right: .8rem; }
+/* As high with nothing on it, or the page would move as the remote passes the buttons. */
+.action-line { height: 2rem; margin-top: 1rem; font-size: 1.4rem; line-height: 1.8rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-line.said { color: var(--glow); opacity: 1; }
 .outcome { font-size: 1.4rem; opacity: .75; margin-top: 1rem; }
 .outcome.refused { color: #FF8A80; opacity: 1; }
 .versions { margin-top: 1.4rem; }

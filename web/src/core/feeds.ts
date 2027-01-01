@@ -3,20 +3,20 @@
  * Copyright (C) 2026 The Quiblo Authors
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
-import { type CatalogueStore, KINDS } from './catalogue'
-import { habitsOf, hourOf, type HistoryStore } from './history'
+import type { CatalogueStore } from './catalogue'
 import type { FeaturedTitle, SettingsStore, Titles } from './library'
 import type { MetadataStore } from './metadata'
-import type { Channel, FeedEntry, FeedRowId, HistoryEntry, MediaKind } from './model'
+import type { Channel, FeedEntry, FeedRowId, MediaKind } from './model'
 import { type Context, feedKey, type HeldFeedEntry, type ProfileStore } from './profileData'
-import { type Candidate, type Facts, factsOf, NO_FACTS, suggest, type Watched } from './recommender'
+import type { Suggestions } from './suggestions'
 import { cleanedForSearch, suggestionKey, titleIdentity } from './titles/identity'
+import { keyOf, type TitleKey } from './titles/key'
 import type { PopularTitle, Tmdb, TmdbKind } from './tmdb'
-import { breathe, remembered } from './work'
+import { breathe, inStableOrder, remembered } from './work'
 
 /**
- * Home's rows and its slider. Ported from `PopularTitlesRepository.kt`, `RecommendationRepository.kt`,
- * `FeedRowCacheRepository.kt`, `CatalogueIndex.kt` and the part of `BrowseViewModel.kt` that joins them.
+ * Home's rows and its slider. Ported from `PopularTitlesRepository.kt`, `FeedRowCacheRepository.kt`, `CatalogueIndex.kt`
+ * and the part of `BrowseViewModel.kt` that joins them.
  *
  * The rows are kept as they were last worked out, so that Home has them at once and they do not change under a hand
  * that is reaching for one.
@@ -26,6 +26,8 @@ const POPULAR = 'popular'
 const POPULAR_LIFETIME = 40 * 60 * 60_000
 const PER_KIND = 10
 const SUGGESTIONS = 20
+/** A fortnight: long enough to get round to something, and short of it being furniture. */
+const STALE_AFTER = 14 * 24 * 60 * 60_000
 const ROWS_LIFETIME = 30 * 60_000
 const FEATURED = 5
 const FEATURED_FROM = 15
@@ -36,15 +38,20 @@ interface Parts {
   readonly profile: ProfileStore
   readonly settings: SettingsStore
   readonly catalogue: CatalogueStore
-  readonly history: HistoryStore
+  readonly suggestions: Suggestions
   readonly metadata: MetadataStore
   readonly tmdb: Tmdb
   readonly activeSource: () => number | null
 }
 
+export interface FeedStore extends Pick<Titles, 'feed' | 'refreshFeeds' | 'featured'> {
+  /** What people are watching, as far as the active source has it, the most popular first. */
+  popular(kind: TmdbKind): Promise<readonly Channel[]>
+}
+
 export function createFeeds(
-  { storage, events, now }: Context, { profile, settings, catalogue, history, metadata, tmdb, activeSource }: Parts,
-): Pick<Titles, 'feed' | 'refreshFeeds' | 'featured'> {
+  { storage, events, now }: Context, { profile, settings, catalogue, suggestions, metadata, tmdb, activeSource }: Parts,
+): FeedStore {
   // --- As last worked out --------------------------------------------------------------------------------------
 
   const nothing: readonly HeldFeedEntry[] = []
@@ -54,19 +61,24 @@ export function createFeeds(
   const resolved = {
     POPULAR_MOVIES: remembered(resolve), POPULAR_SERIES: remembered(resolve), YOU_MAY_LIKE: remembered(resolve),
   }
-  function resolve(row: FeedRowId, held: readonly HeldFeedEntry[], source: number | null, ..._madeFrom: unknown[]): readonly FeedEntry[] {
+  function resolve(
+    row: FeedRowId, held: readonly HeldFeedEntry[], source: number | null, isDismissed: (title: TitleKey) => boolean,
+    ..._madeFrom: unknown[]
+  ): readonly FeedEntry[] {
     return held.flatMap((entry) => {
       const found = source !== null && entry.key !== null ? catalogue.catalogue.find(source, entry.key) : null
       const channel = found && catalogue.isReadable(found) ? found : null
       // A ranking with a hole in it says so. A suggestion that cannot be played is not one.
-      if (!channel && row === 'YOU_MAY_LIKE') return []
+      if (row === 'YOU_MAY_LIKE' && (!channel || isDismissed(keyOf(channel)))) return []
       const { title, posterUrl, kind, rank, becauseOf } = entry
       return [{ channel, title, posterUrl, kind, rank, becauseOf }]
     }).map((entry, position) => ({ ...entry, position }))
   }
   const feed = (row: FeedRowId) => {
     const source = activeSource()
-    return resolved[row](row, heldRow(row, source), source, catalogue.shelves(), settings.current().hiddenScripts)
+    return resolved[row](
+      row, heldRow(row, source), source, suggestions.dismissed(), catalogue.shelves(), settings.current().hiddenScripts,
+    )
   }
 
   // --- Popular -------------------------------------------------------------------------------------------------
@@ -108,7 +120,7 @@ export function createFeeds(
   }
 
   async function rank(kind: TmdbKind, titles: readonly PopularTitle[]): Promise<HeldFeedEntry[]> {
-    const best = titles.slice().sort((a, b) => a.rank - b.rank).slice(0, PER_KIND)
+    const best = bestOf(titles)
     const channels = await carried(kind, best)
     return best.map((it, index) => ({
       key: channels[index]?.key ?? null, title: it.title, posterUrl: it.posterUrl, kind, rank: it.rank,
@@ -118,83 +130,30 @@ export function createFeeds(
 
   // --- Suggestions ---------------------------------------------------------------------------------------------
 
-  function suggestions(source: number): HeldFeedEntry[] {
-    const facts = new Map<string, Facts>()
-    for (const it of metadata.described()) facts.set(it.kind + it.searchTitle, factsOf(it.metadata, it.year))
-    if (!facts.size) return []
-    const watched = seeds(source, facts)
-    if (!watched.length) return []
-
-    const byId = new Map<number, Channel>()
-    const candidates: Candidate[] = []
-    for (const kind of KINDS) {
-      for (const channel of kind === 'LIVE' ? [] : catalogue.shown(kind)) {
-        const about = channel.searchTitle ? facts.get(kind + channel.searchTitle) : undefined
-        if (!about?.genres.length) continue
-        byId.set(channel.id, channel)
-        candidates.push({ id: channel.id, title: channel.searchTitle, kind, facts: about })
-      }
-    }
-    return suggest(watched, candidates, now(), hourOf(now())).flatMap(({ id, becauseOf }) => {
-      const channel = byId.get(id)
-      return channel
-        ? [{ key: channel.key, title: channel.name, posterUrl: null, kind: channel.kind, rank: null, becauseOf, builtAt: now() }]
-        : []
-    })
-  }
-
-  const watchedEntries = () => [...history.recent(['VOD']), ...history.recent(['SERIES'])]
-
-  /** What was watched, and what was only starred: that is somebody saying they mean to. */
-  function seeds(source: number, facts: ReadonlyMap<string, Facts>): Watched[] {
-    const opinions = profile.get('opinions')
-    const habits = habitsOf(profile.get('events'), source)
-    const starred = profile.get('favourites').filter((it) => it.sourceId === source)
-    const starredKeys = new Set(starred.map((it) => it.key))
-    const seed = (name: string, kind: MediaKind, rest: Omit<Watched, 'title' | 'kind' | 'facts' | 'opinion'>): Watched[] => {
-      const { searchTitle } = titleIdentity(name)
-      if (!searchTitle) return []
-      return [{ ...rest, title: searchTitle, kind, facts: facts.get(kind + searchTitle) ?? NO_FACTS, opinion: opinions.get(searchTitle) ?? 'NONE' }]
-    }
-    const entries = watchedEntries()
-    const watchedKeys = new Set(entries.map((entry) => entry.key))
-    return [
-      ...entries.flatMap((entry) => {
-        const habit = habits.get(entry.key)
-        return seed(entry.title, entry.kind, {
-          fraction: fractionOf(entry),
-          watchedAt: entry.watchedAt,
-          plays: habit?.plays ?? 1,
-          hour: habit?.hour ?? hourOf(entry.watchedAt),
-          origin: habit?.origin ?? 'ROW',
-          isFavourite: starredKeys.has(entry.key),
-        })
-      }),
-      ...starred.flatMap(({ key, at }) => {
-        const channel = watchedKeys.has(key) ? null : catalogue.catalogue.find(source, key)
-        if (!channel || channel.kind === 'LIVE') return []
-        return seed(channel.name, channel.kind, {
-          fraction: 1, watchedAt: at, plays: 1, hour: hourOf(at), origin: 'FAVOURITE', isFavourite: true,
-        })
-      }),
-    ]
-  }
+  const suggested = (): HeldFeedEntry[] => suggestions.suggest({ limit: SUGGESTIONS }).map(({ channel, becauseOf }) => ({
+    key: channel.key, title: channel.name, posterUrl: null, kind: channel.kind, rank: null, becauseOf, builtAt: now(),
+  }))
 
   /**
-   * New ones go to the end, so that the row does not move. One leaves when the provider drops it, or when what it was
-   * suggested for has been watched again: it has had its chance.
+   * New ones go to the end, so that the row does not move. One leaves when the provider drops it, when the viewer has
+   * answered for it, or when what it was suggested for has been watched again: it has had its chance.
+   *
+   * And a full row makes room (BUG-145). Twenty good suggestions were the same twenty for as long as nobody watched
+   * one, so what has stood for a fortnight gives its place to something new, when there is something new.
    */
   function appended(held: readonly HeldFeedEntry[], fresh: readonly HeldFeedEntry[], source: number): HeldFeedEntry[] {
-    const lastWatched = new Map<string, number>()
-    for (const entry of watchedEntries()) {
-      const { searchTitle } = titleIdentity(entry.title)
-      lastWatched.set(searchTitle, Math.max(entry.watchedAt, lastWatched.get(searchTitle) ?? 0))
-    }
-    const kept = held.filter((it) =>
-      it.key !== null && catalogue.catalogue.find(source, it.key) !== null &&
-      (lastWatched.get(it.becauseOf ?? '') ?? 0) <= it.builtAt)
-    const keys = new Set(kept.map((it) => it.key))
-    return [...kept, ...fresh.filter((it) => !keys.has(it.key))].slice(0, SUGGESTIONS)
+    const lastPlayed = suggestions.lastPlayed()
+    const isSettled = suggestions.settled()
+    const standing = held.filter((it) => {
+      const channel = it.key === null ? null : catalogue.catalogue.find(source, it.key)
+      return channel !== null && !isSettled(keyOf(channel)) && (lastPlayed.get(it.becauseOf ?? '') ?? 0) <= it.builtAt
+    })
+    const keys = new Set(standing.map((it) => it.key))
+    const added = fresh.filter((it) => !keys.has(it.key))
+    const tooMany = Math.max(0, standing.length + added.length - SUGGESTIONS)
+    const old = inStableOrder(standing.filter((it) => now() - it.builtAt >= STALE_AFTER), (a, b) => a.builtAt - b.builtAt)
+    const giveWay = new Set(old.slice(0, tooMany))
+    return [...standing.filter((it) => !giveWay.has(it)), ...added].slice(0, SUGGESTIONS)
   }
 
   // --- When ----------------------------------------------------------------------------------------------------
@@ -215,7 +174,7 @@ export function createFeeds(
     await breathe()
     // Somebody else is watching by now, and these are not theirs.
     if (!isStill()) return
-    const fresh = suggestions(source)
+    const fresh = suggested()
     if (fresh.length) rows.set('YOU_MAY_LIKE', appended(heldRow('YOU_MAY_LIKE', source), fresh, source))
     built = { from, at: now() }
     if (!rows.size) return
@@ -282,9 +241,13 @@ export function createFeeds(
     feed,
     featured,
     refreshFeeds,
+    async popular(kind) {
+      const titles = (await popularTitles())[kind]?.titles ?? []
+      return (await carried(kind, bestOf(titles))).flatMap((channel) => channel ?? [])
+    },
   }
 }
 
-function fractionOf({ position, duration }: HistoryEntry): number {
-  return duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 1
+function bestOf(titles: readonly PopularTitle[]): readonly PopularTitle[] {
+  return titles.slice().sort((a, b) => a.rank - b.rank).slice(0, PER_KIND)
 }

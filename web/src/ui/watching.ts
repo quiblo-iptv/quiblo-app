@@ -196,7 +196,7 @@ export class Sitting {
     const step = Math.floor(position / PERSIST_MILLIS)
     if (!isLast && step === this.keptAt) return
     this.keptAt = step
-    void this.library.history.save(entryFor(this.request, position, duration))
+    void this.library.history.save(entryFor(this.request, position, duration), this.request.episodes)
   }
 
   private record(): void {
@@ -204,7 +204,7 @@ export class Sitting {
     if (this.isRecorded || this.media.isLive || !this.hasPlayed || position <= 0) return
     this.isRecorded = true
     const fraction = duration > 0 ? Math.min(1, position / duration) : 0
-    void this.library.history.watched(this.request.channel, fraction, this.startedAt, this.request.origin)
+    void this.library.history.watched(this.request.channel, fraction, this.startedAt, this.request.origin, this.request.episode)
   }
 }
 

@@ -9,6 +9,7 @@ import type {
   MediaKind, Opinion, Profile, Programme, Season, SeriesDetails, Settings, Source, SubtitleFile, TitleMetadata,
   TitleVersion, WatchOrigin,
 } from './model'
+import type { WatchedMark } from './profileData'
 
 /**
  * Everything the screens ask for, in one place: what `:core:data` is to the Android apps.
@@ -29,13 +30,15 @@ export interface Library {
   readonly catalogue: Catalogue
   readonly guide: Guide
   readonly history: History
+  readonly seen: SeenTitles
   readonly titles: Titles
+  readonly picks: Picks
   readonly playback: Playback
 }
 
 export type Topic =
   | 'profiles' | 'sources' | 'settings' | 'catalogue' | 'categories' | 'favourites' | 'guide' | 'history'
-  | 'titles' | 'feeds'
+  | 'titles' | 'feeds' | 'watched' | 'picks'
 
 export interface Profiles {
   all(): readonly Profile[]
@@ -148,10 +151,38 @@ export interface History {
   entry(sourceId: number, key: string): HistoryEntry | null
   /** The episode to offer: which one was watched last. */
   lastEpisode(sourceId: number, seriesKey: string): HistoryEntry | null
-  save(entry: HistoryEntry): Promise<void>
+  /**
+   * Keeps somebody's place. A film that is at its credits has been seen, and so has a series at those of its last
+   * episode: [episodes] are all it has, and without them nothing is known about that.
+   */
+  save(entry: HistoryEntry, episodes?: readonly Episode[]): Promise<void>
   remove(entry: HistoryEntry): Promise<void>
   /** Tells the suggestions what was watched, how much of it and from where it was opened. */
-  watched(channel: Channel, fraction: number, startedAt: number, origin: WatchOrigin): Promise<void>
+  watched(channel: Channel, fraction: number, startedAt: number, origin: WatchOrigin, episode?: Episode): Promise<void>
+}
+
+export interface SeenChannel {
+  readonly channel: Channel
+  readonly at: number
+}
+
+/** What the last press of the eye did, for a page to say so and to offer to take it back. */
+export interface SeenChange {
+  readonly channel: Channel
+  /** What was taken off the list, or nothing when the title was put on it. */
+  readonly removed: readonly WatchedMark[]
+}
+
+/** What this viewer has seen: watched to the end here, or marked as seen (FEAT-054). */
+export interface SeenTitles {
+  /** What the playlist on screen has of it, last seen first and one tile a title. */
+  list(): readonly SeenChannel[]
+  /** When, or null. Asked of a title and not of a listing: its other copies have been seen with it. */
+  at(channel: Channel): number | null
+  /** Marks it, or takes the mark back. */
+  toggle(channel: Channel): Promise<SeenChange>
+  /** Puts back what [toggle] changed, with the day it had. */
+  undo(change: SeenChange): Promise<void>
 }
 
 export interface Titles {
@@ -173,6 +204,49 @@ export interface Titles {
   featured(shuffle: number): Promise<readonly FeaturedTitle[]>
   opinion(title: string): Opinion
   setOpinion(title: string, kind: MediaKind, opinion: Opinion): Promise<void>
+}
+
+/** What a deck is drawn from (FEAT-055). A category goes by the provider's own name for it. */
+export type PickFrom =
+  | { readonly deck: 'QUIBLO' } | { readonly deck: 'ANYTHING' } | { readonly deck: 'CATEGORY'; readonly title: string }
+
+/** Why a card is on the table. Always something the app can stand behind, since it is said out loud. */
+export type PickReason =
+  | { readonly why: 'BECAUSE_OF'; readonly title: string }
+  | { readonly why: 'POPULAR' }
+  /** Put among the suggestions on purpose, because it is not one. */
+  | { readonly why: 'DIFFERENT' }
+  | { readonly why: 'AT_RANDOM' }
+  | { readonly why: 'FROM_CATEGORY'; readonly title: string }
+
+export interface PickCard {
+  readonly channel: Channel
+  readonly reason: PickReason
+}
+
+/** "Not now" and nothing stronger: it says something about tonight, and the suggestions learn nothing from it. */
+export interface PickAnswer {
+  readonly card: PickCard
+  readonly isWanted: boolean
+  readonly at: number
+}
+
+/** Something to watch, one title at a time (FEAT-055). Everything here is about the active source and this evening. */
+export interface Picks {
+  /** The next cards, or none when there are no more. [except] is what was dealt already. */
+  deal(kind: MediaKind, from: PickFrom, except: readonly PickCard[]): Promise<readonly PickCard[]>
+  /** What has been said tonight, in the order it was said. */
+  answers(kind: MediaKind): readonly PickAnswer[]
+  /** What was said yes to, less what has been marked as seen or turned down for good since. */
+  wanted(kind: MediaKind): readonly PickCard[]
+  answer(card: PickCard, isWanted: boolean): void
+  /** Takes back the last thing that was said, and gives the card back with it. */
+  takeBack(kind: MediaKind): PickCard | null
+  /** Lets everything turned down tonight back into the deck. What was wanted still is. */
+  forgetRefusals(kind: MediaKind): void
+  startOver(kind: MediaKind): void
+  /** Those of [cards] that nobody has answered for since they were dealt, here or on a title's own page. */
+  open(cards: readonly PickCard[]): readonly PickCard[]
 }
 
 export type MetadataRefresh = 'updated' | 'no-match' | 'rate-limited' | 'key-rejected' | 'unavailable'

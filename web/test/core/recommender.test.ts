@@ -4,7 +4,7 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import { describe, expect, it } from 'vitest'
-import { type Candidate, type Facts, keywordsOf, NO_FACTS, suggest, type Watched } from '../../src/core/recommender'
+import { type Asking, type Candidate, type Facts, keywordsOf, NO_FACTS, suggest, type Suggestion, type Watched } from '../../src/core/recommender'
 
 /** Ported from `RecommenderTest.kt`. */
 const NOW = 1_780_000_000_000
@@ -18,14 +18,17 @@ const COMEDY = facts(['Comedy'])
 const HORROR = facts(['Horror'])
 
 const watched = (title: string, about: Facts, rest: Partial<Watched> = {}): Watched => ({
-  title, facts: about, kind: 'SERIES', fraction: 1, watchedAt: NOW - WEEK, plays: 1, hour: EVENING, origin: 'ROW',
+  title, facts: about, kind: 'SERIES', year: null, shelf: null, fraction: 1, watchedAt: NOW - WEEK, plays: 1, hour: EVENING, origin: 'ROW',
   isFavourite: false, opinion: 'NONE', ...rest,
 })
-const candidate = (id: number, title: string, about: Facts, kind: Candidate['kind'] = 'SERIES'): Candidate =>
-  ({ id, title, facts: about, kind })
-const learned = (...more: Watched[]) =>
-  [...more, ...[1, 2, 3, 4, 5].map((i) => watched(`learned ${i}`, ANIME, { watchedAt: NOW - 4 * WEEK }))]
-const ask = (seen: readonly Watched[], from: readonly Candidate[], hour = 0) => suggest(seen, from, NOW, hour)
+const candidate = (id: number, title: string, about: Facts, rest: Partial<Candidate> = {}): Candidate =>
+  ({ id, title, facts: about, kind: 'SERIES', year: null, shelf: null, ...rest })
+const idsOf = (row: readonly Suggestion[]) => row.map((it) => it.id)
+const learnt = (count: number, about: Facts = ANIME) =>
+  Array.from({ length: count }, (_, i) => watched(`learned ${i + 1}`, about, { watchedAt: NOW - 4 * WEEK }))
+const learned = (...more: Watched[]) => [...more, ...learnt(5)]
+const ask = (seen: readonly Watched[], from: readonly Candidate[], hour = 0, asking: Asking = {}) =>
+  suggest(seen, from, NOW, hour, undefined, asking)
 const many = (count: number, about: Facts) => Array.from({ length: count }, (_, i) => candidate(i + 1, `candidate ${i + 1}`, about))
 
 describe('a suggestion', () => {
@@ -69,7 +72,8 @@ describe('a suggestion', () => {
     ['was searched for', { origin: 'SEARCH' }, {}],
     ['was watched last week and not last year', {}, { watchedAt: NOW - 52 * WEEK }],
   ])('comes first for what %s', (_, comedy, horror) => {
-    const row = ask(learned(watched('one', COMEDY, comedy), watched('other', HORROR, horror)), either)
+    // Few enough that the older one is among the titles that propose anything at all.
+    const row = ask([watched('one', COMEDY, comedy), watched('other', HORROR, horror), ...learnt(3)], either)
     expect(row.map((it) => it.id)).toEqual([2, 1])
   })
 
@@ -98,17 +102,71 @@ describe('a suggestion', () => {
   })
 
   it('leaves room for another genre', () => {
-    const row = ask(learned(watched('a thriller', facts(['Thriller']))), [...many(10, facts(['Thriller'])), candidate(99, 'a comedy', COMEDY)])
+    // Both of them things this viewer watches: a genre nobody has shown an interest in is not variety.
+    const row = ask(learned(watched('a thriller', facts(['Thriller', 'Comedy']))), [...many(10, facts(['Thriller'])), candidate(99, 'a comedy', COMEDY)])
     expect(row.map((it) => it.id)).toContain(99)
   })
 
   it('is one copy of a title, and a film is not a copy of a series', () => {
-    const row = ask(learned(), [candidate(1, 'a', ANIME), candidate(2, 'a', ANIME), candidate(3, 'a', ANIME, 'VOD')])
+    const row = ask(learned(), [candidate(1, 'a', ANIME), candidate(2, 'a', ANIME), candidate(3, 'a', ANIME, { kind: 'VOD' })])
     expect(row.map((it) => it.id).sort()).toEqual([1, 3])
   })
 
   it('is nothing that nobody knows anything about', () => {
     expect(ask(learned(), [candidate(1, 'undescribed', NO_FACTS)])).toEqual([])
+  })
+
+  it('knows a genre on television by the name it has in a cinema (BUG-145)', () => {
+    const space = facts(['Science Fiction'], { language: 'en' })
+    expect(idsOf(ask(learnt(5, space), [
+      candidate(1, 'a soap', facts(['Soap'], { language: 'en' })),
+      candidate(2, 'a space series', facts(['Sci-Fi & Fantasy'], { language: 'en' })),
+    ]))).toEqual([2])
+  })
+
+  it('is about something they watch, and not only from the same country and decade (BUG-145)', () => {
+    const about = facts(['Animation'], { language: 'en', releaseYear: 2010, runtimeMinutes: 90 })
+    expect(ask(learnt(5, about), [candidate(1, 'a western', { ...about, genres: ['Western'] })])).toEqual([])
+  })
+
+  it('is not one most people thought was bad, and may be one nobody has rated', () => {
+    const row = ask(learned(), [3.1, 0, 7.4].map((rating, i) => candidate(i + 1, `rated ${rating}`, { ...ANIME, rating })))
+    expect(idsOf(row).sort()).toEqual([2, 3])
+  })
+
+  it('can be the remake of what was seen, when both say their year', () => {
+    const dune = (id: number, year: number | null) => candidate(id, 'dune', ANIME, { year })
+    expect(idsOf(ask(learned(watched('dune', ANIME, { year: 1984 })), [dune(1, 1984), dune(2, null), dune(3, 2021)]))).toEqual([3])
+    expect(idsOf(ask(learned(), [candidate(1, 'learned 1', ANIME, { kind: 'VOD' })]))).toEqual([1])
+  })
+
+  it('is never what was answered for, whatever that says about a taste', () => {
+    const settled = [{ kind: 'SERIES', name: 'naruto', year: null }] as const
+    expect(idsOf(ask(learned(), [candidate(1, 'naruto', ANIME), candidate(2, 'bleach', ANIME)], 0, { settled }))).toEqual([2])
+  })
+
+  it('is from the same shelf when nothing describes either (BUG-145)', () => {
+    const shelf = 'أفلام عربية'
+    const seen = learnt(5, NO_FACTS).map((it, i) => ({ ...it, title: `فيلم ${i}`, shelf }))
+    expect(idsOf(ask(seen, [
+      candidate(1, 'ليالي الصيف', NO_FACTS, { shelf }), candidate(2, 'مباراة الأسبوع', NO_FACTS, { shelf: 'رياضة' }),
+      // Described, so its shelf is not asked: there is a better answer, and it is "nothing in common".
+      candidate(3, 'night ferry', ANIME, { shelf }),
+    ]))).toEqual([1])
+  })
+
+  it('is the closest and not the broadest', () => {
+    const noise = Array.from({ length: 20 }, (_, i) => candidate(50 + i, `noise ${i}`, facts(['Western'])))
+    const genres = ['Drama', 'Crime', 'Thriller', 'Mystery']
+    const keywords = new Set(['heist'])
+    expect(ask(learnt(5, facts(genres, { keywords })), [
+      candidate(1, 'broad', facts(genres)), candidate(2, 'close', facts(genres.slice(0, 3), { keywords })), ...noise,
+    ])[0]?.id).toBe(2)
+  })
+
+  it('is as many for one title as are asked for', () => {
+    const causes = ask(learned(), many(60, ANIME), 0, { perSeed: 2 }).map((it) => it.becauseOf)
+    expect(causes).toHaveLength(10)
   })
 })
 

@@ -4,16 +4,18 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { MetadataRefresh } from '../core/library'
 import type { Channel, TitleMetadata, TitleVersion } from '../core/model'
 import { cleanedForDisplay } from '../core/titles'
 import { Artwork } from './artwork'
+import { watchedLine } from './dates'
 import { useAsync, useLibrary } from './hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
 import { Glow } from './pages'
 import { Chip } from './parts'
+import type { StringId } from './strings'
 import { t } from './strings'
 
 /** What a film's page and a series' page share: `TvDetailParts.kt`. */
@@ -74,6 +76,69 @@ export function FavouriteButton({ channel }: { channel: Channel }) {
       icon={isFavourite ? 'heart' : 'heartOutline'} name={t(isFavourite ? 'tv_detail_unfavourite' : 'tv_detail_favourite')}
       onPress={() => void catalogue.toggleFavourite(channel)}
     />
+  )
+}
+
+/** Whether a page's title has been seen, and what pressing the eye has just done. */
+export interface Seen {
+  /** When, or null. */
+  readonly at: number | null
+  readonly said: StringId | null
+  toggle(): void
+  /** Whatever was being said is over. */
+  hush(): void
+}
+
+/** How long it says so. Android's own (`WatchedMarks.kt`). */
+const NOTICE_MILLIS = 6000
+
+export function useSeen(channel: Channel): Seen {
+  const { seen } = useLibrary()
+  const [said, setSaid] = useState<StringId | null>(null)
+  useEffect(() => {
+    if (!said) return
+    const timer = setTimeout(() => setSaid(null), NOTICE_MILLIS)
+    return () => clearTimeout(timer)
+  }, [said])
+  return {
+    at: seen.at(channel),
+    said,
+    toggle: () => void seen.toggle(channel).then(({ removed }) => setSaid(removed.length ? 'watched_removed' : 'watched_moved')),
+    hush: () => setSaid(null),
+  }
+}
+
+/** "I've seen this", beside the heart and as independent of it as the heart is of everything else (FEAT-054). */
+export function SeenButton({ seen }: { seen: Seen }) {
+  const isSeen = seen.at !== null
+  return <DetailButton icon={isSeen ? 'eye' : 'eyeOutline'} name={t(isSeen ? 'watched_unmark' : 'watched_mark')} onPress={seen.toggle} />
+}
+
+/**
+ * A title's buttons, with the day it was seen above them and a line below that names the one the remote is on
+ * (`DetailActions` in `TvDetailParts.kt`).
+ *
+ * All but the first are pictures, and with the eye there are two of them that keep the title in a list. From a sofa
+ * nobody finds out which is which by pressing. The line is also where the eye's answer goes: most of what pressing it
+ * does happens on another tab. It has its height whether or not it says anything, or the page would move under the
+ * remote.
+ */
+export function Actions({ seen, children }: { seen: Seen; children: ComponentChildren }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [name, setName] = useState('')
+  const read = () => {
+    const at = document.activeElement
+    const isPicture = box.current?.contains(at) && !at?.classList.contains('worded')
+    setName((isPicture && at?.getAttribute('aria-label')) || '')
+  }
+  // After each drawing as well, because pressing a button renames it without the remote having gone anywhere.
+  useLayoutEffect(read)
+  return (
+    <>
+      {seen.at !== null && <p class="seen-line"><Icon name="eye" size={18} />{watchedLine(seen.at)}</p>}
+      <div ref={box} class="detail-buttons" onFocusIn={() => { seen.hush(); read() }} onFocusOut={() => setName('')}>{children}</div>
+      <p class={`action-line ${seen.said ? 'said' : ''}`} role="status">{seen.said ? t(seen.said) : name}</p>
+    </>
   )
 }
 

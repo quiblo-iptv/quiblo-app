@@ -9,11 +9,15 @@ import { useContext } from 'preact/hooks'
 import type { Channel, WatchOrigin } from '../core/model'
 import type { PlayRequest } from '../platform/platform'
 
+/** What Pick for me can be asked for. Nobody is stuck for a channel in the same way. */
+export type PickKind = 'VOD' | 'SERIES'
+
 /** What can be on top of the tabs: `TvOverlay` in `TvApp.kt`. */
 export type Overlay =
   | { readonly kind: 'playing'; readonly request: PlayRequest }
   | { readonly kind: 'film'; readonly channel: Channel; readonly origin: WatchOrigin }
   | { readonly kind: 'series'; readonly channel: Channel; readonly origin: WatchOrigin }
+  | { readonly kind: 'pick'; readonly of: PickKind }
   | { readonly kind: 'settings' }
   | { readonly kind: 'sources' }
   | { readonly kind: 'phone' }

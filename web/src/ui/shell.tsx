@@ -8,11 +8,12 @@ import type { AppTab, Profile } from '../core/model'
 import { Backdrop, BackdropContext } from './artwork'
 import { BackButton } from './back'
 import { Avatar, Mark, Wordmark } from './brand'
-import { CatalogueTab, FavouritesTab } from './catalogue'
+import { CatalogueTab } from './catalogue'
 import { Home } from './home'
 import { useLibrary, useRemote, useSettled, useTopics } from './hooks'
 import { Icon } from './icons'
 import { LiveTab } from './live'
+import { MyListTab } from './my-list'
 import { useNavigation } from './navigation'
 import { focus, focusFirst } from './remote'
 import { SearchTab } from './search'
@@ -26,7 +27,7 @@ const tabs: readonly { id: Tab; label: StringId; hides?: AppTab }[] = [
   { id: 'live', label: 'tv_tab_live', hides: 'LIVE' },
   { id: 'films', label: 'tv_tab_movies', hides: 'MOVIES' },
   { id: 'series', label: 'tv_tab_series', hides: 'SERIES' },
-  { id: 'favourites', label: 'tv_tab_favourites', hides: 'FAVOURITES' },
+  { id: 'favourites', label: 'tv_tab_my_list', hides: 'FAVOURITES' },
 ]
 type Tab = 'home' | 'search' | 'live' | 'films' | 'series' | 'favourites'
 
@@ -78,7 +79,7 @@ export function Shell({ profile, onSwitchProfile, onExit }: {
       <BackdropContext.Provider value={setBackdrop}>
         <div ref={content} class="content" key={drawn}>
           {drawn === 'home' ? <Home /> : drawn === 'search' ? <SearchTab /> : drawn === 'live' ? <LiveTab />
-            : drawn === 'favourites' ? <FavouritesTab /> : <CatalogueTab kind={drawn === 'films' ? 'VOD' : 'SERIES'} />}
+            : drawn === 'favourites' ? <MyListTab /> : <CatalogueTab kind={drawn === 'films' ? 'VOD' : 'SERIES'} />}
         </div>
       </BackdropContext.Provider>
       <TopBar

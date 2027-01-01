@@ -9,8 +9,8 @@ import type { Channel, Episode, Season, SeriesDetails, WatchOrigin } from '../co
 import { useAmbientSink } from './artwork'
 import { BackButton } from './back'
 import {
-  DetailButton, DetailHeader, FavouriteButton, OpinionButtons, ratingLabel, RefreshButton, RefreshOutcomeLine, runtimeLabel,
-  useEnriched, Versions,
+  Actions, DetailButton, DetailHeader, FavouriteButton, OpinionButtons, ratingLabel, RefreshButton, RefreshOutcomeLine,
+  runtimeLabel, SeenButton, useEnriched, useSeen, Versions,
 } from './details'
 import { useAsync, useLibrary, useRemote, useTopics } from './hooks'
 import type { Section } from './lists'
@@ -49,8 +49,9 @@ function Loaded({ channel, details, origin, onSelectVersion }: {
   const library = useLibrary()
   const navigation = useNavigation()
   const ambient = useAmbientSink()
-  useTopics('history', 'favourites', 'titles', 'catalogue')
+  useTopics('history', 'favourites', 'watched', 'titles', 'catalogue')
   const enriched = useEnriched(channel)
+  const seen = useSeen(channel)
   const { metadata } = enriched
   const artwork = metadata?.posterUrl ?? details.coverUrl ?? channel.logoUrl
   useEffect(() => ambient({ kind: 'artwork', url: artwork }), [artwork])
@@ -106,7 +107,7 @@ function Loaded({ channel, details, origin, onSelectVersion }: {
             ]}
             overview={details.overview || metadata?.overview || null} isWaiting={false} metadata={metadata}
           >
-            <div class="detail-buttons">
+            <Actions seen={seen}>
               {resume && (
                 <DetailButton
                   icon="play" primary first label={t('tv_series_resume', resume.season, resume.number)}
@@ -115,14 +116,20 @@ function Loaded({ channel, details, origin, onSelectVersion }: {
               )}
               {first && (resume
                 ? <DetailButton icon="previous" name={t('tv_detail_from_start')} onPress={() => play(first, 0)} />
-                : <DetailButton icon="play" primary first label={t('tv_detail_play')} onPress={() => play(first)} />)}
+                : (
+                  <DetailButton
+                    icon="play" primary first label={t(seen.at === null ? 'tv_detail_play' : 'tv_detail_watch_again')}
+                    onPress={() => play(first, 0)}
+                  />
+                ))}
               <FavouriteButton channel={channel} />
+              <SeenButton seen={seen} />
               <OpinionButtons channel={channel} />
               {resume && last && (
                 <DetailButton icon="trash" name={t('tv_detail_remove_history')} onPress={() => void library.history.remove(last)} />
               )}
               <RefreshButton enriched={enriched} />
-            </div>
+            </Actions>
             <RefreshOutcomeLine outcome={enriched.outcome} />
           </DetailHeader>
         </div>

@@ -4,7 +4,7 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import type { Channel, MediaKind } from '../core/model'
+import type { Channel } from '../core/model'
 import { UNGROUPED } from '../core/model'
 import { cleanedForDisplay } from '../core/titles'
 import { useBackdropSink } from './artwork'
@@ -75,25 +75,6 @@ export function CatalogueTab({ kind }: { kind: 'VOD' | 'SERIES' }) {
       </FocusedTile.Provider>
     </div>
   )
-}
-
-/** Favourites: one shelf for each kind, in their own order. */
-export function FavouritesTab() {
-  const library = useLibrary()
-  const navigation = useNavigation()
-  const version = useTopics('favourites', 'catalogue', 'profiles')
-  const sections = useMemo(() => {
-    const items = library.catalogue.favourites()
-    const kinds: MediaKind[] = []
-    items.forEach((it) => kinds.includes(it.kind) || kinds.push(it.kind))
-    const labels = { LIVE: t('tv_tab_live'), VOD: t('tv_tab_movies'), SERIES: t('tv_tab_series') }
-    return kinds.map((kind) => {
-      const own = items.filter((it) => it.kind === kind)
-      return posterShelf(kind, labels[kind], own, POSTER.width, (index) => navigation.open(own, index, 'FAVOURITE'), false, `favourites-${kind}`)
-    })
-  }, [version])
-  if (!sections.length) return <Message>{t('tv_no_content')}</Message>
-  return <Column sections={sections} memory="favourites" lead={LIST_LEAD} trail={LIST_TRAIL} />
 }
 
 const titleOf = (title: string) => (title === UNGROUPED ? t('tv_category_ungrouped') : title)

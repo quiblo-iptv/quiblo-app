@@ -36,10 +36,13 @@ let lastRect: Rect | null = null
 let lastLayer: Element | null = null
 /** Set while a pointer moves the focus, when nothing should slide away under it. */
 let isPointing = false
+/** Set while a press is one more of a key that is held, or of a wheel that is still turning. */
+let isRepeating = false
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
 export const wasPointed = () => isPointing
+export const wasHeld = () => isRepeating
 
 /** The screen in front. Layers are drawn in order, and a hidden one has no size. */
 export function currentLayer(): HTMLElement {
@@ -77,6 +80,12 @@ export function press(key: RemoteKey): void {
   if (key === 'up' || key === 'down' || key === 'left' || key === 'right') move(key)
   else if (key === 'ok') (target === at ? target : null)?.click()
   else if (key === 'back') backHandler()
+}
+
+function repeat(key: RemoteKey, isHeld: boolean): void {
+  isRepeating = isHeld
+  press(key)
+  isRepeating = false
 }
 
 /**
@@ -181,7 +190,7 @@ export function listen(toKey: (event: KeyboardEvent) => RemoteKey | null, onBack
       }, LONG_PRESS_MILLIS)
       return
     }
-    press(key)
+    repeat(key, event.repeat)
   }
   const up = (event: KeyboardEvent) => {
     if (!held || toKey(event) !== 'ok') return
@@ -203,12 +212,15 @@ export function listen(toKey: (event: KeyboardEvent) => RemoteKey | null, onBack
     isPointing = false
   }
   let wheeled = 0
+  let turned = 0
   const wheel = (event: WheelEvent) => {
+    const isSameTurn = event.timeStamp - turned < 200
+    turned = event.timeStamp
     if (event.timeStamp - wheeled < 110) return
     wheeled = event.timeStamp
     const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey
     const forward = (sideways ? event.deltaX || event.deltaY : event.deltaY) > 0
-    press(sideways ? (forward ? 'right' : 'left') : (forward ? 'down' : 'up'))
+    repeat(sideways ? (forward ? 'right' : 'left') : (forward ? 'down' : 'up'), isSameTurn)
   }
   const mouseDown = (event: MouseEvent) => {
     // The browser would move the focus to nothing when a click lands between two things.

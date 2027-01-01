@@ -19,6 +19,7 @@ import { forgetPlaces } from './lists'
 import type { Navigation, Overlay } from './navigation'
 import { NavigationContext, overlayFor } from './navigation'
 import { PhoneRemoteScreen } from './phone'
+import { PickScreen } from './pick'
 import { PlayerScreen } from './player'
 import { ProfileScreen } from './profiles'
 import { focus, focusFirst, listen } from './remote'
@@ -134,6 +135,7 @@ function OverlayScreen({ overlay }: { overlay: Overlay }) {
     case 'playing': return <PlayerScreen request={overlay.request} />
     case 'film': return <FilmScreen channel={overlay.channel} origin={overlay.origin} />
     case 'series': return <SeriesScreen channel={overlay.channel} origin={overlay.origin} />
+    case 'pick': return <PickScreen of={overlay.of} />
     case 'settings': return <SettingsScreen />
     case 'sources': return <SourcesScreen />
     case 'phone': return <PhoneRemoteScreen />

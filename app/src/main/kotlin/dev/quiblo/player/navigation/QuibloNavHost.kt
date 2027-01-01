@@ -78,7 +78,11 @@ fun QuibloNavHost(
         }
 
         composable<HomeRoute> {
-            HomeScreen(onOpen = open, onPick = { kind -> navController.navigate(PickRoute(kind.name)) })
+            HomeScreen(
+                onOpen = open,
+                // A route's argument, not display text.
+                onPick = { kind -> navController.navigate(PickRoute(kind.name)) },
+            )
         }
         composable<PickRoute> { entry ->
             PickScreen(

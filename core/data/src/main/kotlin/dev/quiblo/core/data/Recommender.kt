@@ -265,10 +265,12 @@ object Recommender {
             .filter { (_, weight) -> weight > 0.0 }
             .sortedByDescending { it.second }
             .take(SEED_COUNT)
-        if (seeds.isEmpty()) return emptyList()
-
-        val closed = SettledTitles(watched.map { it.key } + settled)
-        val open = candidates.filter { it.isWorthOffering && it.key !in closed }
+        val open = if (seeds.isEmpty()) {
+            emptyList()
+        } else {
+            val closed = SettledTitles(watched.map { it.key } + settled)
+            candidates.filter { it.isWorthOffering && it.key !in closed }
+        }
         if (open.isEmpty()) return emptyList()
 
         // Index open candidates by (kind, name) so marking all duplicate copies of a chosen title
@@ -323,24 +325,42 @@ object Recommender {
             taken: BooleanArray,
             fatigue: Map<String, Double>,
             random: Random?,
+        ): Int? = if (random == null) {
+            bestDeterministic(open, taken, fatigue)
+        } else {
+            pickWeightedRandom(open, taken, fatigue, random)
+        }
+
+        private fun pickWeightedRandom(
+            open: List<CandidateTitle>,
+            taken: BooleanArray,
+            fatigue: Map<String, Double>,
+            random: Random,
         ): Int? {
-            if (random == null) return bestDeterministic(open, taken, fatigue)
             val pool = mutableListOf<Pair<Int, Double>>()
             for (entry in top) {
-                if (taken[entry.index]) continue
-                val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
-                if (score > 0.0) pool += entry.index to (score * score)
+                if (!taken[entry.index]) {
+                    val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
+                    if (score > 0.0) pool += entry.index to (score * score)
+                }
                 if (pool.size >= RANDOM_POOL_SIZE) break
             }
             if (pool.isEmpty()) return null
             val total = pool.sumOf { it.second }
-            if (total <= 0.0) return pool.first().first
-            var target = random.nextDouble() * total
-            for ((index, w) in pool) {
-                target -= w
-                if (target <= 0.0) return index
+            var picked = pool.last().first
+            if (total <= 0.0) {
+                picked = pool.first().first
+            } else {
+                var target = random.nextDouble() * total
+                for ((index, w) in pool) {
+                    target -= w
+                    if (target <= 0.0) {
+                        picked = index
+                        break
+                    }
+                }
             }
-            return pool.last().first
+            return picked
         }
 
         private fun bestDeterministic(
@@ -351,15 +371,16 @@ object Recommender {
             var best = -1
             var bestScore = 0.0
             for (entry in top) {
-                if (taken[entry.index]) continue
                 // Since top is sorted by affinity descending and fatigued <= 1.0, no later entry can beat bestScore.
                 if (weight * entry.affinity < bestScore) break
-                val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
-                val isBetter = score > bestScore ||
-                    (score == bestScore && best >= 0 && entry.channelId < open[best].channelId)
-                if (isBetter) {
-                    best = entry.index
-                    bestScore = score
+                if (!taken[entry.index]) {
+                    val score = weight * entry.affinity * open[entry.index].fatigued(fatigue)
+                    val isBetter = score > bestScore ||
+                        (score == bestScore && best >= 0 && entry.channelId < open[best].channelId)
+                    if (isBetter) {
+                        best = entry.index
+                        bestScore = score
+                    }
                 }
             }
             return best.takeIf { it >= 0 }

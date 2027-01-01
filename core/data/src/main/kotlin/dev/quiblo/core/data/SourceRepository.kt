@@ -219,7 +219,12 @@ class SourceRepository(
      * network does not empty a list the user was already looking at (AC-DATA-05). A load that
      * succeeded without its films leaves the stored films for the same reason (`BUG-071`).
      */
-    private suspend fun store(sourceId: Long, sourceName: String, result: SourceResult, merge: Boolean): RefreshOutcome =
+    private suspend fun store(
+        sourceId: Long,
+        sourceName: String,
+        result: SourceResult,
+        merge: Boolean,
+    ): RefreshOutcome =
         when (result) {
             is SourceResult.Failure -> RefreshOutcome.Failure(result.error)
 

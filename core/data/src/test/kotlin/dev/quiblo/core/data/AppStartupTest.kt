@@ -39,14 +39,14 @@ class AppStartupTest {
     @Test
     fun `start runs migration, indexing with progress, and sync plus warmup before becoming Ready`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val syncPhase = MutableStateFlow<SourceSyncPhase?>(null)
+        val phase = MutableStateFlow<SourceSyncPhase?>(null)
         val observed = mutableListOf<StartupState>()
 
         val profiles: ProfileRepository = mockk(relaxed = true)
         val backfill: CatalogueIdentityBackfill = mockk()
         val launchSync: LaunchSync = mockk()
         val warmup: CatalogueWarmup = mockk()
-        val sources: SourceRepository = mockk { every { this@mockk.syncPhase } returns syncPhase }
+        val sources: SourceRepository = mockk { every { syncPhase } returns phase }
 
         val startup = AppStartup(
             profiles = profiles,
@@ -68,6 +68,7 @@ class AppStartupTest {
             observed += startup.state.value
             onProgress(1000, 1000)
             observed += startup.state.value
+            1000
         }
         coEvery { launchSync.check() } answers {
             observed += startup.state.value
@@ -103,12 +104,13 @@ class AppStartupTest {
     @Test
     fun `ensureSplashReady re-runs sync and warmup once already Ready`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val syncPhase = MutableStateFlow<SourceSyncPhase?>(null)
+        val phase = MutableStateFlow<SourceSyncPhase?>(null)
         val profiles: ProfileRepository = mockk(relaxed = true)
-        val backfill: CatalogueIdentityBackfill = mockk { coEvery { run(any()) } returns Unit }
+        val backfill: CatalogueIdentityBackfill = mockk()
+        coEvery { backfill.run(any()) } returns 0
         val launchSync: LaunchSync = mockk { coEvery { check() } returns Unit }
         val warmup: CatalogueWarmup = mockk { coEvery { warm() } returns Unit }
-        val sources: SourceRepository = mockk { every { this@mockk.syncPhase } returns syncPhase }
+        val sources: SourceRepository = mockk { every { syncPhase } returns phase }
 
         val startup = AppStartup(
             profiles = profiles,

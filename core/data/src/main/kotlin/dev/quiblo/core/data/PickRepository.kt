@@ -169,8 +169,9 @@ class PickRepository(
         val hand = Hand(settled, dealt, limit)
         val profileId = profiles.activeProfileId
         val hiddenMask = hidden.toMask()
-        repeat(MAX_SAMPLE_ROUNDS) {
-            if (hand.isFull) return hand.cards
+        var round = 0
+        var hasMore = true
+        while (round < MAX_SAMPLE_ROUNDS && !hand.isFull && hasMore) {
             val sampled = channelDao.sampleRandom(
                 profileId = profileId,
                 sourceId = sourceId,
@@ -182,7 +183,8 @@ class PickRepository(
             sampled.toPlayableChannels(hidden)
                 .filterNot { it.id in excludeIds }
                 .forEach { hand.add(it, reason) }
-            if (sampled.size < SAMPLE_SIZE) return hand.cards
+            hasMore = sampled.size >= SAMPLE_SIZE
+            round++
         }
         return hand.cards
     }

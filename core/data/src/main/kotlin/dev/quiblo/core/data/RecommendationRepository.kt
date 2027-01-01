@@ -131,20 +131,22 @@ class RecommendationRepository(
             val candidates = ArrayList<CandidateTitle>(titles.size)
             val shelves = HashMap<Pair<MediaKind, String>, String?>(titles.size)
             for (title in titles) {
-                val mediaKind = title.kind.toMediaKindOrNull() ?: continue
-                if (kind != null && mediaKind != kind) continue
-                val key = title.key(mediaKind)
-                val shelf = title.groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE }
-                shelves.putIfAbsent(mediaKind to key.name, shelf)
-                if (!seenKeys.add(key)) continue
-                candidates += CandidateTitle(
-                    channelId = title.id,
-                    kind = mediaKind,
-                    title = key.name,
-                    facts = facts.of(key),
-                    year = key.year,
-                    category = shelf,
-                )
+                val mediaKind = title.kind.toMediaKindOrNull()
+                if (mediaKind != null && (kind == null || mediaKind == kind)) {
+                    val key = title.key(mediaKind)
+                    val shelf = title.groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE }
+                    shelves.putIfAbsent(mediaKind to key.name, shelf)
+                    if (seenKeys.add(key)) {
+                        candidates += CandidateTitle(
+                            channelId = title.id,
+                            kind = mediaKind,
+                            title = key.name,
+                            facts = facts.of(key),
+                            year = key.year,
+                            category = shelf,
+                        )
+                    }
+                }
             }
             Recommender.suggest(
                 watched = seeds(said, facts, signals, shelves),

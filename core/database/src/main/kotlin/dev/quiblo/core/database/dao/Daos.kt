@@ -164,7 +164,7 @@ data class ChannelTitle(
 // different index behind it — browse, search, favourites, recently added, the fallback for a
 // playlist that carries no dates. Splitting the interface to satisfy a count would put queries
 // over the same table behind two names and leave the count unchanged.
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 @Dao
 interface ChannelDao {
 
@@ -1479,7 +1479,10 @@ interface TitleMetadataDao {
     suspend fun allFilterRows(): List<TitleFilterRow>
 
     /** Cached genre lists for one kind, for building the Pick for me genre filter quickly. */
-    @Query("SELECT genres FROM title_metadata WHERE kind = :kind AND isMiss = 0 AND genres IS NOT NULL AND genres != ''")
+    @Query(
+        "SELECT genres FROM title_metadata " +
+            "WHERE kind = :kind AND isMiss = 0 AND genres IS NOT NULL AND genres != ''",
+    )
     suspend fun genresForKind(kind: String): List<String>
 
     /**

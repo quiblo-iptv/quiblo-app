@@ -214,6 +214,10 @@ class TitleMetadataRepositoryTest {
             TitleFilterRow(it.searchTitle, it.kind, it.year, it.releaseYear, it.genres, it.isMiss)
         }
 
+        override suspend fun genresForKind(kind: String): List<String> = rows.values
+            .filter { it.kind == kind && !it.isMiss && !it.genres.isNullOrBlank() }
+            .mapNotNull { it.genres }
+
         override suspend fun allFactRows(): List<TitleFactRow> = rows.values.filterNot { it.isMiss }.map {
             TitleFactRow(
                 searchTitle = it.searchTitle,

@@ -73,6 +73,21 @@ class PickRepositoryTest {
         now = { clock },
     )
 
+    private fun Channel.toRow(isUnreadable: Boolean) = ChannelWithFavorite(
+        channel = ChannelEntity(
+            id = id,
+            sourceId = sourceId,
+            stableKey = stableKey,
+            name = name,
+            streamUrl = streamUrl,
+            kind = kind.name,
+            groupTitle = groupTitle,
+            sortIndex = id.toInt(),
+            scriptMask = if (isUnreadable) setOf(TitleScript.Arabic).toMask() else SCRIPT_MASK_UNKNOWN,
+        ),
+        isFavorite = isFavorite,
+    )
+
     /** Titles the provider lists, and nothing said about any of them. */
     private fun catalogue(
         vararg films: Channel,
@@ -81,62 +96,8 @@ class PickRepositoryTest {
         hiddenIds: Set<Long> = emptySet(),
     ) {
         val visible = films.filter { it.id !in hiddenIds }
-        val rows = visible.map { ch ->
-            ChannelWithFavorite(
-                channel = ChannelEntity(
-                    id = ch.id,
-                    sourceId = ch.sourceId,
-                    stableKey = ch.stableKey,
-                    name = ch.name,
-                    streamUrl = ch.streamUrl,
-                    kind = ch.kind.name,
-                    groupTitle = ch.groupTitle,
-                    scriptMask = if (ch.id in unreadable) setOf(TitleScript.ARABIC).toMask() else SCRIPT_MASK_UNKNOWN,
-                ),
-                isFavorite = ch.isFavorite,
-            )
-        }
-        coEvery { channelDao.sampleRandom(any(), SOURCE_ID, any(), any(), any(), any()) } answers {
-            val kind = arg<String>(2)
-            val hiddenMask = arg<Int>(3)
-            val limit = arg<Int>(5)
-            rows.filter {
-                it.channel.kind == kind &&
-                    (it.channel.scriptMask == SCRIPT_MASK_UNKNOWN || (hiddenMask and it.channel.scriptMask) == 0)
-            }.take(limit)
-        }
-        coEvery { channelDao.sampleRandomByGenre(any(), SOURCE_ID, any(), any(), any(), any(), any(), any()) } answers {
-            val kind = arg<String>(2)
-            val genre = arg<String>(3)
-            val altGenre = arg<String>(4)
-            val limit = arg<Int>(7)
-            rows.filter { row ->
-                val genres = metadataGenres[row.channel.id].orEmpty()
-                row.channel.kind == kind && (genre in genres || (altGenre.isNotEmpty() && altGenre in genres))
-            }.take(limit)
-        }
-        coEvery { channelDao.sampleRandomByGroupKeyword(any(), SOURCE_ID, any(), any(), any(), any(), any()) } answers {
-            val kind = arg<String>(2)
-            val keyword = arg<String>(3)
-            val limit = arg<Int>(6)
-            rows.filter {
-                it.channel.kind == kind && it.channel.groupTitle.contains(keyword, ignoreCase = true)
-            }.take(limit)
-        }
-        coEvery { channelDao.distinctGroupTitlesForKind(SOURCE_ID, any(), any()) } answers {
-            val kind = secondArg<String>()
-            visible.filter { it.kind.name == kind }.map { it.groupTitle }.distinct()
-        }
-        coEvery { channelDao.visibleIds(any(), any()) } answers {
-            val ids = secondArg<List<Long>>()
-            val visibleIds = visible.map { it.id }.toSet()
-            ids.filter { it in visibleIds }
-        }
-        coEvery { titleMetadataDao.genresForKind(any()) } answers {
-            val kind = firstArg<String>()
-            visible.filter { it.kind.name == kind }
-                .mapNotNull { metadataGenres[it.id]?.joinToString("\n") }
-        }
+        val rows = visible.map { it.toRow(it.id in unreadable) }
+        stubSampling(rows, visible, metadataGenres)
         coEvery { channels.channelsByIds(any()) } answers {
             val wanted = firstArg<List<Long>>()
             visible.filter { it.id in wanted && it.id !in unreadable }
@@ -144,6 +105,48 @@ class PickRepositoryTest {
         answeredFor()
         liked()
         popular()
+    }
+
+    private fun stubSampling(
+        rows: List<ChannelWithFavorite>,
+        visible: List<Channel>,
+        metadataGenres: Map<Long, List<String>>,
+    ) {
+        coEvery { channelDao.sampleRandom(any(), SOURCE_ID, any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val hiddenMask = arg<Int>(3)
+            rows.filter {
+                it.channel.kind == kind &&
+                    (it.channel.scriptMask == SCRIPT_MASK_UNKNOWN || (hiddenMask and it.channel.scriptMask) == 0)
+            }.take(arg(5))
+        }
+        coEvery { channelDao.sampleRandomByGenre(any(), SOURCE_ID, any(), any(), any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val genre = arg<String>(3)
+            val altGenre = arg<String>(4)
+            rows.filter { row ->
+                val genres = metadataGenres[row.channel.id].orEmpty()
+                row.channel.kind == kind && (genre in genres || (altGenre.isNotEmpty() && altGenre in genres))
+            }.take(arg(7))
+        }
+        coEvery { channelDao.sampleRandomByGroupKeyword(any(), SOURCE_ID, any(), any(), any(), any(), any()) } answers {
+            val kind = arg<String>(2)
+            val keyword = arg<String>(3)
+            rows.filter {
+                it.channel.kind == kind && it.channel.groupTitle.contains(keyword, ignoreCase = true)
+            }.take(arg(6))
+        }
+        coEvery { channelDao.distinctGroupTitlesForKind(SOURCE_ID, any(), any()) } answers {
+            visible.filter { it.kind.name == secondArg<String>() }.map { it.groupTitle }.distinct()
+        }
+        coEvery { channelDao.visibleIds(any(), any()) } answers {
+            val visibleIds = visible.map { it.id }.toSet()
+            secondArg<List<Long>>().filter { it in visibleIds }
+        }
+        coEvery { titleMetadataDao.genresForKind(any()) } answers {
+            visible.filter { it.kind.name == firstArg<String>() }
+                .mapNotNull { metadataGenres[it.id]?.joinToString("\n") }
+        }
     }
 
     private fun answeredFor(vararg titles: String) {
@@ -210,7 +213,7 @@ class PickRepositoryTest {
 
     @Test
     fun `what cannot be read is filtered out by script mask`() = runTest {
-        hiddenScripts.value = setOf(TitleScript.ARABIC)
+        hiddenScripts.value = setOf(TitleScript.Arabic)
         val films = (1L..400L).map { film(it, "Film number $it") }
         catalogue(*films.toTypedArray(), unreadable = (1L..395L).toSet())
 

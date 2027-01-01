@@ -28,7 +28,7 @@ export function titleKey(entry: HistoryEntry): string {
 }
 
 /** Never for something whose length nobody knows. */
-function isFinished(entry: HistoryEntry): boolean {
+export function isFinished(entry: HistoryEntry): boolean {
   return entry.duration > 0 && entry.position / entry.duration >= FINISHED
 }
 

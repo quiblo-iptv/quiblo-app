@@ -4,6 +4,7 @@
  * Licensed under the GNU General Public License v3.0 or later. See LICENSE.
  */
 import type { Events } from './events'
+import { isFinished } from './history'
 import type { SeriesPreference, Storage } from './library'
 import type { FeedRowId, HistoryEntry, MediaKind, Opinion, Settings, WatchOrigin } from './model'
 
@@ -103,6 +104,16 @@ export function feedKey(sourceId: number, row: FeedRowId): string {
   return `${sourceId}/${row}`
 }
 
+/**
+ * The list of somebody who was here before there was one (`MIGRATION_27_28`): the films they have finished.
+ *
+ * Not the series. What is held says which episode was finished, and not whether another one came after it.
+ */
+function finishedFilms(history: readonly HistoryEntry[]): readonly WatchedMark[] {
+  return history.filter((it) => it.kind === 'VOD' && it.seriesKey === null && it.title && isFinished(it))
+    .map(({ sourceId, key, kind, title, watchedAt }) => ({ sourceId, key, kind, title, at: watchedAt }))
+}
+
 export interface ProfileStore {
   /** Whose data this is, or [NOBODY]. */
   readonly id: number
@@ -125,7 +136,8 @@ export function createProfileStore(storage: Storage): ProfileStore {
     const parts = await Promise.all(PARTS.map((part) => storage.get<ProfileData[Part]>(record(profile, part))))
     const held: Record<string, unknown> = {}
     PARTS.forEach((part, index) => { held[part] = parts[index] ?? EMPTY[part] })
-    return held as unknown as ProfileData
+    const data = held as unknown as ProfileData
+    return parts[PARTS.indexOf('watched')] ? data : { ...data, watched: finishedFilms(data.history) }
   }
 
   return {
@@ -157,6 +169,8 @@ export function createProfileStore(storage: Storage): ProfileStore {
         events: from.events.filter((it) => it.sourceId !== sourceId),
         series: new Map([...from.series].filter(([key]) => isOther(key))),
         feeds: new Map([...from.feeds].filter(([key]) => isOther(key))),
+        // All of it stays. It is written because it may have been read out of the history that goes here.
+        watched: from.watched,
       })
       if (id !== NOBODY) data = { ...data, ...without(data) }
       for (const profile of ids) {

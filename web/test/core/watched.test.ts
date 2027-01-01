@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Library } from '../../src/core/library'
 import type { Channel } from '../../src/core/model'
-import { add, DAY, listed, named, namesOf, NOW, watching, XTREAM } from './world'
+import { add, DAY, listed, named, namesOf, NOW, watchedEntry, watching, XTREAM } from './world'
 
 /** What somebody has seen (FEAT-054). Ported from `WatchedRepositoryTest.kt`. */
 beforeEach(() => { vi.useFakeTimers({ now: NOW }) })
@@ -87,4 +87,26 @@ it('is there at the next launch', async () => {
   const again = await made.reopened()
   await again.profiles.select(1)
   expect(onTheList(again)).toEqual([['Harbour', NOW]])
+})
+
+it('starts with the films that were finished before there was a list, and keeps them when their account goes', async () => {
+  const made = await opened()
+  const ferry = at(made.library, 2)
+  const series = made.library.catalogue.browse('SERIES', null)[0] as Channel
+  for (const entry of [
+    watchedEntry(named(made.library, 'Harbour'), 50), watchedEntry(ferry, 96),
+    { ...watchedEntry(series, 99), key: 'http://example.invalid/e1', seriesKey: series.key },
+  ]) await made.library.history.save(entry)
+  // As the version before this one left it.
+  await made.storage.remove('profile/1/watched')
+  const again = await made.reopened()
+  await again.profiles.select(1)
+  expect(onTheList(again)).toEqual([['Ferry (2021)', NOW]])
+  await again.sources.remove(1)
+  expect(await made.storage.get('profile/1/watched')).toMatchObject([{ title: 'Ferry (2021)' }])
+  // An empty list that somebody emptied is not one from before.
+  await made.storage.set('profile/1/watched', [])
+  const last = await made.reopened()
+  await last.profiles.select(1)
+  expect(onTheList(last)).toEqual([])
 })

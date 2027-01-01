@@ -1685,6 +1685,28 @@ are the rows that a machine could not answer.
 
 ---
 
+## A24 — My List, Watched and Pick for me
+
+### A24.1 — Pick for me on a large account
+
+| | |
+| :---- | :---- |
+| **Where** | A real Android TV, a real phone and a real LG, with an account of tens of thousands of titles |
+| **What to look at** | Open *Random movie* right after opening the app, and answer twenty cards as fast as they come |
+| **Passes if** | The first card is there within a second or two, the cards fly off smoothly, and there is always a next one |
+| **Fails if** | The screen stands still while it deals, a card jumps, or an answer lands on the card after the one that was meant |
+
+### A24.2 — a film and a series watched to the end
+
+| | |
+| :---- | :---- |
+| **Where** | Any real device, with a real provider |
+| **What to look at** | Watch the last minutes of a film, and of the last episode of a series. Then open My List |
+| **Passes if** | Both are in Watched and neither is in Continue watching |
+| **Fails if** | The provider gives no length for it, and the app never learns that it ended |
+
+---
+
 ## C — Deferred measurements, in writing
 
 Things nobody can check yet, recorded so they stop being re-asked.

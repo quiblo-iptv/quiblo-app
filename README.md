@@ -109,12 +109,13 @@ immediate ban — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | **Playback Tuning** | Skip interval, buffering profile and a maximum-bitrate cap, all in Settings |
 | **Movies & Series** | Detail screens with artwork and overview, and Resume or Start from beginning |
 | **Home** | Where both apps open. Featured titles from your own catalogue, then what you were halfway through, then *Popular Movies* and *Popular Series* (what the world is watching, of what your provider carries), *Recently Added*, and *You May Like* — suggestions from what this profile has watched, each saying why. The popular and suggested shelves need a Movie Database key, and a shelf with nothing on it is not drawn |
+| **Pick for me** | For when nothing comes to mind: a random movie or series from Home, one title at a time. Swipe right or left on the phone, press right or left on the television. Three yeses are a short list, and Quiblo can choose from it. Out of what you may like, anything, or one category |
 | **Continue watching** | A row of what you started and have not finished, with how far in you were. A series appears once, at the episode you were last on |
 | **Layout & Search** | Poster grids for movies and series, category filter, list/grid toggle, expandable search. On the television, one search across live channels, films and series at once, filterable by genre and year. Hide the tabs you never use, and optionally collapse a provider's categories into one grid |
 | **Theme & Design** | Material 3 Expressive, dark and light |
 | **Resume** | Playback position remembered per item, and per episode within a series |
-| **Favourites** | Survive playlist refresh |
-| **Profiles** | Choose who is watching at launch. Favourites, continue watching, settings, hidden categories and which tabs you see are all kept per person. Playlists, credentials and the Movie Database key are shared by the device. Guest keeps nothing |
+| **My List** | Your favourites, which survive a playlist refresh, and everything you have watched, by month. What you finish goes there by itself, and the eye next to the heart is for what you saw somewhere else. What you have seen is not suggested again, and can be watched again whenever you like |
+| **Profiles** | Choose who is watching at launch. Favourites, what you have watched, continue watching, settings, hidden categories and which tabs you see are all kept per person. Playlists, credentials and the Movie Database key are shared by the device. Guest keeps nothing |
 | **Film information** | Optional descriptions, genres, certificates, ratings, director and cast from The Movie Database, using your own API key. Off by default. A one-off scan in Settings can describe the whole catalogue at once, so genres and scores are there before you browse |
 | **Backup** | Versioned export and import of sources and favourites, to a file you choose |
 | **Setting up a television** | Point your phone at the QR code on the screen and type your playlist or account on the phone instead of with the remote. The page comes from the television itself, over your home network, and what you type is sealed with a key that is only in the code |

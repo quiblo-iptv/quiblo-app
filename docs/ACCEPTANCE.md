@@ -60,11 +60,37 @@ IDs are stable — reference them in commits and issues (`fix: AC-PL-04 crash on
 
 | ID | Given / When / Then |
 |---|---|
-| AC-FAV-01 | Given any live channel, VOD item, or series, when the user marks it favourite, then it appears in a dedicated Favourites section. |
+| AC-FAV-01 | Given any live channel, VOD item, or series, when the user marks it favourite, then it appears in a dedicated Favourites section. *(Since `FEAT-054` that is the first of My List's two lists.)* |
 | AC-FAV-02 | Given a favourite, when the app is killed and reopened, then the favourite persists. |
 | AC-FAV-03 | Given a playlist is refreshed and a favourited channel's URL changed but its `tvg-id`/stream ID is the same, when the refresh completes, then the favourite survives. |
 | AC-FAV-04 | Given multiple categories, when the user browses, then they can filter to a single category and search by name within it. |
 | AC-FAV-05 | Given a search query, when typed, then results filter within 200ms across a 20,000-entry list. |
+
+## AC-LIST — My List and what has been seen
+
+Added with `FEAT-054`, for both Android applications and the web family.
+
+| ID | Criterion |
+|---|---|
+| AC-LIST-01 | A film played to its credits, and a series played to the end of its last episode, leaves Continue watching and is the first title in Watched, without anything being pressed. |
+| AC-LIST-02 | The eye on a title's page puts it in Watched and takes it out again, and the page says which of the two it did. Taken out, a title that was half-watched is back in Continue watching where it was. |
+| AC-LIST-03 | Seen, favourite and half-watched are independent: changing one leaves the other two as they were. A title that was seen can be played, from its beginning, and can be a favourite. |
+| AC-LIST-04 | A title marked on one of its listings is marked on the others. |
+| AC-LIST-05 | A seen title that is played again, or a seen series that has gained an episode, is in Continue watching again. |
+| AC-LIST-06 | Two profiles have different Watched lists, a guest's is gone after leaving it, and after upgrading every profile's holds the films that profile had already finished. |
+
+## AC-PICK — Pick for me
+
+Added with `FEAT-055`, for both Android applications and the web family.
+
+| ID | Criterion |
+|---|---|
+| AC-PICK-01 | Home offers a random film and a random series, each only when the playlist has any. |
+| AC-PICK-02 | Every card can be answered, taken back and watched with a remote alone, without the remote leaving the card. A key that is held gives one answer. |
+| AC-PICK-03 | Three yeses lead to choosing between the three, by hand or by Quiblo, and Back from there returns to the cards with the third undone. |
+| AC-PICK-04 | No card shows a title that was watched, marked as seen or turned down with a thumb, on any of its listings, nor one from a hidden category or a hidden writing system. |
+| AC-PICK-05 | Every card says why it is there, and what it says is true of it. |
+| AC-PICK-06 | What was answered is written nowhere and changes no suggestion. |
 
 ## AC-DATA — Storage, Export, Import
 

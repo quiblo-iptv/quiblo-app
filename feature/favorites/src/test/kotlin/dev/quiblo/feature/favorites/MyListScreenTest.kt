@@ -81,8 +81,8 @@ class MyListScreenTest {
         show()
         compose.onNodeWithText("Tap the heart on anything to keep it here.").assertIsDisplayed()
 
-        compose.onNodeWithText("Live").performClick()
-        compose.onNodeWithText("Tap the heart on any channel to keep it here.").assertIsDisplayed()
+        // Channels are kept on the Live tab.
+        compose.onNodeWithText("Live").assertDoesNotExist()
 
         compose.onNodeWithText("Watched").performClick()
         compose.onNodeWithText("Finish something, or mark it as watched, and it lands here.").assertIsDisplayed()

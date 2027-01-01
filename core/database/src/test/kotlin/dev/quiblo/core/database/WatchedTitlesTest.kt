@@ -72,15 +72,16 @@ class WatchedTitlesTest {
     fun `the list is one viewer's, last seen first, with what the catalogue says of each`() = runTest {
         val db = open()
         val dao = db.watchedTitleDao()
-        dao.upsert(seen("old", at = 1))
+        dao.upsert(seen("old", at = 1, kind = "SERIES"))
         dao.upsert(seen("new", at = 3))
         dao.upsert(seen("dropped", at = 2))
         dao.upsert(seen("theirs", at = 4, profileId = 2))
-        db.channelDao().insertAll(listOf(channel("old", addedAt = 50), channel("new", addedAt = null)))
+        db.channelDao().insertAll(listOf(channel("old", addedAt = 50, kind = "SERIES"), channel("new", addedAt = 60)))
 
         val rows = dao.observeAll(1).first()
 
         assertEquals(listOf("new", "dropped", "old"), rows.map { it.title.stableKey })
+        // A series alone: a film that the provider touched is the same film, so it is not looked up.
         assertEquals(listOf(null, null, 50L), rows.map { it.changedAtEpochMillis })
         db.close()
     }
@@ -136,20 +137,20 @@ class WatchedTitlesTest {
         return db
     }
 
-    private fun seen(key: String, at: Long, profileId: Long = 1) = WatchedTitleEntity(
+    private fun seen(key: String, at: Long, profileId: Long = 1, kind: String = "VOD") = WatchedTitleEntity(
         profileId = profileId,
         sourceId = SOURCE_ID,
         stableKey = key,
-        kind = "VOD",
+        kind = kind,
         title = key,
         watchedAtEpochMillis = at,
     )
 
-    private fun channel(key: String, addedAt: Long? = null) = ChannelEntity(
+    private fun channel(key: String, addedAt: Long? = null, kind: String = "VOD") = ChannelEntity(
         sourceId = SOURCE_ID,
         name = key,
         streamUrl = "https://example.invalid/$key",
-        kind = "VOD",
+        kind = kind,
         groupTitle = "Films",
         stableKey = key,
         sortIndex = 0,

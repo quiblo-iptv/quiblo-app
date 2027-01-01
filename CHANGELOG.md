@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.40.0
+
 ### Added
 
 - **Pick for me (`FEAT-055`).** Nothing comes to mind? Open *Random movie* or *Random series* on Home and Quiblo

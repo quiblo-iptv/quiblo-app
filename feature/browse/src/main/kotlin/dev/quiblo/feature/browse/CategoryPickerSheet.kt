@@ -60,6 +60,9 @@ fun CategoryPickerSheet(
     onSelectCategory: (String?) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.browse_select_category),
+    /** Whether the whole catalogue is one of the things that can be picked. */
+    hasAll: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var filterQuery by remember { mutableStateOf("") }
@@ -88,7 +91,7 @@ fun CategoryPickerSheet(
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                text = stringResource(R.string.browse_select_category),
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -122,17 +125,19 @@ fun CategoryPickerSheet(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             ) {
-                item {
-                    CategoryRow(
-                        title = stringResource(R.string.browse_category_all),
-                        itemCount = categories.sumOf { it.itemCount },
-                        isSelected = selectedCategory == null,
-                        onClick = {
-                            onSelectCategory(null)
-                            onDismiss()
-                        },
-                    )
-                    HorizontalDivider()
+                if (hasAll) {
+                    item {
+                        CategoryRow(
+                            title = stringResource(R.string.browse_category_all),
+                            itemCount = categories.sumOf { it.itemCount },
+                            isSelected = selectedCategory == null,
+                            onClick = {
+                                onSelectCategory(null)
+                                onDismiss()
+                            },
+                        )
+                        HorizontalDivider()
+                    }
                 }
 
                 items(items = filteredCategories, key = { it.title }) { category ->

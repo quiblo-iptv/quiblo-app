@@ -18,7 +18,6 @@
 
 package dev.quiblo.feature.favorites
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,19 +58,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.quiblo.core.model.Channel
@@ -85,6 +79,8 @@ import dev.quiblo.feature.browse.MyListSection
 import dev.quiblo.feature.browse.MyListTile
 import dev.quiblo.feature.browse.MyListUiState
 import dev.quiblo.feature.browse.MyListViewModel
+import dev.quiblo.feature.browse.Pill
+import dev.quiblo.feature.browse.PillSwitch
 import dev.quiblo.feature.browse.emptyTextRes
 import dev.quiblo.feature.browse.label
 import dev.quiblo.feature.browse.labelRes
@@ -221,30 +217,17 @@ private fun TitleAndSearch(query: String, onQueryChange: (String) -> Unit) {
     }
 }
 
-/** Favourites or Watched: one pill, half of it filled. */
+/** Favourites or Watched. */
 @Composable
-private fun SectionSwitch(shown: MyListSection, onShow: (MyListSection) -> Unit) {
-    Row(
-        modifier = Modifier
-            .padding(horizontal = EDGE, vertical = 8.dp)
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = TRACK_ALPHA))
-            .selectableGroup(),
-    ) {
-        MyListSection.entries.forEach { section ->
-            Pill(
-                label = stringResource(section.labelRes),
-                isSelected = section == shown,
-                onClick = { onShow(section) },
-                idle = Color.Transparent,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = TOUCH_TARGET),
-            )
-        }
-    }
-}
+private fun SectionSwitch(shown: MyListSection, onShow: (MyListSection) -> Unit) = PillSwitch(
+    options = MyListSection.entries,
+    selected = shown,
+    label = { stringResource(it.labelRes) },
+    onSelect = onShow,
+    modifier = Modifier
+        .padding(horizontal = EDGE, vertical = 8.dp)
+        .fillMaxWidth(),
+)
 
 @Composable
 private fun KindChips(filter: MyListFilter, onPick: (MediaKind?) -> Unit) {
@@ -262,38 +245,8 @@ private fun KindChips(filter: MyListFilter, onPick: (MediaKind?) -> Unit) {
                 label = stringResource(kind?.labelRes ?: BrowseR.string.my_list_all),
                 isSelected = kind == filter.kind,
                 onClick = { onPick(kind) },
-                idle = MaterialTheme.colorScheme.onBackground.copy(alpha = TRACK_ALPHA),
-                modifier = Modifier.heightIn(min = CHIP_HEIGHT),
             )
         }
-    }
-}
-
-/** A word that is either the one chosen, in the page's own ink, or one that could be. */
-@Composable
-private fun Pill(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    idle: Color,
-    modifier: Modifier = Modifier,
-) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(CircleShape)
-            .background(if (isSelected) ink else idle)
-            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isSelected) MaterialTheme.colorScheme.background else ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -393,6 +346,3 @@ private val EDGE = 16.dp
 
 /** As tall as the search field, so that opening it moves nothing under it. */
 private val HEADER_HEIGHT = 64.dp
-private val TOUCH_TARGET = 48.dp
-private val CHIP_HEIGHT = 40.dp
-private const val TRACK_ALPHA = 0.1f

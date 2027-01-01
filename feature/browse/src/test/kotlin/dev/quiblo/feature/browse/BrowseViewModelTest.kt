@@ -131,6 +131,7 @@ class BrowseViewModelTest {
         every { channelRepository.observeFavoriteKeys(any()) } returns flowOf(emptySet())
         every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns
             flowOf(RecentlyAddedFeed())
+        every { channelRepository.observeTitleKinds(any()) } returns flowOf(listOf(MediaKind.VOD, MediaKind.SERIES))
         every { historyRepository.observeContinueWatching(any(), any()) } returns flowOf(emptyList())
         every { recommendations.observeDismissed() } returns dismissed
     }

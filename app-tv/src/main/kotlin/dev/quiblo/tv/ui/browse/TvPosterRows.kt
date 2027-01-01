@@ -480,6 +480,8 @@ internal fun TvCategoryList(
     posterWidth: Dp = POSTER_WIDTH,
     continueWatching: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    /** The way into Pick for me, which only Home has (`FEAT-055`). */
+    picks: (@Composable () -> Unit)? = null,
 ) {
     /*
      * Which tile the remote was on, so that coming back lands on it (`027` #1).
@@ -567,6 +569,19 @@ internal fun TvCategoryList(
                     }
                     Box(modifier = rowModifier) {
                         continueWatching()
+                    }
+                }
+            }
+
+            if (picks != null) {
+                item(key = PICK_ROW_KEY) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = ROW_HORIZONTAL_PADDING)
+                            // The remote is not on a poster any more, so there is none to put it back on.
+                            .onFocusChanged { if (it.hasFocus) focusedKey = null },
+                    ) {
+                        picks()
                     }
                 }
             }
@@ -1472,3 +1487,4 @@ private val ROW_HORIZONTAL_PADDING = 48.dp
 
 /** Stable across catalogues, so the row is not rebuilt when the titles beneath it change. */
 private const val CONTINUE_ROW_KEY = "__continue__"
+private const val PICK_ROW_KEY = "__pick__"

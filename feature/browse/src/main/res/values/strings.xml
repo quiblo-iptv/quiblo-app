@@ -103,4 +103,49 @@
     <string name="home_hero_shuffle">Show different featured titles</string>
     <!-- What TalkBack says for the featured slider: "Featured, 2 of 5". -->
     <string name="home_hero_position">Featured, %1$d of %2$d</string>
+
+    <!--
+      Pick for me (FEAT-055): one title at a time, and three yeses make a choice. Here rather than in either
+      app, as My List's words are. Who suggests is always named: Quiblo, chance, or a category.
+    -->
+    <string name="pick_title">Pick for me</string>
+    <string name="pick_home_heading">Can’t decide?</string>
+    <string name="pick_random_movie">Random movie</string>
+    <string name="pick_random_series">Random series</string>
+    <string name="pick_from_quiblo">Quiblo suggests</string>
+    <string name="pick_from_anything">Anything</string>
+    <string name="pick_all_categories">All categories…</string>
+    <string name="pick_categories">Draw from a category</string>
+    <string name="pick_yes">I’d watch it</string>
+    <string name="pick_no">Not now</string>
+    <string name="pick_watch_now">Watch now</string>
+    <string name="pick_undo">Undo</string>
+    <!-- What TalkBack says for the arrow that does the same. -->
+    <string name="pick_undo_last">Undo the last answer</string>
+    <!-- Three yeses are wanted: "2 of 3 for tonight". -->
+    <string name="pick_count">%1$d of %2$d</string>
+    <string name="pick_count_tonight">%1$d of %2$d for tonight</string>
+    <!-- Why this title. Beside "Because you watched …", which the suggestions row says too. -->
+    <string name="pick_reason_popular">Popular right now</string>
+    <string name="pick_reason_different">Something different</string>
+    <string name="pick_reason_random">Drawn at random</string>
+    <string name="pick_reason_category">From %1$s</string>
+    <string name="pick_three_title">Three you’d watch</string>
+    <string name="pick_three_body">Tap one, or leave the last word to Quiblo.</string>
+    <!-- The same, for a remote. -->
+    <string name="pick_three_body_remote">Open one, or leave the last word to Quiblo.</string>
+    <string name="pick_let_quiblo_choose">Let Quiblo choose</string>
+    <string name="pick_start_over">Start over</string>
+    <string name="pick_tonight">Tonight</string>
+    <string name="pick_play">Play</string>
+    <!-- A series has no one thing to play, so its button opens the page with the episodes on it. -->
+    <string name="pick_see_episodes">See episodes</string>
+    <string name="pick_keep_looking">Keep looking</string>
+    <string name="pick_empty_title">That’s all of them</string>
+    <string name="pick_empty_body">You’ve been through everything here tonight.</string>
+    <!-- For a category with nothing left in it that was not seen already. -->
+    <string name="pick_empty_new_title">Nothing new here</string>
+    <string name="pick_empty_new_body">Everything in it is something you’ve already answered for.</string>
+    <string name="pick_show_again">Show them again</string>
+    <string name="pick_let_quiblo_suggest">Let Quiblo suggest</string>
 </resources>

@@ -31,6 +31,7 @@ import dev.quiblo.core.data.GuideRepository
 import dev.quiblo.core.data.HomeNetwork
 import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.LocalFileContentFetcher
+import dev.quiblo.core.data.PickRepository
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.PopularTitlesRepository
 import dev.quiblo.core.data.ProfileLeftovers
@@ -225,6 +226,15 @@ val dataModule: Module = module {
             titleMetadataDao = get(),
             channelDao = get(),
             favoriteDao = get(),
+        )
+    }
+    single {
+        PickRepository(
+            channelDao = get(),
+            channels = get(),
+            recommendations = get(),
+            popularTitles = get(),
+            profiles = get(),
         )
     }
     single {

@@ -77,12 +77,14 @@ class RecommendationRepository(
      *
      * @param kind only films or only series, or both when null.
      * @param perSeed how many each of their own titles may propose. Four for a row; more for a deck.
+     * @param except titles already put in front of them, for a deck that wants the ones after those.
      */
     suspend fun suggestions(
         sourceId: Long,
         limit: Int = Recommender.DEFAULT_LIMIT,
         kind: MediaKind? = null,
         perSeed: Int = Recommender.PER_SEED,
+        except: List<TitleKey> = emptyList(),
     ): List<Suggestion> {
         val said = whatWasSaid(sourceId)
         // Two ways there is nothing honest to say: this profile has said nothing about anything,
@@ -117,7 +119,7 @@ class RecommendationRepository(
                 now = now(),
                 hourOfDay = hourOf(now()),
                 limit = limit,
-                settled = said.settled,
+                settled = said.settled + except,
                 perSeed = perSeed,
             )
         }

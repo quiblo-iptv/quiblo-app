@@ -60,6 +60,7 @@ class HomeContentTest {
 
     private val opened = mutableListOf<Channel>()
     private val favourited = mutableListOf<Channel>()
+    private val picked = mutableListOf<MediaKind>()
     private var shuffles = 0
 
     private fun show(state: BrowseUiState) = compose.setContent {
@@ -72,6 +73,7 @@ class HomeContentTest {
                 onToggleFavorite = { favourited += it },
                 onShuffle = { shuffles++ },
                 onVisible = {},
+                onPick = { picked += it },
             )
         }
     }
@@ -87,6 +89,30 @@ class HomeContentTest {
             compose.onNodeWithText(heading).assertIsDisplayed().getUnclippedBoundsInRoot().top
         }
         assertEquals(tops.sorted(), tops)
+    }
+
+    /** Above the shelves: see `PickTiles`. A kind this playlist has none of has no tile. */
+    @Test
+    @Config(qualifiers = "w360dp-h2000dp")
+    fun `the way into Pick for me is above the shelves, for the kinds there are`() {
+        show(everyShelf().copy(pickKinds = listOf(MediaKind.VOD)))
+
+        val tile = compose.onNodeWithText("Random movie").assertIsDisplayed()
+        val shelf = compose.onNodeWithText("Popular Movies").getUnclippedBoundsInRoot()
+        assertTrue(tile.getUnclippedBoundsInRoot().bottom <= shelf.top)
+        compose.onNodeWithText("Random series").assertDoesNotExist()
+
+        tile.performClick()
+        assertEquals(listOf(MediaKind.VOD), picked)
+    }
+
+    /** Nothing new this month, on a provider with ten thousand films. */
+    @Test
+    fun `a catalogue with no shelf to show still has something to pick from`() {
+        show(BrowseUiState(isLoading = false, hasSource = true, pickKinds = listOf(MediaKind.VOD, MediaKind.SERIES)))
+
+        compose.onNodeWithText("Random series").assertIsDisplayed().performClick()
+        assertEquals(listOf(MediaKind.SERIES), picked)
     }
 
     @Test

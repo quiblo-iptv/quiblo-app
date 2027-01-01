@@ -47,6 +47,13 @@ import dev.quiblo.feature.browse.R as BrowseR
 @Serializable
 data object HomeRoute
 
+/** Pick for me, on films or on series (`FEAT-055`). */
+@Serializable
+data class PickRoute(
+    /** A `MediaKind` name, for the reason [PlayerRoute.origin] is a string. */
+    val kind: String,
+)
+
 @Serializable
 data object LiveRoute
 

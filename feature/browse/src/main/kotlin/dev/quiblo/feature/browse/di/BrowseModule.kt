@@ -23,6 +23,7 @@ import dev.quiblo.feature.browse.BrowseFeed
 import dev.quiblo.feature.browse.BrowseScope
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.MyListViewModel
+import dev.quiblo.feature.browse.PickViewModel
 import dev.quiblo.feature.browse.SearchViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -60,6 +61,18 @@ val browseModule: Module = module {
             channelRepository = get(),
             watched = get(),
             guideRepository = get(),
+            metadataRepository = get(),
+            channelLogoRepository = get(),
+            profileRepository = get(),
+        )
+    }
+
+    viewModel {
+        PickViewModel(
+            sourceRepository = get(),
+            categoryRepository = get(),
+            picks = get(),
+            recommendations = get(),
             metadataRepository = get(),
             channelLogoRepository = get(),
             profileRepository = get(),

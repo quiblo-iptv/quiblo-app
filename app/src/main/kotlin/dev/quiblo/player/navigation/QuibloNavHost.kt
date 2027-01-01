@@ -28,6 +28,7 @@ import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.feature.browse.HomeScreen
+import dev.quiblo.feature.browse.PickScreen
 import dev.quiblo.feature.favorites.MyListScreen
 import dev.quiblo.feature.live.LiveScreen
 import dev.quiblo.feature.player.PlayerScreen
@@ -76,7 +77,18 @@ fun QuibloNavHost(
             }
         }
 
-        composable<HomeRoute> { HomeScreen(onOpen = open) }
+        composable<HomeRoute> {
+            HomeScreen(onOpen = open, onPick = { kind -> navController.navigate(PickRoute(kind.name)) })
+        }
+        composable<PickRoute> { entry ->
+            PickScreen(
+                kind = runCatching { MediaKind.valueOf(entry.toRoute<PickRoute>().kind) }.getOrDefault(MediaKind.VOD),
+                onBack = { navController.popBackStack() },
+                // Its page said everything a film's page would, and the button on it said Play. A series has
+                // no one thing to play, and its page is where the episodes are.
+                onPlay = { channel -> if (channel.kind == MediaKind.SERIES) open(channel) else play(channel) },
+            )
+        }
         composable<LiveRoute> { LiveScreen(onItemClick = play) }
         // Movies open a detail screen rather than playing immediately: resuming should be
         // a choice, and there is nowhere else to offer a plot.

@@ -685,6 +685,10 @@ interface ChannelDao {
     )
     fun observeHasAddedDates(sourceId: Long): Flow<Boolean>
 
+    /** Which of films and series a source has any of at all, for a screen that offers to pick one. */
+    @Query("SELECT DISTINCT kind FROM channels WHERE sourceId = :sourceId AND kind IN ('VOD', 'SERIES')")
+    fun observeTitleKinds(sourceId: Long): Flow<List<String>>
+
     /**
      * The end of the provider's own list for one kind, last entry first.
      *

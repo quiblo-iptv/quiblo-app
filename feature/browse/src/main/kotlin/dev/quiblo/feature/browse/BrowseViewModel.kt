@@ -149,6 +149,13 @@ data class BrowseUiState(
      * that have TMDB metadata.
      */
     val heroItems: List<HeroItem> = emptyList(),
+    /**
+     * What Quiblo can offer to pick here: films, series, both, or nothing (`FEAT-055`).
+     *
+     * Only [BrowseScope.FOR_YOU] fills it. Read from the catalogue and not from the rows above, because a
+     * provider that added no series this month still has four thousand of them.
+     */
+    val pickKinds: List<MediaKind> = emptyList(),
 )
 
 /** One item in the hero slider, with its channel and metadata. */
@@ -514,11 +521,14 @@ class BrowseViewModel(
             // The first of the three For You rows is the newest-first feed exactly as the tab
             // used to be. The other two are fetched once and held in `extraRows`.
             BrowseScope.FOR_YOU ->
-                channelRepository.observeRecentlyAdded(
-                    sourceId = sourceId,
-                    limit = feed.recentLimit,
-                    sinceEpochMillis = now() - RECENT_WINDOW_MILLIS,
-                ).map { BrowseRows(it.items, orderedByDate = it.orderedByDate) }
+                combine(
+                    channelRepository.observeRecentlyAdded(
+                        sourceId = sourceId,
+                        limit = feed.recentLimit,
+                        sinceEpochMillis = now() - RECENT_WINDOW_MILLIS,
+                    ),
+                    channelRepository.observeTitleKinds(sourceId),
+                ) { recent, kinds -> BrowseRows(recent.items, recent.orderedByDate, kinds) }
 
             BrowseScope.CATEGORY_ROWS ->
                 channelRepository.observeCategoryRows(sourceId, feed.kind, searchText).map(::BrowseRows)
@@ -554,6 +564,7 @@ class BrowseViewModel(
                 history = history,
                 extraRows = extras,
                 heroItems = hero,
+                pickKinds = list.pickKinds,
             )
         }
     }
@@ -812,7 +823,12 @@ class BrowseViewModel(
      * than beside them: the two are read in the same breath at the state boundary, and a
      * separate flow for one boolean would be a second thing to keep in step with the first.
      */
-    private data class BrowseRows(val items: List<Channel>, val orderedByDate: Boolean = true)
+    private data class BrowseRows(
+        val items: List<Channel>,
+        val orderedByDate: Boolean = true,
+        /** See [BrowseUiState.pickKinds]. */
+        val pickKinds: List<MediaKind> = emptyList(),
+    )
 
     /**
      * The provider's categories, for the two feeds that show them.

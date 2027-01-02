@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,15 +76,19 @@ import dev.quiblo.core.data.GuideOutcome
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Programme
+import dev.quiblo.feature.browse.BrowseUiState
 import dev.quiblo.feature.browse.BrowseViewModel
 import dev.quiblo.feature.browse.di.browseParams
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
+import dev.quiblo.tv.ui.common.TvReturnCursor
+import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.rememberReturnCursor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import dev.quiblo.feature.browse.R as BrowseR
 
 /**
  * The Live channel list.
@@ -153,6 +159,10 @@ fun TvLiveScreen(
 
     /** The channel whose full listing is open, or null when the panel is shut (INC-F4). */
     var guideFor: Channel? by remember { mutableStateOf(null) }
+
+    /** Where in the list that channel was, for when it is not there any more once the panel closes. */
+    var guideAt by remember { mutableIntStateOf(0) }
+    val favouritesFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(focusedChannel) {
@@ -176,16 +186,7 @@ fun TvLiveScreen(
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                // Only when there is a choice to make. A source with one category, or an M3U with
-                // none at all, gets the full width for its channels rather than a rail holding a
-                // single row (#002).
-                if (state.categories.size > 1) {
-                    TvCategoryRail(
-                        categories = state.categories,
-                        selectedCategory = state.selectedCategory,
-                        onSelect = viewModel::selectCategory,
-                    )
-                }
+                Shelves(state = state, viewModel = viewModel, favouritesFocus = favouritesFocus)
 
                 // A fresh state per category, so the list starts at the top when the filter
                 // changes. Carrying a scroll position into a different set of channels leaves the
@@ -194,7 +195,11 @@ fun TvLiveScreen(
                 //
                 // Saved, though, because the shell is taken away while a channel plays. It was only
                 // remembered, so watching channel 400 and coming back began again at 1 (`BUG-097`).
-                val listState = rememberSaveable(state.selectedCategory, saver = LazyListState.Saver) {
+                val listState = rememberSaveable(
+                    state.selectedCategory,
+                    state.showsFavourites,
+                    saver = LazyListState.Saver,
+                ) {
                     LazyListState()
                 }
 
@@ -210,7 +215,7 @@ fun TvLiveScreen(
                     // has no items and is not empty, and telling a viewer their provider carries no
                     // channels while it is still being asked is worse than a moment of nothing.
                     channels.loadState.refresh !is LoadState.Loading && channels.itemCount == 0 ->
-                        Message(stringResource(R.string.tv_no_channels))
+                        Message(stringResource(nothingHere(state)))
 
                     // Not an empty list: one drawn with nothing in it forgets where it was scrolled to.
                     channels.itemCount == 0 -> Unit
@@ -244,6 +249,7 @@ fun TvLiveScreen(
                                 onLongClick = {
                                     cursor.open(channel.id)
                                     guideFor = channel
+                                    guideAt = index
                                 },
                                 focusRequester = cursor.requesterFor(channel.id),
                             )
@@ -269,19 +275,75 @@ fun TvLiveScreen(
         // listing a viewer opened is easier to read with the channel it belongs to still
         // on screen behind it.
         guideFor?.let { channel ->
-            TvGuidePanel(
+            GuideFor(
                 channel = channel,
-                schedule = remember(channel.stableKey) { viewModel.scheduleFor(channel) },
-                onOpen = { viewModel.requestFullGuide(channel) },
+                viewModel = viewModel,
                 // Back to the channel it was opened from, and not to the first thing on the screen.
                 onDismiss = {
                     guideFor = null
-                    scope.launch { cursor.land() }
+                    val rows = channels.itemSnapshotList.items
+                    scope.launch { cursor.landOn(channel, guideAt, rows, orElse = favouritesFocus) }
                 },
             )
         }
     }
 }
+
+/**
+ * The categories and the favourites, beside the channels.
+ *
+ * Only when there is a choice to make. A source with one category, or an M3U with none at all, gets the full
+ * width for its channels rather than a rail holding a single row (#002). Having favourites is a choice too,
+ * whatever the source is like (`BUG-147`).
+ */
+@Composable
+private fun Shelves(state: BrowseUiState, viewModel: BrowseViewModel, favouritesFocus: FocusRequester) {
+    if (state.categories.size <= 1 && !state.hasFavouritesToShow) return
+    TvCategoryRail(
+        categories = state.categories,
+        selectedCategory = state.selectedCategory,
+        onSelect = viewModel::selectCategory,
+        favouriteCount = state.favouriteCount ?: 0,
+        showsFavourites = state.showsFavourites,
+        onSelectFavourites = viewModel::selectFavourites,
+        favouritesFocus = favouritesFocus,
+    )
+}
+
+/** The listing of one channel, and the heart over it. */
+@Composable
+private fun GuideFor(channel: Channel, viewModel: BrowseViewModel, onDismiss: () -> Unit) {
+    // Asked for, because the channel in hand is as old as the press that opened this.
+    val favourites by viewModel.favouriteKeys.collectAsStateWithLifecycle(initialValue = null)
+    TvGuidePanel(
+        channel = channel,
+        schedule = remember(channel.stableKey) { viewModel.scheduleFor(channel) },
+        isFavourite = favourites?.contains(channel.stableKey) ?: channel.isFavorite,
+        onToggleFavourite = { viewModel.toggleFavorite(channel) },
+        onOpen = { viewModel.requestFullGuide(channel) },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Puts the remote on [channel], which was row [at] before something was open over [rows].
+ *
+ * A channel that was taken out of the favourites while they were the list has gone from it, so then on the one
+ * that is where it was, and on the shelf itself, [orElse], when that was the last of them (`BUG-147`).
+ */
+private suspend fun TvReturnCursor.landOn(channel: Channel, at: Int, rows: List<Channel>, orElse: FocusRequester) {
+    if (rows.isEmpty()) {
+        orElse.insistOnFocus()
+        return
+    }
+    if (rows.none { it.id == channel.id }) open(rows[at.coerceAtMost(rows.lastIndex)].id)
+    land()
+}
+
+/** A list with nothing in it: of the viewer's own, which is where to learn how to fill it, or of the playlist's. */
+@StringRes
+private fun nothingHere(state: BrowseUiState): Int =
+    if (state.showsFavourites) R.string.tv_favourites_empty else R.string.tv_no_channels
 
 /**
  * What to say about a guide that is not arriving, or null when there is nothing to say.
@@ -392,6 +454,15 @@ internal fun ChannelRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(NAME_SHARE),
         )
+
+        if (channel.isFavorite) {
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = stringResource(BrowseR.string.browse_favorite),
+                tint = Color.White.copy(alpha = contentAlpha),
+                modifier = Modifier.size(18.dp),
+            )
+        }
 
         // A share of the row and not what a fixed name leaves of it, which beside the categories was
         // the width of two letters (`BUG-123`). Without a guide the name has all of it.

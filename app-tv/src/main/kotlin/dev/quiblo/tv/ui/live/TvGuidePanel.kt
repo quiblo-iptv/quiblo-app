@@ -40,6 +40,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +59,12 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +78,7 @@ import dev.quiblo.feature.browse.guideTimeline
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.tryRequestFocus
+import dev.quiblo.tv.ui.detail.DetailButton
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.ZoneId
@@ -92,6 +102,8 @@ import java.time.format.DateTimeFormatter
 internal fun TvGuidePanel(
     channel: Channel,
     schedule: Flow<List<Programme>>,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -109,7 +121,6 @@ internal fun TvGuidePanel(
     // Which block and not which programme: the full listing brings every programme again under a new
     // id, and the one remembered was then in no block, so nothing was ever on now (`BUG-124`).
     var focusedIndex by remember(channel.stableKey) { mutableIntStateOf(-1) }
-    val focused = timeline.blocks.getOrNull(focusedIndex)
 
     // Thirteen hours at a fixed width per hour, so a block's width is how long it runs.
     val totalWidth = HOUR_WIDTH *
@@ -120,7 +131,8 @@ internal fun TvGuidePanel(
     // One requester for as long as the panel is open, re-pointed at whichever block is now.
     // Rebuilding it when the listing arrives would leave the effect below holding the old one.
     val openingBlock = remember(channel.stableKey) { FocusRequester() }
-    val panel = remember { FocusRequester() }
+    val favouriteButton = remember { FocusRequester() }
+    val presses = remember(channel.stableKey) { PanelPresses() }
 
     /**
      * The block the panel opens on: what is playing, or the first programme there is.
@@ -134,19 +146,21 @@ internal fun TvGuidePanel(
             .takeIf { it >= 0 }
             ?: timeline.blocks.indexOfFirst { it.programme != null }
     }
+    val focused = timeline.blocks.getOrNull(focusedIndex) ?: timeline.blocks.getOrNull(openingIndex)
 
     // The opening block is usually off screen, and a FocusRequester attached to a composable a
     // lazy row has not composed focuses nothing — so the row is moved there first and given a
     // frame to build it. Re-runs when the full listing lands and moves what is on now.
     LaunchedEffect(openingIndex) {
-        // With nothing to walk, the panel itself holds the remote, which would be left on the list behind it.
+        // With nothing to walk, the one button there is holds the remote, which would be left on the list behind it.
         if (openingIndex < 0) {
-            panel.insistOnFocus()
+            favouriteButton.insistOnFocus()
             return@LaunchedEffect
         }
         listState.scrollToItem(openingIndex)
         withFrameNanos { }
-        openingBlock.tryRequestFocus()
+        // A listing that arrives late does not take the remote from somebody who is already using it.
+        if (!presses.hasAny) openingBlock.tryRequestFocus()
     }
 
     BackHandler { onDismiss() }
@@ -160,7 +174,7 @@ internal fun TvGuidePanel(
             // Up and Down lead nowhere from one line of blocks, and used to walk the list behind it.
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup()
-            .focusRequester(panel)
+            .onPreviewKeyEvent(presses::isLeftOver)
             .clickable(interactionSource = null, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -172,6 +186,18 @@ internal fun TvGuidePanel(
                 .padding(vertical = 18.dp),
         ) {
             PanelHeader(channel = channel, programme = focused?.programme, isNow = focused?.isNow == true)
+
+            // On the left and over the programmes, where Up finds it from what is on now and Down goes back.
+            DetailButton(
+                onClick = onToggleFavourite,
+                label = stringResource(
+                    if (isFavourite) R.string.tv_detail_unfavourite else R.string.tv_detail_favourite,
+                ),
+                icon = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                modifier = Modifier
+                    .padding(start = PANEL_PADDING, top = 12.dp)
+                    .focusRequester(favouriteButton),
+            )
 
             if (timeline.isEmpty) {
                 Text(
@@ -217,6 +243,32 @@ internal fun TvGuidePanel(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Which keys went down while the panel was open.
+ *
+ * The panel is opened by holding OK, and it opens while OK is still down. The rest of that one press arrives
+ * here, as repeats and then as the key coming up, and to a button that has just taken the remote it is a press of
+ * its own: holding OK on a channel would have made it a favourite, or closed the panel again.
+ */
+private class PanelPresses {
+    private val down = mutableSetOf<Key>()
+
+    /** Whether anything has been pressed in the panel itself. */
+    var hasAny = false
+        private set
+
+    /** True for an event of a press that began before the panel did, which is nobody's here. */
+    fun isLeftOver(event: KeyEvent): Boolean = when {
+        event.type == KeyEventType.KeyUp -> !down.remove(event.key)
+        event.nativeKeyEvent.repeatCount > 0 -> event.key !in down
+        else -> {
+            down += event.key
+            hasAny = true
+            false
         }
     }
 }

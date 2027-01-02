@@ -45,6 +45,7 @@ import dev.quiblo.core.model.SubtitleStyle
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.source.api.SeriesDetailsResult
 import dev.quiblo.source.api.VodDetailsResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,6 +53,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -116,6 +119,21 @@ class PlayerViewModel(
      * still the number. See [prepare].
      */
     private var sitting = 0
+
+    /** The channel on the screen. Null for a film or an episode, and while a channel is still being looked up. */
+    private val channelOnScreen = MutableStateFlow<Channel?>(null)
+
+    /** Whether the channel on the screen is a favourite (`BUG-147`). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val isFavoriteChannel: StateFlow<Boolean> = channelOnScreen
+        .flatMapLatest { channel -> channel?.let(channelRepository::observeIsFavorite) ?: flowOf(false) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
+
+    /** Keeps the channel on the screen, or lets go of it. Nothing until it is known which channel that is. */
+    fun toggleFavoriteChannel() {
+        val channel = channelOnScreen.value ?: return
+        viewModelScope.launch { channelRepository.toggleFavorite(channel) }
+    }
 
     /** The opening in flight, so that leaving or choosing something else stops its requests too. */
     private var loadJob: Job? = null
@@ -309,6 +327,7 @@ class PlayerViewModel(
         loadedRequest = request
         stoppedLive = false
         _offeredSubtitles.value = emptyList()
+        channelOnScreen.value = null
 
         // The newest choice is the only one that may play. Two channels pressed in quick
         // succession used to race, and the slower answer won whichever it belonged to.
@@ -316,6 +335,7 @@ class PlayerViewModel(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val channel = channelRepository.findById(channelId) ?: return@launch
+            channelOnScreen.value = channel.takeIf { it.kind == MediaKind.LIVE }
             // What is stored is a reference; the URL - with an Xtream account's credentials in it - is built
             // now and kept only in memory (`BUG-041`).
             val playUrl = channelRepository.playbackUrl(channel.sourceId, customUrl ?: channel.streamUrl)

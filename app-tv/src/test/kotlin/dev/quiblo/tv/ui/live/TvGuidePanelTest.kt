@@ -19,7 +19,7 @@
 package dev.quiblo.tv.ui.live
 
 import android.app.Application
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -28,8 +28,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.KeyInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +42,8 @@ import androidx.compose.ui.test.requestFocus
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.Programme
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +67,7 @@ class TvGuidePanelTest {
 
     private val schedule = MutableStateFlow(emptyList<Programme>())
     private var isOpen by mutableStateOf(false)
+    private var isFavourite by mutableStateOf(false)
 
     @Test
     fun `it still says what is on now once the whole listing has arrived`() {
@@ -96,22 +102,79 @@ class TvGuidePanelTest {
         compose.onNodeWithText(BEHIND).assertIsNotFocused()
     }
 
-    private fun open() {
+    /** There was nowhere on the television to say that a channel is a favourite (`BUG-147`). */
+    @Test
+    fun `up from what is on now is the heart, and down goes back`() {
+        schedule.value = listing(firstId = 1)
+        open()
+
+        press(Key.DirectionUp)
+        compose.onNodeWithText(ADD).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText(REMOVE).assertIsFocused()
+        assertTrue(isFavourite)
+
+        press(Key.DirectionDown)
+        compose.onNode(isFocused()).assertTextContains("Programme 1")
+    }
+
+    @Test
+    fun `without a listing the heart is what the remote is on`() {
+        open()
+
+        compose.onNodeWithText(ADD).assertIsFocused()
+    }
+
+    /** The panel opens while OK is still down, and the rest of that press is nobody's in it. */
+    @Test
+    fun `holding OK to open it presses nothing in it`() {
+        open(
+            press = {
+                keyDown(Key.DirectionCenter)
+                advanceEventTime(HELD_MILLIS)
+                keyUp(Key.DirectionCenter)
+            },
+        )
+
+        compose.onNodeWithText(ADD).assertIsFocused()
+        assertFalse(isFavourite)
+        press(Key.DirectionCenter)
+        assertTrue(isFavourite)
+    }
+
+    @Test
+    fun `a listing that arrives late leaves the remote where it is being used`() {
+        open()
+        press(Key.DirectionCenter)
+
+        schedule.value = listing(firstId = 1)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(REMOVE).assertIsFocused()
+        compose.onNodeWithText("On now").assertIsDisplayed()
+    }
+
+    private fun open(press: KeyInjectionScope.() -> Unit = { pressKey(Key.Enter) }) {
         compose.setContent {
             Box(modifier = Modifier.fillMaxSize()) {
-                Text(BEHIND, modifier = Modifier.clickable { isOpen = true })
+                Text(
+                    BEHIND,
+                    modifier = Modifier.combinedClickable(onLongClick = { isOpen = true }) { isOpen = true },
+                )
                 if (isOpen) {
                     TvGuidePanel(
                         channel = Channel(id = 1, sourceId = 1, name = "One", streamUrl = "http://example.invalid/1"),
                         schedule = schedule,
+                        isFavourite = isFavourite,
+                        onToggleFavourite = { isFavourite = !isFavourite },
                         onOpen = {},
-                        onDismiss = {},
+                        onDismiss = { isOpen = false },
                     )
                 }
             }
         }
         compose.onNodeWithText(BEHIND).requestFocus()
-        press(Key.Enter)
+        compose.onNode(isFocused()).performKeyInput(press)
         compose.waitForIdle()
     }
 
@@ -138,5 +201,10 @@ class TvGuidePanelTest {
     private companion object {
         const val BEHIND = "The channel it belongs to"
         const val HOUR_MILLIS = 3_600_000L
+        const val ADD = "Add to favourites"
+        const val REMOVE = "Remove from favourites"
+
+        /** Long past what opens the panel, so that the key repeats into it. */
+        const val HELD_MILLIS = 1_500L
     }
 }

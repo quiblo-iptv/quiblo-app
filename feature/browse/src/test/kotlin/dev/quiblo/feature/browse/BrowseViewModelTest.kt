@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -136,6 +137,7 @@ class BrowseViewModelTest {
         // The slider's hearts are read from here rather than from the copies it holds, so the
         // Home feed's combine waits on it like any other source.
         every { channelRepository.observeFavoriteKeys(any()) } returns flowOf(emptySet())
+        every { channelRepository.observeFavoriteCount(any(), any()) } returns flowOf(0)
         every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns
             flowOf(RecentlyAddedFeed())
         every { channelRepository.observeTitleKinds(any()) } returns flowOf(listOf(MediaKind.VOD, MediaKind.SERIES))
@@ -496,6 +498,54 @@ class BrowseViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    /** A channel could be made a favourite and was then listed nowhere (`BUG-147`). */
+    @Test
+    fun `Live has a list of its favourites beside its categories`() = runTest {
+        every { categoryRepository.observeCategories(any(), any()) } returns flowOf(listOf(DRAMA, COMEDY))
+        every { channelRepository.observeFavoriteCount(SOURCE.id, MediaKind.LIVE) } returns flowOf(3)
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.LIVE))
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.selectCategory(DRAMA.title)
+            viewModel.selectFavourites()
+            testDispatcher.scheduler.advanceUntilIdle()
+            val onFavourites = viewModel.uiState.value
+            assertEquals(3, onFavourites.favouriteCount)
+            assertTrue(onFavourites.showsFavourites)
+            assertEquals(null, onFavourites.selectedCategory)
+
+            viewModel.selectCategory(COMEDY.title)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.showsFavourites)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the favourites are what is asked for once they are chosen`() = runTest {
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.LIVE))
+        val reading = backgroundScope.launch(testDispatcher) { viewModel.pagedItems.collect {} }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.selectFavourites()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        verify { channelRepository.pagedBrowse(SOURCE.id, MediaKind.LIVE, null, "", favoritesOnly = false) }
+        verify { channelRepository.pagedBrowse(SOURCE.id, MediaKind.LIVE, null, "", favoritesOnly = true) }
+        reading.cancel()
+    }
+
+    @Test
+    fun `films have no such list, because theirs is My List`() = runTest {
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD))
+
+        viewModel.uiState.drain()
+
+        assertEquals(null, viewModel.uiState.value.favouriteCount)
+        verify(exactly = 0) { channelRepository.observeFavoriteCount(any(), any()) }
     }
 
     /** One view model serves everybody who uses the television until it is switched off (`BUG-107`). */

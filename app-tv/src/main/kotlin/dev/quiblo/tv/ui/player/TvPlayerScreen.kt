@@ -198,6 +198,7 @@ fun TvPlayerScreen(
     val subtitleNotice by viewModel.subtitleNotice.collectAsStateWithLifecycle()
     val diagnosis by viewModel.diagnosis.collectAsStateWithLifecycle()
     val infoVisible by viewModel.diagnosticsVisible.collectAsStateWithLifecycle()
+    val isFavouriteChannel by viewModel.isFavoriteChannel.collectAsStateWithLifecycle()
     val matchFrameRate by viewModel.matchFrameRate.collectAsStateWithLifecycle()
 
     // The panel at the film's own rate while it plays, and back when the player goes (`FEAT-041`).
@@ -480,6 +481,7 @@ fun TvPlayerScreen(
             state = state,
             settings = settings,
             request = request,
+            isFavouriteChannel = isFavouriteChannel,
             aspectRatioMode = aspectRatioMode,
             hasFailed = hasFailed,
             controlsVisible = controlsVisible,
@@ -507,6 +509,7 @@ fun TvPlayerScreen(
                 openSubtitles = { trackMenuAt = TrackMenuKind.SUBTITLES },
                 cycleAspect = viewModel::cycleAspectRatio,
                 toggleInfo = viewModel::toggleDiagnostics,
+                toggleFavourite = viewModel::toggleFavoriteChannel,
             ),
             onRetry = viewModel::retry,
             onBack = onBack,
@@ -555,6 +558,7 @@ private fun PlayerOverlays(
     state: PlaybackState,
     settings: PlayerSettings,
     request: TvPlaybackRequest,
+    isFavouriteChannel: Boolean,
     aspectRatioMode: AspectRatioMode,
     hasFailed: Boolean,
     controlsVisible: Boolean,
@@ -587,7 +591,8 @@ private fun PlayerOverlays(
 
     if (controlsVisible && !hasFailed) {
         TvPlayerControlsHost(
-            state = controlsState(state, settings, request, aspectRatioMode, trackMenu),
+            state = controlsState(state, settings, request, aspectRatioMode, trackMenu)
+                .copy(isFavourite = isFavouriteChannel.takeIf { request is TvPlaybackRequest.Live }),
             actions = controlActions,
             playPauseFocus = playPauseFocus,
             // Not while something is drawn over them, and not while Back is tearing them down

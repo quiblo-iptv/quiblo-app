@@ -60,7 +60,7 @@ IDs are stable — reference them in commits and issues (`fix: AC-PL-04 crash on
 
 | ID | Given / When / Then |
 |---|---|
-| AC-FAV-01 | Given any live channel, VOD item, or series, when the user marks it favourite, then it appears in a dedicated Favourites section. *(Since `FEAT-054` that is the first of My List's two lists.)* |
+| AC-FAV-01 | Given any live channel, VOD item, or series, when the user marks it favourite, then it appears in a dedicated Favourites section. *(Since `FEAT-054` that is the first of My List's two lists, for films and series. For channels it is the Favourites shelf on Live, since `BUG-147`.)* |
 | AC-FAV-02 | Given a favourite, when the app is killed and reopened, then the favourite persists. |
 | AC-FAV-03 | Given a playlist is refreshed and a favourited channel's URL changed but its `tvg-id`/stream ID is the same, when the refresh completes, then the favourite survives. |
 | AC-FAV-04 | Given multiple categories, when the user browses, then they can filter to a single category and search by name within it. |
@@ -143,6 +143,7 @@ except where a criterion names an input method the television does not have.
 | AC-TV-17 | From inside the player, a series moves to the next and previous episode in the order the episodes were made, stopping at the first and the last. When an episode ends the next is offered; the offer is not made for a film, at the end of a series, or after a failure, and it starts nothing once the viewer has declined it or left. *(Added by `FREEZE.md` Amendment 10.)* |
 | AC-TV-18 | Every text field on the television opens its keyboard when it is pressed and never when focus merely arrives on it, and leaving a field by any route puts the keyboard down and leaves focus on something. The category editor is passed in one press when shut, entered with one press, and left by Back or by walking off either end. *(`019` Part A.)* |
 | AC-TV-19 | The For You tab holds Recently Added, Now popular and You may like; a row with nothing to show is absent rather than empty; walking along any of them moves the screen not at all; and Now popular costs no more than two requests to the metadata service in any seven days and none without a key. *(`020`.)* |
+| AC-TV-20 | A live channel can be made a favourite and taken out again with the remote alone, from the Live list and while it is playing. Holding OK on a channel changes nothing about it by itself, and after taking one out of the Favourites shelf the remote is on a channel next to it. |
 
 ## AC-SETUP — Setting a television up from a phone
 

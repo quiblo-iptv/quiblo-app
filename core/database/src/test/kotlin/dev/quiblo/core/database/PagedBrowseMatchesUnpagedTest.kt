@@ -29,10 +29,12 @@ import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.database.entity.FavoriteEntity
 import dev.quiblo.core.database.entity.ProfileEntity
 import dev.quiblo.core.database.entity.SourceEntity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -193,14 +195,88 @@ class PagedBrowseMatchesUnpagedTest {
             hiddenMask = hiddenMask,
             unknownMask = SCRIPT_MASK_UNKNOWN,
         )
-        // One page bigger than the fixture, so the whole answer is in it and the comparison is
-        // about the predicates rather than about where a page happens to end.
-        val page = source.load(
-            PagingSource.LoadParams.Refresh(key = null, loadSize = PAGE, placeholdersEnabled = false),
-        )
-        val paged = (page as PagingSource.LoadResult.Page<Int, ChannelWithFavorite>).data
+        val paged = source.everything()
 
         assertEquals(unpaged.map { it.channel.id to it.isFavorite }, paged.map { it.channel.id to it.isFavorite })
+
+        // The third of them, which is read by everybody who is not looking at their favourites.
+        if (favoritesOnly == 0) {
+            val catalogue = catalogue(groupTitle, query, mergeDuplicates, hiddenMask).everything()
+            assertEquals(unpaged.map { it.channel.id }, catalogue.map { it.channel.id })
+        }
+    }
+
+    private fun catalogue(
+        groupTitle: String? = null,
+        query: String = "",
+        mergeDuplicates: Int = 0,
+        hiddenMask: Int = 0,
+    ) = db.channelDao().pagedCatalogue(
+        profileId = PROFILE_ID,
+        sourceId = SOURCE_ID,
+        kind = "VOD",
+        groupTitle = groupTitle,
+        query = query,
+        mergeDuplicates = mergeDuplicates,
+        hiddenMask = hiddenMask,
+        unknownMask = SCRIPT_MASK_UNKNOWN,
+    )
+
+    /**
+     * One page bigger than the fixture, so the whole answer is in it and the comparison is about the
+     * predicates rather than about where a page happens to end.
+     */
+    private suspend fun PagingSource<Int, ChannelWithFavorite>.everything(): List<ChannelWithFavorite> {
+        val page = load(PagingSource.LoadParams.Refresh(key = null, loadSize = PAGE, placeholdersEnabled = false))
+        return (page as PagingSource.LoadResult.Page<Int, ChannelWithFavorite>).data
+    }
+
+    /**
+     * A heart does not have the list read again under the person who pressed it (`BUG-147`).
+     *
+     * Told apart from a slow answer by the other query, which does ask about favourites and does have to be read
+     * again: once that one knows, this one would.
+     */
+    @Test
+    fun `pressing a heart leaves the pages of a catalogue as they are`() = runTest {
+        seed()
+        val catalogue = catalogue()
+        val favourites = db.channelDao().pagedBrowse(
+            profileId = PROFILE_ID,
+            sourceId = SOURCE_ID,
+            kind = "VOD",
+            groupTitle = null,
+            query = "",
+            favoritesOnly = 1,
+            includeHiddenCategories = 1,
+            mergeDuplicates = 0,
+            hiddenMask = 0,
+            unknownMask = SCRIPT_MASK_UNKNOWN,
+        )
+        catalogue.everything()
+        favourites.everything()
+        val isOutOfDate = CompletableDeferred<Unit>()
+        favourites.registerInvalidatedCallback { isOutOfDate.complete(Unit) }
+
+        db.favoriteDao().add(FavoriteEntity(SOURCE_ID, "key-2", favoritedAtEpochMillis = 0L, profileId = PROFILE_ID))
+        isOutOfDate.await()
+
+        assertFalse(catalogue.invalid)
+    }
+
+    @Test
+    fun `favourites are counted by kind, and one viewer's at a time`() = runTest {
+        seed()
+        db.profileDao().insert(ProfileEntity(id = 2L, name = "Somebody else", createdAtEpochMillis = 0L))
+        db.channelDao().insertAll(listOf(channel(id = 30, name = "News").copy(kind = "LIVE")))
+        // The third is no longer in the playlist, and nobody can be shown it.
+        listOf("key-2", "key-5", "gone", "key-30").forEach { title ->
+            db.favoriteDao().add(FavoriteEntity(SOURCE_ID, title, favoritedAtEpochMillis = 0L, profileId = PROFILE_ID))
+        }
+        db.favoriteDao().add(FavoriteEntity(SOURCE_ID, "key-3", favoritedAtEpochMillis = 0L, profileId = 2L))
+
+        assertEquals(1, db.channelDao().observeFavoriteCount(PROFILE_ID, SOURCE_ID, "LIVE").first())
+        assertEquals(2, db.channelDao().observeFavoriteCount(PROFILE_ID, SOURCE_ID, "VOD").first())
     }
 
     private suspend fun seed() {

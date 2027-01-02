@@ -204,13 +204,15 @@ fun BrowseScreen(
             query = query,
             onQueryChange = viewModel::search,
             showSearch = showSearch,
-            showCategory = state.categories.isNotEmpty(),
+            showCategory = state.categories.isNotEmpty() || state.hasFavouritesToShow,
             // The chip shows the local name, while the state keeps the provider's title —
             // renaming must not change what the filter matches on.
             selectedCategory = state.selectedCategory,
-            selectedCategoryLabel = state.categories
-                .firstOrNull { it.title == state.selectedCategory }
-                ?.displayTitle,
+            selectedCategoryLabel = if (state.showsFavourites) {
+                stringResource(R.string.my_list_favourites)
+            } else {
+                state.categories.firstOrNull { it.title == state.selectedCategory }?.displayTitle
+            },
             isGridView = isGridView,
             onToggleGridView = { isGridView = !isGridView },
             onCategoryClick = { showCategorySheet = true },
@@ -221,7 +223,11 @@ fun BrowseScreen(
             items = items,
             history = history,
             query = query,
-            emptyMessage = emptyMessage,
+            emptyMessage = if (state.showsFavourites) {
+                stringResource(R.string.my_list_favourites_empty)
+            } else {
+                emptyMessage
+            },
             isGridView = isGridView,
             showArtworkCards = showArtworkCards,
             gridState = gridState,
@@ -251,6 +257,9 @@ fun BrowseScreen(
             categories = state.categories,
             selectedCategory = state.selectedCategory,
             onSelectCategory = viewModel::selectCategory,
+            favouriteCount = state.favouriteCount,
+            showsFavourites = state.showsFavourites,
+            onSelectFavourites = viewModel::selectFavourites,
             onDismiss = { showCategorySheet = false },
         )
     }
@@ -523,14 +532,15 @@ private fun BrowseHeader(
 @Composable
 private fun CategoryChip(selectedCategory: String?, label: String?, onClick: () -> Unit) {
     val displayLabel = when (selectedCategory) {
-        null -> stringResource(R.string.browse_category_all)
+        // A label and no category is the favourites, which are nobody's category.
+        null -> label ?: stringResource(R.string.browse_category_all)
         Category.UNGROUPED_TITLE -> stringResource(R.string.browse_category_ungrouped)
         else -> label ?: selectedCategory
     }
 
     // The television's chip: a word, filled when something is chosen and quiet when it is not.
     // Two marks for two facts, as there — "a filter is on" is the fill, never only a colour.
-    val isSelected = selectedCategory != null
+    val isSelected = selectedCategory != null || label != null
     val ink = MaterialTheme.colorScheme.onBackground
     Row(
         verticalAlignment = Alignment.CenterVertically,

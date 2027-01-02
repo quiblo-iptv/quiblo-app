@@ -330,6 +330,51 @@ interface ChannelDao {
     ): PagingSource<Int, ChannelWithFavorite>
 
     /**
+     * [pagedBrowse] for everything or one category, without asking whose favourite any of it is (`BUG-147`).
+     *
+     * **Apart, because of when Room reads a list again.** A query that names the favourites is read again from
+     * the middle each time a heart is pressed, and a list that is paged has no way of saying how far down it then
+     * began: the numbers beside the channels started over, and a second heart took the viewer somewhere else. The
+     * hearts are put on by whoever draws the list. `isFavorite` is always false here.
+     */
+    @Query(
+        """
+        SELECT c.*, 0 AS isFavorite
+        FROM channels c
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND (:groupTitle IS NULL OR c.groupTitle = :groupTitle)
+          AND (:query = '' OR c.name LIKE '%' || :query || '%' ESCAPE '\')
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
+          AND (:mergeDuplicates = 0 OR c.searchTitle = '' OR c.id = (
+                SELECT v.id FROM channels v
+                WHERE v.sourceId = c.sourceId AND v.kind = c.kind
+                  AND v.searchTitle = c.searchTitle AND v.identityYear = c.identityYear
+                  AND (:query = '' OR v.name LIKE '%' || :query || '%' ESCAPE '\')
+                  AND v.groupTitle NOT IN (
+                        SELECT o.originalTitle FROM category_overrides o
+                        WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
+                  AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
+                ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
+        ORDER BY c.sortIndex ASC
+        """,
+    )
+    @Suppress("LongParameterList")
+    fun pagedCatalogue(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        groupTitle: String?,
+        query: String,
+        mergeDuplicates: Int,
+        hiddenMask: Int,
+        unknownMask: Int,
+    ): PagingSource<Int, ChannelWithFavorite>
+
+    /**
      * The first [perCategory] items of every category of one kind, in one query.
      *
      * **For the television's poster grid, which cannot be paged and should not be.** That screen
@@ -417,6 +462,17 @@ interface ChannelDao {
         """,
     )
     fun observeFavorites(profileId: Long, sourceId: Long, query: String): Flow<List<ChannelWithFavorite>>
+
+    /** How many favourites of one kind there are, for the shelf that lists them (`BUG-147`). */
+    @Query(
+        """
+        SELECT COUNT(*)
+        FROM favorites f
+        INNER JOIN channels c ON c.sourceId = f.sourceId AND c.stableKey = f.stableKey
+        WHERE f.profileId = :profileId AND f.sourceId = :sourceId AND c.kind = :kind
+        """,
+    )
+    fun observeFavoriteCount(profileId: Long, sourceId: Long, kind: String): Flow<Int>
 
     /**
      * Categories in the provider's own order, not alphabetically.

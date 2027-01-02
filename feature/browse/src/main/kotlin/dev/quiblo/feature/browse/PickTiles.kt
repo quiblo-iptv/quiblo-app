@@ -44,8 +44,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -78,7 +76,7 @@ fun BrowseUiState.pickCovers(kind: MediaKind): List<String> {
 private fun Channel.coverOn(state: BrowseUiState): String? =
     logoUrl?.takeIf { it.isNotBlank() } ?: state.posters[stableKey]
 
-/** "Can't decide?", and a tile for each kind there is any of (`FEAT-055`). */
+/** A tile for each kind there is any of (`FEAT-055`). */
 @Composable
 internal fun PickTiles(
     kinds: List<MediaKind>,
@@ -86,23 +84,19 @@ internal fun PickTiles(
     onPick: (MediaKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Text(
-            text = stringResource(R.string.pick_home_heading),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .padding(bottom = 8.dp)
-                .semantics { heading() },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            kinds.forEach { kind ->
-                PickTile(
-                    label = stringResource(kind.pickLabelRes),
-                    covers = coversOf(kind),
-                    onClick = { onPick(kind) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
+        kinds.forEach { kind ->
+            PickTile(
+                label = stringResource(kind.pickLabelRes),
+                covers = coversOf(kind),
+                onClick = { onPick(kind) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

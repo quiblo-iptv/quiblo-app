@@ -26,9 +26,12 @@ import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.TitleMetadataDao
 import dev.quiblo.core.database.entity.ChannelEntity
 import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.FeedRowEntry
+import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,8 @@ class PickRepositoryTest {
     private val channels: ChannelRepository = mockk()
     private val recommendations: RecommendationRepository = mockk()
     private val popularTitles: PopularTitlesRepository = mockk()
+    private val inMemory: CatalogueInMemory = mockk()
+    private val feedRows: FeedRowCacheRepository = mockk()
     private val hiddenScripts = MutableStateFlow<Set<TitleScript>>(emptySet())
 
     private val viewer = MutableStateFlow<Profile?>(Profile(id = 1L, name = "Test"))
@@ -66,6 +71,8 @@ class PickRepositoryTest {
         recommendations = recommendations,
         popularTitles = popularTitles,
         profiles = profiles,
+        catalogue = inMemory,
+        feedRows = feedRows,
         titleMetadataDao = titleMetadataDao,
         hiddenScripts = hiddenScripts,
         matchDispatcher = Dispatchers.Unconfined,
@@ -102,9 +109,54 @@ class PickRepositoryTest {
             val wanted = firstArg<List<Long>>()
             visible.filter { it.id in wanted && it.id !in unreadable }
         }
+        coEvery { channels.channelsByStableKeys(SOURCE_ID, any()) } answers {
+            val wanted = secondArg<List<String>>()
+            visible.filter { it.stableKey in wanted && it.id !in unreadable }
+        }
+        pool = CandidatePool(
+            visible.asSequence().map { film ->
+                CandidateTitle(
+                    channelId = film.id,
+                    kind = film.kind,
+                    title = film.name.lowercase(),
+                    facts = TitleFacts(genres = metadataGenres[film.id].orEmpty()),
+                    category = film.groupTitle,
+                    scriptMask = film.toRow(film.id in unreadable).channel.scriptMask,
+                )
+            },
+        )
+        coEvery { inMemory.poolIfHeld(SOURCE_ID) } returns null
         answeredFor()
         liked()
+        suggestedLastTime()
         popular()
+    }
+
+    private var pool = CandidatePool(emptySequence())
+
+    /** The whole catalogue is in memory, and nothing is asked of the database that reads all of it. */
+    private fun nowInMemory() {
+        coEvery { inMemory.poolIfHeld(SOURCE_ID) } returns pool
+        coEvery { channelDao.sampleRandom(any(), any(), any(), any(), any(), any()) } throws AssertionError("sampled")
+        coEvery {
+            channelDao.sampleRandomByGenre(any(), any(), any(), any(), any(), any(), any(), any())
+        } throws AssertionError("sampled")
+    }
+
+    /** What Home's own row says from the last time it was worked out. */
+    private fun suggestedLastTime(vararg films: Channel) {
+        coEvery { feedRows.cached(SOURCE_ID) } returns mapOf(
+            FeedRowId.YOU_MAY_LIKE to films.mapIndexed { index, film ->
+                FeedRowEntry(
+                    rowId = FeedRowId.YOU_MAY_LIKE,
+                    position = index,
+                    stableKey = film.stableKey,
+                    title = film.name,
+                    kind = film.kind,
+                    becauseOf = "low tide",
+                )
+            },
+        )
     }
 
     private fun stubSampling(
@@ -155,12 +207,12 @@ class PickRepositoryTest {
     }
 
     private fun liked(vararg ids: Long) {
-        coEvery { recommendations.suggestions(any(), any(), any(), any(), any(), any()) } returns
+        coEvery { recommendations.suggestions(any(), any(), any(), any(), any(), any(), any()) } returns
             ids.map { Suggestion(it, MediaKind.VOD, "low tide") }
     }
 
     private fun popular(vararg ids: Long, kind: MediaKind = MediaKind.VOD) {
-        coEvery { popularTitles.popular(SOURCE_ID) } returns
+        coEvery { popularTitles.held(SOURCE_ID) } returns
             ids.mapIndexed { index, id -> PopularEntry(index + 1, kind, id, "popular", null) }
     }
 
@@ -223,6 +275,7 @@ class PickRepositoryTest {
     @Test
     fun `Quiblo leads with what is liked, lets in what is popular, and one that is neither`() = runTest {
         catalogue(*(1L..40L).map { film(it, "Film number $it") }.toTypedArray())
+        nowInMemory()
         liked(11, 12, 13, 14)
         popular(21, 22)
 
@@ -235,6 +288,69 @@ class PickRepositoryTest {
         )
         assertEquals(listOf(11L, 12L, 21L, 13L, 14L), cards.take(5).ids)
         assertEquals(cards.size, cards.map { it.key }.distinct().size)
+    }
+
+    /**
+     * The reported case: a television read and scored a whole catalogue while somebody looked at a spinner.
+     *
+     * A hand comes at once, out of what Home said last, and it is short so that a better one comes soon after.
+     */
+    @Test
+    fun `a deck does not wait for the catalogue to be read`() = runTest {
+        val films = (1L..60L).map { film(it, "Film number $it") }
+        catalogue(*films.toTypedArray())
+        // Hidden since Home was last worked out.
+        coEvery { channelDao.visibleIds(any(), any()) } answers { secondArg<List<Long>>().filter { it != 13L } }
+        suggestedLastTime(films[10], films[11], films[12])
+        popular(21)
+
+        val cards = deal(PickFrom.Quiblo)
+
+        assertEquals(setOf(11L, 12L), cards.filter { it.reason == PickReason.BecauseOf("low tide") }.ids.toSet())
+        assertTrue(21L in cards.ids)
+        assertEquals(12, cards.size, "a long first hand puts off the real one")
+        coVerify(exactly = 0) { recommendations.suggestions(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `drawn from memory, a random deck keeps to the same rules`() = runTest {
+        hiddenScripts.value = setOf(TitleScript.Arabic)
+        catalogue(
+            film(1, "Alpha"),
+            film(2, "Bravo"),
+            film(3, "Charlie"),
+            film(4, "Delta", MediaKind.SERIES),
+            film(5, "Echo"),
+            unreadable = setOf(5L),
+        )
+        nowInMemory()
+        answeredFor("Bravo")
+
+        assertEquals(setOf(1L, 3L), deal(PickFrom.Anything).ids.toSet())
+        assertEquals(listOf(3L), deal(PickFrom.Anything, "Alpha").ids)
+        assertEquals(listOf(4L), deal(PickFrom.Anything, kind = MediaKind.SERIES).ids)
+    }
+
+    @Test
+    fun `drawn from memory, a genre is what it is known as and then what it is filed under`() = runTest {
+        catalogue(
+            film(1, "Alpha", group = "EN | Drama Movies"),
+            film(2, "Bravo", group = "UK - Horror 4K"),
+            film(3, "Charlie", group = "Provider Misc"),
+            metadataGenres = mapOf(3L to listOf("Science Fiction", "Horror")),
+        )
+        nowInMemory()
+
+        assertEquals(listOf(3L), deal(PickFrom.OneGenre("Sci-Fi")).ids)
+        assertEquals(listOf(3L, 2L), deal(PickFrom.OneGenre("Horror")).ids)
+    }
+
+    /** Asked for while the playlist was still arriving, a deck was empty, and stayed so for the evening. */
+    @Test
+    fun `a deck with nothing in it is not remembered`() {
+        repository.rememberDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo, emptyList(), isOver = true)
+
+        assertNull(repository.cachedDeck(SOURCE_ID, MediaKind.VOD, PickFrom.Quiblo))
     }
 
     @Test

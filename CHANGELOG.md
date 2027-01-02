@@ -15,6 +15,24 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Changed
+
+- **Random movie is only films, and Random series is only series.** The tile you press decides, so the *Movies* and
+  *Series* switch inside is gone.
+- **The two tiles on Home stand in the middle of the television's screen**, and the heading above them is gone.
+
+### Fixed
+
+- **Pick for me deals at once on a slow television.** Quiblo suggests used to read and compare your whole library
+  before every hand. The library is now kept in memory and read again only when something in it has changed, and while
+  that is happening for the first time you get a short hand to start with instead of a spinner.
+- **Home opens with what it had.** Every row is now worked out on its own in the background: what you saw last time
+  stays on the screen, and each row changes by itself when its new titles are ready.
+- **Movies, Series and My List come back without a spinner.** A page you return to shows what it showed, and updates
+  while you look at it.
+- **Home no longer jumps up and down** when you move along *Continue watching* on the television.
+- **Popular films named after a year**, like *Wonder Woman 1984*, are found in your library.
+
 ## 0.40.1
 
 ### Changed

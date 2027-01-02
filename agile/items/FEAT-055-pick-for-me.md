@@ -11,6 +11,7 @@ and then watches nothing. One title at a time is a question that can be answered
 ## Scope
 
 - **Two tiles on Home**, *Random movie* and *Random series*, for each kind that the playlist has any of.
+  The tile decides which of the two it is, and nothing inside changes it.
 - **One card at a time**, with why it is there, what it is and what it is about. Right is *I'd watch it*, left is *Not now*,
   and the one before can be taken back. On the phone by dragging or with the buttons. On the television, LG, Samsung and
   computers with the arrows, and the line at the foot says what each key does.

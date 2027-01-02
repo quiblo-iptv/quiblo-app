@@ -135,16 +135,17 @@ class TvPickScreenTest {
         assertTrue(said.isEmpty())
     }
 
+    /** It was opened by a tile that says which, and it is that one's page from then on. */
     @Test
-    fun `up again is films or series`() {
+    fun `the page is about films or about series, and there is nothing on it to change that`() {
         show()
-        press(Key.DirectionUp)
-        press(Key.DirectionUp)
-        compose.onNodeWithText("Movies").assertIsFocused()
-        press(Key.DirectionRight)
-        press(Key.DirectionCenter)
+        compose.onNodeWithText("Random movie").assertExists()
+        compose.onNodeWithText("Movies").assertDoesNotExist()
+        compose.onNodeWithText("Series").assertDoesNotExist()
 
-        assertEquals(listOf("show SERIES"), done)
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Quiblo suggests").assertIsFocused()
     }
 
     /** The new deck arrives while the viewer is still on the row they chose it from. */
@@ -278,7 +279,6 @@ class TvPickScreenTest {
                 actions = PickActions(
                     onBack = { done += "back" },
                     onPlay = { done += "play ${it.id}" },
-                    onShow = { done += "show $it" },
                     onDrawFrom = {
                         done += "from $it"
                         state = state.copy(from = it)

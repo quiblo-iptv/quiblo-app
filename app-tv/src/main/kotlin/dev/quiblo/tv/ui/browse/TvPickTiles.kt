@@ -24,7 +24,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,10 +57,9 @@ import dev.quiblo.tv.ui.common.LocalAmbientSink
 import dev.quiblo.tv.ui.common.LocalTvReturn
 import dev.quiblo.tv.ui.common.focusFrame
 import dev.quiblo.tv.ui.common.insistOnFocus
-import dev.quiblo.feature.browse.R as BrowseR
 
 /**
- * "Can't decide?", and a tile for each kind there is any of (`FEAT-055`).
+ * A tile for each kind there is any of, in the middle of the page and under no heading (`FEAT-055`).
  *
  * The phone's two tiles, laid out wide. They come back to the remote themselves: [TvCategoryList] remembers a
  * poster by its title, and these are not titles.
@@ -81,28 +79,22 @@ internal fun TvPickTiles(
         opened = null
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(BrowseR.string.pick_home_heading),
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
-            modifier = Modifier.padding(vertical = TILE_GAP / 2),
-        ) {
-            kinds.forEach { kind ->
-                PickTile(
-                    label = stringResource(kind.pickLabelRes),
-                    covers = coversOf(kind),
-                    onClick = {
-                        opened = kind
-                        onPick(kind)
-                    },
-                    focus = openedTile.takeIf { kind == opened },
-                )
-            }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TILE_GAP, Alignment.CenterHorizontally),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = TILE_GAP / 2),
+    ) {
+        kinds.forEach { kind ->
+            PickTile(
+                label = stringResource(kind.pickLabelRes),
+                covers = coversOf(kind),
+                onClick = {
+                    opened = kind
+                    onPick(kind)
+                },
+                focus = openedTile.takeIf { kind == opened },
+            )
         }
     }
 }

@@ -25,7 +25,6 @@ export interface Deck {
   readonly isDealing: boolean
   /** The one that was chosen, once one is. */
   readonly tonight: PickCard | null
-  show(kind: PickKind): void
   drawFrom(from: PickFrom): void
   answer(card: PickCard, isWanted: boolean): void
   undo(): void
@@ -99,11 +98,6 @@ export function useDeck(opened: PickKind): Deck {
     kind, from, genres, shortcuts, cards, wanted, tonight,
     hasRefusals: answers.some((it) => !it.isWanted),
     isDealing: !cards.length && !pile.isOver,
-    // The other kind, from the beginning: a genre of films is reset when switching kinds.
-    show: (other) => {
-      setTonight(null)
-      setGame({ kind: other, from: QUIBLO })
-    },
     drawFrom: (next) => { if (!isSameDeck(next, from)) setGame({ kind, from: next }) },
     answer: (card, isWanted) => picks.answer(card, isWanted),
     // Back on top whatever it was drawn from. From three yeses it is the third, which makes this the way back.

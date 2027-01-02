@@ -22,7 +22,6 @@ import androidx.compose.runtime.Immutable
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
 import dev.quiblo.core.model.Channel
-import dev.quiblo.core.model.MediaKind
 
 /** What can be done on Pick for me, by a finger or by a remote. */
 @Immutable
@@ -30,7 +29,6 @@ data class PickActions(
     val onBack: () -> Unit,
     /** Starts a film, or opens the page of a series. */
     val onPlay: (Channel) -> Unit,
-    val onShow: (MediaKind) -> Unit = {},
     val onDrawFrom: (PickFrom) -> Unit = {},
     val onAnswer: (PickCard, Boolean) -> Unit = { _, _ -> },
     val onUndo: () -> Unit = {},
@@ -43,7 +41,6 @@ data class PickActions(
 fun PickViewModel.actions(onBack: () -> Unit, onPlay: (Channel) -> Unit) = PickActions(
     onBack = onBack,
     onPlay = onPlay,
-    onShow = ::show,
     onDrawFrom = ::drawFrom,
     onAnswer = ::answer,
     onUndo = ::undo,

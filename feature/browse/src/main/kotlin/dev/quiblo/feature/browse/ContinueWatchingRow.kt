@@ -200,20 +200,23 @@ private fun ContinueWatchingCard(
             modifier = Modifier.padding(top = 6.dp),
         )
 
-        // Only for an episode, and only when the provider numbered it. A film has no second
-        // line, and an unnumbered episode gets none rather than "S0 E0".
-        val season = entry.seasonNumber
-        val episode = entry.episodeNumber
-        if (season != null && episode != null) {
-            Text(
-                text = stringResource(R.string.browse_continue_episode, season, episode),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        // Only an episode the provider numbered has a second line, and no other says "S0 E0". A film keeps the room
+        // for it, or the whole page under the row would move as films and series went by along it.
+        Text(
+            text = entry.episodeLabel().orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+@Composable
+private fun HistoryEntry.episodeLabel(): String? {
+    val season = seasonNumber ?: return null
+    val episode = episodeNumber ?: return null
+    return stringResource(R.string.browse_continue_episode, season, episode)
 }
 
 @Composable

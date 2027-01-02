@@ -255,29 +255,39 @@ private fun ContinueTile(
                 fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
+                lineHeight = TITLE_LINE_HEIGHT,
+                // Its height is set and not left to the letters: Arabic stands taller than Latin.
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .height(TITLE_HEIGHT),
             )
 
             // The episode, when this is one. A series is listed by its own name, so without
             // this a viewer cannot tell which episode "continue" would resume.
-            // Bound to locals rather than asserted: these are `val`s in another module, which is
-            // the one case Kotlin will not smart-cast, and !! on something already null-checked
-            // reads as a real nullability risk when there is none.
-            val season = entry.seasonNumber
-            val episode = entry.episodeNumber
-            if (season != null && episode != null) {
-                Text(
-                    text = stringResource(
-                        R.string.tv_series_episode_number,
-                        season,
-                        episode,
-                    ),
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                )
-            }
+            //
+            // A film keeps the line too, and keeps it blank. The row is as tall as the tallest tile in sight, so
+            // everything under it went up and down by this much as films and series came and went along it.
+            Text(
+                text = entry.episodeLabel().orEmpty(),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                lineHeight = EPISODE_LINE_HEIGHT,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.height(EPISODE_HEIGHT),
+            )
         }
     }
+}
+
+@Composable
+private fun HistoryEntry.episodeLabel(): String? {
+    // Bound to locals rather than asserted: these are `val`s in another module, which is
+    // the one case Kotlin will not smart-cast, and !! on something already null-checked
+    // reads as a real nullability risk when there is none.
+    val season = seasonNumber ?: return null
+    val episode = episodeNumber ?: return null
+    return stringResource(R.string.tv_series_episode_number, season, episode)
 }
 
 /** What a tile without artwork is, so that there is something under the name and around the progress. */
@@ -299,6 +309,10 @@ private fun Placeholder() {
 }
 
 private val TILE_WIDTH = 260.dp
+private val TITLE_HEIGHT = 20.dp
+private val TITLE_LINE_HEIGHT = 18.sp
+private val EPISODE_HEIGHT = 17.dp
+private val EPISODE_LINE_HEIGHT = 15.sp
 private const val TILE_ASPECT_RATIO = 16f / 9f
 private const val FOCUSED_SCALE = 1.08f
 

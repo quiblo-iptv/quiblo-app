@@ -237,7 +237,7 @@ it('is on Home, for each kind there is any of', async () => {
     catalogue: { isEmpty: (kind) => kind !== 'VOD', recentlyAdded: () => ({ items: [film], orderedByDate: true }) },
   }, held)
   screen = await show(<Home />, { library: made })
-  expect(words()).toContain('Can’t decide?')
+  expect(words()).toContain('Random movie')
   expect(words()).not.toContain('Random series')
   expect(screen.root.querySelector('.fan img')?.getAttribute('src')).toBe(film.logoUrl)
   await act(async () => { screen.root.querySelector<HTMLElement>('.pick-tile')?.click() })

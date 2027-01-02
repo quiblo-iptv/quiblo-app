@@ -189,14 +189,14 @@ class PickViewModelTest {
     }
 
     @Test
-    fun `changing what it is drawn from keeps the yeses, and changing the kind starts a new deck`() = onTheTable {
+    fun `changing what it is drawn from keeps the yeses, and the other tile starts a new deck`() = onTheTable {
         say(yes = true)
         viewModel.drawFrom(PickFrom.OneGenre("Comedy"))
         settle()
         assertEquals(listOf(1L), state.picks.map { it.channel.id })
         assertEquals(PickFrom.OneGenre("Comedy"), state.from)
 
-        viewModel.show(MediaKind.SERIES)
+        viewModel.open(MediaKind.SERIES, visit = 2L)
         settle()
         assertEquals(PickFrom.Quiblo, state.from)
         assertEquals(40L, ids.first())

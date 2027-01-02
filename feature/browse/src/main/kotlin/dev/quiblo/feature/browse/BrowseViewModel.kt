@@ -373,10 +373,15 @@ class BrowseViewModel(
     /** Whose choices this holds. See [startAgainFor]. */
     private var viewer: Long = profileRepository.activeProfileId
 
+    /** Whose feed of which playlist is on the screen, once one is. */
+    private var drawn: Pair<Long, Long>? = null
+
+    private val home = HomeParts()
+
     init {
         // Reads the stored key once, so the first posters on screen already know whether
         // there is anything to ask. [requestPreview] samples `isEnabled` synchronously and has
-        // no way to wait; [extraRowsFor] does wait, and calls this itself rather than trusting
+        // no way to wait; [popularFor] does wait, and calls this itself rather than trusting
         // this launch to have finished — the two are not the same guarantee.
         viewModelScope.launch { metadataRepository.load() }
     }
@@ -413,9 +418,14 @@ class BrowseViewModel(
                 sourceId == null -> flowOf(BrowseUiState(isLoading = false, hasSource = false))
                 // Room answers quickly but not instantly, and a 20k list is not instant to
                 // map. Show the spinner until the first page of rows actually exists.
-                else -> feedFor(sourceId).onStart {
-                    emit(BrowseUiState(isLoading = true, hasSource = true))
-                }
+                //
+                // Only for somebody who has nothing in front of them. A tab that is come back to is showing what
+                // it showed, and goes on showing it until there is something newer to put there.
+                else -> feedFor(sourceId)
+                    .onEach { if (!it.isLoading) drawn = profileId to sourceId }
+                    .onStart {
+                        if (drawn != profileId to sourceId) emit(BrowseUiState(isLoading = true, hasSource = true))
+                    }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), BrowseUiState())
@@ -435,6 +445,7 @@ class BrowseViewModel(
         viewer = profileId
         heroJob?.cancel()
         heroItems.value = emptyList()
+        home.forget()
         selectedCategory.value = null
         query.value = ""
     }
@@ -492,7 +503,102 @@ class BrowseViewModel(
                 .cachedIn(viewModelScope)
         }
 
-    private fun feedFor(sourceId: Long) = combine(
+    private fun feedFor(sourceId: Long): Flow<BrowseUiState> =
+        if (feed.scope == BrowseScope.FOR_YOU) homeFor(sourceId) else listFor(sourceId)
+
+    /**
+     * Home, whose parts have nothing to do with one another.
+     *
+     * They used to be one answer: the page waited for the last of them, and the last of them waits for somebody
+     * else's server and then for arithmetic over a whole catalogue. Each is now worked out by itself, shows what it
+     * showed the last time until it is ready, and replaces that and nothing else on the page.
+     */
+    private fun homeFor(sourceId: Long): Flow<BrowseUiState> = combine(
+        combine(
+            home.recent.before(sourceId, recentlyAdded(sourceId)),
+            home.kinds.before(sourceId, channelRepository.observeTitleKinds(sourceId)),
+            home.history.before(sourceId, historyFor(sourceId)),
+            home.popular.before(sourceId, popularFor(sourceId)),
+            // What was answered for meanwhile is left out of what is remembered as well.
+            combine(home.suggested.before(sourceId, suggestedFor(sourceId)), recommendations.observeDismissed()) {
+                    rows, dismissed ->
+                rows?.without(dismissed)
+            },
+            ::HomePage,
+        ),
+        heroFor(sourceId),
+        combine(artwork.ratings, artwork.posters, ::Pair),
+    ) { page, hero, (scores, art) ->
+        val recent = page.recent?.items.orEmpty()
+        val extras = page.popular.orEmpty() + page.suggested.orEmpty()
+        if (hero.isEmpty() && (recent.isNotEmpty() || extras.isNotEmpty())) refreshHeroItems(recent, extras)
+        BrowseUiState(
+            isLoading = page.isLoading,
+            hasSource = true,
+            items = recent,
+            orderedByDate = page.recent?.orderedByDate ?: true,
+            ratings = scores,
+            posters = art,
+            history = page.history.orEmpty(),
+            extraRows = extras,
+            heroItems = hero,
+            pickKinds = page.kinds.orEmpty(),
+        )
+    }
+
+    /** What each part of Home has to show, or null for one that has not said yet. */
+    private data class HomePage(
+        val recent: BrowseRows?,
+        val kinds: List<MediaKind>?,
+        val history: List<HistoryEntry>?,
+        val popular: List<FeedRow>?,
+        val suggested: List<FeedRow>?,
+    ) {
+        /**
+         * Whether it is too soon to draw.
+         *
+         * Everything that stands above the newest titles is either remembered or a small read, and is waited for:
+         * a page that grew from the top would move under the remote. The newest titles are a search through the
+         * catalogue, and are only waited for when there is nothing else, so as not to say that there is nothing.
+         */
+        val isLoading: Boolean
+            get() = kinds == null || history == null || popular == null || suggested == null ||
+                (recent == null && listOf(kinds, history, popular, suggested).all { it.isEmpty() })
+    }
+
+    /** What each part of Home last had to show, for as long as this lives and the same viewer is watching. */
+    private class HomeParts {
+        val recent = Kept<BrowseRows>()
+        val kinds = Kept<List<MediaKind>>()
+        val history = Kept<List<HistoryEntry>>()
+        val popular = Kept<List<FeedRow>>()
+        val suggested = Kept<List<FeedRow>>()
+
+        fun forget() = listOf(recent, kinds, history, popular, suggested).forEach { it.forget() }
+    }
+
+    /** The last thing one part of Home had to show, and the playlist it was about. */
+    private class Kept<T : Any> {
+        private var last: Pair<Long, T>? = null
+
+        fun forget() {
+            last = null
+        }
+
+        /** [fresh], after what there was before it, or after a null that says there was nothing. */
+        fun before(sourceId: Long, fresh: Flow<T>): Flow<T?> = flow {
+            emit(last?.takeIf { it.first == sourceId }?.second)
+            emitAll(fresh.onEach { last = sourceId to it })
+        }
+    }
+
+    private fun recentlyAdded(sourceId: Long): Flow<BrowseRows> = channelRepository.observeRecentlyAdded(
+        sourceId = sourceId,
+        limit = feed.recentLimit,
+        sinceEpochMillis = now() - RECENT_WINDOW_MILLIS,
+    ).map { BrowseRows(it.items, orderedByDate = it.orderedByDate) }
+
+    private fun listFor(sourceId: Long): Flow<BrowseUiState> = combine(
         // A chosen category can go while it is chosen: collapsed or hidden in Settings, or dropped by the
         // provider. The list stayed filtered by it, and on both apps the control that would have
         // cleared it had gone with the category (`BUG-107`). Cleared at its one source, because the
@@ -511,24 +617,7 @@ class BrowseViewModel(
             // No search term: this feed has no field to type one into, and applying the one
             // left over from another screen would silently filter a list the viewer never
             // asked to filter.
-            BrowseScope.RECENTLY_ADDED ->
-                channelRepository.observeRecentlyAdded(
-                    sourceId = sourceId,
-                    limit = feed.recentLimit,
-                    sinceEpochMillis = now() - RECENT_WINDOW_MILLIS,
-                ).map { BrowseRows(it.items, orderedByDate = it.orderedByDate) }
-
-            // The first of the three For You rows is the newest-first feed exactly as the tab
-            // used to be. The other two are fetched once and held in `extraRows`.
-            BrowseScope.FOR_YOU ->
-                combine(
-                    channelRepository.observeRecentlyAdded(
-                        sourceId = sourceId,
-                        limit = feed.recentLimit,
-                        sinceEpochMillis = now() - RECENT_WINDOW_MILLIS,
-                    ),
-                    channelRepository.observeTitleKinds(sourceId),
-                ) { recent, kinds -> BrowseRows(recent.items, recent.orderedByDate, kinds) }
+            BrowseScope.RECENTLY_ADDED -> recentlyAdded(sourceId)
 
             BrowseScope.CATEGORY_ROWS ->
                 channelRepository.observeCategoryRows(sourceId, feed.kind, searchText).map(::BrowseRows)
@@ -536,19 +625,16 @@ class BrowseViewModel(
             // Paged, and therefore not here. `pagedItems` carries the rows; this scope's `items`
             // stays empty rather than holding a second unpaged copy of the same query, which
             // would be the whole cost this scope exists to have removed.
-            BrowseScope.CATALOGUE -> flowOf(BrowseRows(emptyList()))
+            //
+            // Home is not a list. See [homeFor].
+            BrowseScope.CATALOGUE, BrowseScope.FOR_YOU -> flowOf(BrowseRows(emptyList()))
         }
         combine(
             rows,
             guideFor(sourceId),
-            combine(artwork.ratings, artwork.posters) { r, p -> r to p },
-            combine(historyFor(sourceId), extraRowsFor(sourceId)) { entries, extras -> entries to extras },
-            heroFor(sourceId),
-        ) { list, guide, (scores, art), (history, extras), hero ->
-            val hasContent = list.items.isNotEmpty() || extras.isNotEmpty()
-            if (feed.scope == BrowseScope.FOR_YOU && hero.isEmpty() && hasContent) {
-                refreshHeroItems(list.items, extras)
-            }
+            combine(artwork.ratings, artwork.posters, ::Pair),
+            historyFor(sourceId),
+        ) { list, guide, (scores, art), history ->
             BrowseUiState(
                 isLoading = false,
                 hasSource = true,
@@ -562,9 +648,6 @@ class BrowseViewModel(
                 ratings = scores,
                 posters = art,
                 history = history,
-                extraRows = extras,
-                heroItems = hero,
-                pickKinds = list.pickKinds,
             )
         }
     }
@@ -582,35 +665,27 @@ class BrowseViewModel(
      * the playlist it was made from. Removing one left its films on the slider, where the heart wrote
      * a favourite for a playlist that no longer existed and took the app down with it. Left out, the
      * slider is empty, and an empty one is chosen again from what is there now.
-     *
-     * Only the Home feed has a slider. Everything else hands its own list straight through rather
-     * than paying for a subscription nothing draws.
      */
     private fun heroFor(sourceId: Long): Flow<List<HeroItem>> =
-        if (feed.scope != BrowseScope.FOR_YOU) {
-            heroItems
-        } else {
-            combine(heroItems, channelRepository.observeFavoriteKeys(sourceId)) { hero, favourites ->
-                hero.filter { it.channel.sourceId == sourceId }.map { item ->
-                    val isFavourite = item.channel.stableKey in favourites
-                    if (isFavourite == item.channel.isFavorite) {
-                        item
-                    } else {
-                        item.copy(channel = item.channel.copy(isFavorite = isFavourite))
-                    }
+        combine(heroItems, channelRepository.observeFavoriteKeys(sourceId)) { hero, favourites ->
+            hero.filter { it.channel.sourceId == sourceId }.map { item ->
+                val isFavourite = item.channel.stableKey in favourites
+                if (isFavourite == item.channel.isFavorite) {
+                    item
+                } else {
+                    item.copy(channel = item.channel.copy(isFavorite = isFavourite))
                 }
             }
         }
 
     /**
-     * The two rows that are not a query.
+     * What people are watching: last week's list at once, and today's when it has been fetched.
      *
-     * Not subscribed to the catalogue. Neither row is a live view of anything: the popular list
-     * changes weekly, and the suggestions are arithmetic over a history that only moves when
-     * something is watched — which is not while this screen is open. A `Flow` that re-ran on
-     * every write to the database would recompute a sixty-thousand-title match for nothing.
+     * Not subscribed to the catalogue, and neither is [suggestedFor]. Neither is a live view of anything: the
+     * popular list changes weekly, and the suggestions are arithmetic over a history that only moves when
+     * something is watched, which is not while this screen is open.
      *
-     * **Keyed on the metadata key, and nothing is built until that key is known.** This is the
+     * **Keyed on the metadata key, and nothing is fetched until that key is known.** This is the
      * defect the shape exists for. The popular row cannot be fetched without the key, the key
      * lives in an encrypted store, and reading it is a `MasterKey` build plus a keystore round
      * trip — so a build that merely *sampled* `apiKey.value` lost a race it was never told it
@@ -619,26 +694,21 @@ class BrowseViewModel(
      * keying on the value afterwards is what makes a key pasted into Settings mid-session fill
      * the row rather than wait for a relaunch.
      *
-     * One build per distinct key, not two: waiting is what keeps the null pass — a full
-     * suggestions match over the catalogue — from being paid for and thrown away.
-     *
      * Nothing here fails loudly. A refusal, a missing key or an unscanned catalogue all produce
      * an empty list, and an empty row is not drawn at all.
      */
-    private fun extraRowsFor(sourceId: Long): Flow<List<FeedRow>> =
-        if (feed.scope != BrowseScope.FOR_YOU) {
-            flowOf(emptyList())
-        } else {
-            flow {
-                // Last night's rows, drawn straight away. Everything below this line is minutes
-                // of arithmetic on a large account, and the whole reason the rows are kept is
-                // that a viewer should not watch an empty shelf while it happens.
-                emit(cachedExtraRows(sourceId))
-                metadataRepository.load()
-                // No `distinctUntilChanged`: `apiKey` is a StateFlow and already conflates.
-                emitAll(metadataRepository.apiKey.map { buildExtraRows(sourceId) })
-            }.combine(recommendations.observeDismissed()) { rows, dismissed -> rows.without(dismissed) }
-        }
+    private fun popularFor(sourceId: Long): Flow<List<FeedRow>> = flow {
+        emit(rememberedRows(sourceId) { it.isRanked })
+        metadataRepository.load()
+        // No `distinctUntilChanged`: `apiKey` is a StateFlow and already conflates.
+        emitAll(metadataRepository.apiKey.map { popularRows(sourceId) })
+    }
+
+    /** What this viewer may like: as it was last worked out, and then as it works out now. Nobody is asked for it. */
+    private fun suggestedFor(sourceId: Long): Flow<List<FeedRow>> = flow {
+        emit(rememberedRows(sourceId) { !it.isRanked })
+        emit(suggestedRows(sourceId))
+    }
 
     /**
      * The rows less what the viewer has just answered for (`FEAT-054`).
@@ -663,8 +733,8 @@ class BrowseViewModel(
      * which on the popular rows means the tile is drawn as unavailable — because to this viewer,
      * now, it is.
      */
-    private suspend fun cachedExtraRows(sourceId: Long): List<FeedRow> {
-        val cached = feedRowCache.cached(sourceId)
+    private suspend fun rememberedRows(sourceId: Long, isWanted: (FeedRowId) -> Boolean): List<FeedRow> {
+        val cached = feedRowCache.cached(sourceId).filterKeys(isWanted)
         if (cached.isEmpty()) return emptyList()
 
         val wanted = cached.values.flatten().mapNotNull { it.stableKey }.distinct()
@@ -698,20 +768,15 @@ class BrowseViewModel(
         }
     }
 
-    private suspend fun buildExtraRows(sourceId: Long): List<FeedRow> {
+    private suspend fun popularRows(sourceId: Long): List<FeedRow> {
         val popular = popularTitles.popular(sourceId)
-        val suggestions = recommendations.suggestions(sourceId)
-
-        // One read for all three rows. Resolving each list separately would be several queries
-        // for one question, and the ids overlap more often than not.
-        val wanted = (popular.mapNotNull { it.channelId } + suggestions.map { it.channelId }).distinct()
-        val byId = if (wanted.isEmpty()) emptyMap() else channelRepository.channelsByIds(wanted).associateBy { it.id }
+        val byId = channelsById(popular.mapNotNull { it.channelId })
 
         // A title the provider carries but the script filter has removed comes back from
         // `channelsByIds` as nothing at all, and is drawn as unavailable — which it is, to this
         // viewer, for as long as they have hidden its writing system.
-        val popularRows = popular.groupBy { it.kind }.mapValues { (_, entries) ->
-            entries.map { entry ->
+        val rows = POPULAR_ROWS.mapNotNull { (rowId, kind) ->
+            val items = popular.filter { it.kind == kind }.map { entry ->
                 val channel = entry.channelId?.let { byId[it] }
                 if (channel != null) {
                     FeedRowItem.Playable(channel = channel, rank = entry.rank)
@@ -726,29 +791,36 @@ class BrowseViewModel(
                     )
                 }
             }
+            FeedRow(rowId, items).takeIf { items.isNotEmpty() }
         }
-        val suggestionRow = suggestions.mapNotNull { suggestion ->
+        requestArtwork(rows)
+        rememberPopular(sourceId, popular, byId)
+        return rows
+    }
+
+    private suspend fun suggestedRows(sourceId: Long): List<FeedRow> {
+        val suggestions = recommendations.suggestions(sourceId)
+        val byId = channelsById(suggestions.map { it.channelId })
+        val items = suggestions.mapNotNull { suggestion ->
             byId[suggestion.channelId]?.let { FeedRowItem.Playable(channel = it, caption = suggestion.becauseOf) }
         }
-
-        // Artwork for anything the provider gave none for, exactly as the poster grid asks for
-        // it. Without this a suggestion row on a catalogue with no covers is grey rectangles.
-        // An unavailable tile is not asked about: it already carries the artwork the list it came
-        // from supplied, and there is no catalogue row to look one up for.
-        (popularRows.values.flatten() + suggestionRow)
-            .filterIsInstance<FeedRowItem.Playable>()
-            .forEach { artwork.request(it.channel.stableKey, it.channel.name, it.channel.kind) }
-
-        rememberRows(sourceId, popular, suggestions, byId)
-
-        return buildList {
-            popularRows[MediaKind.VOD]?.takeIf { it.isNotEmpty() }
-                ?.let { add(FeedRow(FeedRowId.POPULAR_MOVIES, it)) }
-            popularRows[MediaKind.SERIES]?.takeIf { it.isNotEmpty() }
-                ?.let { add(FeedRow(FeedRowId.POPULAR_SERIES, it)) }
-            if (suggestionRow.isNotEmpty()) add(FeedRow(FeedRowId.YOU_MAY_LIKE, suggestionRow))
-        }
+        val rows = if (items.isEmpty()) emptyList() else listOf(FeedRow(FeedRowId.YOU_MAY_LIKE, items))
+        requestArtwork(rows)
+        rememberSuggestions(sourceId, suggestions, byId)
+        return rows
     }
+
+    private suspend fun channelsById(ids: List<Long>): Map<Long, Channel> =
+        if (ids.isEmpty()) emptyMap() else channelRepository.channelsByIds(ids.distinct()).associateBy { it.id }
+
+    /**
+     * Artwork for anything the provider gave none for, exactly as the poster grid asks for it. Without this a
+     * suggestion row on a catalogue with no covers is grey rectangles. An unavailable tile is not asked about: it
+     * already carries the artwork the list it came from supplied, and there is no catalogue row to look one up for.
+     */
+    private fun requestArtwork(rows: List<FeedRow>) = rows.flatMap { it.items }
+        .filterIsInstance<FeedRowItem.Playable>()
+        .forEach { artwork.request(it.channel.stableKey, it.channel.name, it.channel.kind) }
 
     /**
      * Writes down what was just worked out, so the next open draws it immediately.
@@ -763,14 +835,8 @@ class BrowseViewModel(
      * Nothing here is awaited by the row above it. A cache that failed to write would cost the
      * next open the time this open already spent, which is not a reason to keep a viewer waiting.
      */
-    private suspend fun rememberRows(
-        sourceId: Long,
-        popular: List<PopularEntry>,
-        suggestions: List<Suggestion>,
-        byId: Map<Long, Channel>,
-    ) {
-        FeedRowId.entries.filter { it.isRanked }.forEach { rowId ->
-            val kind = if (rowId == FeedRowId.POPULAR_MOVIES) MediaKind.VOD else MediaKind.SERIES
+    private suspend fun rememberPopular(sourceId: Long, popular: List<PopularEntry>, byId: Map<Long, Channel>) {
+        POPULAR_ROWS.forEach { (rowId, kind) ->
             val entries = popular.filter { it.kind == kind }.mapIndexed { index, entry ->
                 FeedRowEntry(
                     rowId = rowId,
@@ -784,7 +850,14 @@ class BrowseViewModel(
             }
             if (entries.isNotEmpty()) feedRowCache.replace(sourceId, rowId, entries)
         }
+    }
 
+    /** See [rememberPopular], which says how the two differ. */
+    private suspend fun rememberSuggestions(
+        sourceId: Long,
+        suggestions: List<Suggestion>,
+        byId: Map<Long, Channel>,
+    ) {
         if (suggestions.isEmpty()) return
         // Every remembered tile asked about again, and not only the ones this pass came up with. The list it
         // was given used to be the fresh answer alone, so whatever the scorer did not happen to say twice was
@@ -826,8 +899,6 @@ class BrowseViewModel(
     private data class BrowseRows(
         val items: List<Channel>,
         val orderedByDate: Boolean = true,
-        /** See [BrowseUiState.pickKinds]. */
-        val pickKinds: List<MediaKind> = emptyList(),
     )
 
     /**
@@ -1005,6 +1076,11 @@ class BrowseViewModel(
          * television lost its category order the first time this split existed.
          */
         val CATALOGUE_SCOPES = setOf(BrowseScope.CATALOGUE, BrowseScope.CATEGORY_ROWS)
+
+        val POPULAR_ROWS = listOf(
+            FeedRowId.POPULAR_MOVIES to MediaKind.VOD,
+            FeedRowId.POPULAR_SERIES to MediaKind.SERIES,
+        )
 
         /** A list that is handed over whole: nothing is on its way, and there is no more of it. */
         val ALL_THERE = LoadStates(

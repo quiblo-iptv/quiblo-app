@@ -1,0 +1,9 @@
+# What a television compiles ahead of time instead of working out while somebody waits.
+#
+# Compose and the libraries bring a list like this of their own. The app's own code had none, and on a slow
+# processor it was interpreted line by line until each part of it had been used enough to be worth compiling.
+#
+# All of it and not a recording of one journey: it is a small app, and its slow parts are ones a recording made
+# on a fast machine would not show.
+HSPLdev/quiblo/**->**(**)**
+Ldev/quiblo/**;

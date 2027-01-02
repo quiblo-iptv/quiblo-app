@@ -25,7 +25,6 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.RoomWarnings
 import androidx.room.Transaction
 import androidx.room.Update
 import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
@@ -350,16 +349,17 @@ interface ChannelDao {
      * (`observeCategoriesByKind`). Sorting by `sortIndex` returns it to the order every other
      * feed uses and lets the grouping in Kotlin stay exactly as it was.
      *
+     * The window numbers ids and not rows. What it is given has to be sorted, and whole rows of a catalogue of
+     * sixty thousand are megabytes of addresses and artwork to sort for the few that are kept.
+     *
      * Window functions need SQLite 3.25; `minSdk` here is 30, which ships 3.28.
      */
     @Query(
         """
-        SELECT * FROM (
-            SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite,
+        SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite FROM (
+            SELECT c.id AS pickedId,
                    ROW_NUMBER() OVER (PARTITION BY c.groupTitle ORDER BY c.sortIndex ASC) AS rowInCategory
             FROM channels c
-            LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
-                  AND f.profileId = :profileId
             WHERE c.sourceId = :sourceId
               AND c.kind = :kind
               AND (:query = '' OR c.name LIKE '%' || :query || '%' ESCAPE '\')
@@ -377,17 +377,15 @@ interface ChannelDao {
                             WHERE o.profileId = :profileId AND o.kind = :kind AND o.isHidden = 1)
                       AND (v.scriptMask = :unknownMask OR (:hiddenMask & v.scriptMask) = 0)
                     ORDER BY v.sortIndex ASC, v.id ASC LIMIT 1))
-        )
-        WHERE rowInCategory <= :perCategory
-        ORDER BY sortIndex ASC
+        ) AS picked
+        INNER JOIN channels c ON c.id = picked.pickedId
+        LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
+              AND f.profileId = :profileId
+        WHERE picked.rowInCategory <= :perCategory
+        ORDER BY c.sortIndex ASC
         """,
     )
-    // `rowInCategory` is the window function's own counter and exists only to be compared
-    // against `perCategory` in the outer `WHERE`. Room is right that nothing reads it; it is
-    // not a column that should be mapped, and `@RewriteQueriesToDropUnusedColumns` is not the
-    // answer either — dropping it would take the predicate that uses it with it.
     @Suppress("LongParameterList")
-    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     fun observeCategoryRows(
         profileId: Long,
         sourceId: Long,
@@ -686,7 +684,13 @@ interface ChannelDao {
     fun observeHasAddedDates(sourceId: Long): Flow<Boolean>
 
     /** Which of films and series a source has any of at all, for a screen that offers to pick one. */
-    @Query("SELECT DISTINCT kind FROM channels WHERE sourceId = :sourceId AND kind IN ('VOD', 'SERIES')")
+    @Query(
+        """
+        SELECT 'VOD' AS kind WHERE EXISTS(SELECT 1 FROM channels WHERE sourceId = :sourceId AND kind = 'VOD')
+        UNION ALL
+        SELECT 'SERIES' WHERE EXISTS(SELECT 1 FROM channels WHERE sourceId = :sourceId AND kind = 'SERIES')
+        """,
+    )
     fun observeTitleKinds(sourceId: Long): Flow<List<String>>
 
     /**
@@ -763,24 +767,19 @@ interface ChannelDao {
     )
     suspend fun titlesForMetadata(sourceId: Long, includeHidden: Boolean, profileId: Long): List<ChannelTitle>
 
-    /** Single-kind variant of [titlesForMetadata], avoiding reading the other catalogue when only one is needed. */
+    /** The newest row of a source. It moves whenever a title arrives, and whenever everything is read anew. */
+    @Query("SELECT MAX(id) FROM channels WHERE sourceId = :sourceId")
+    suspend fun newestId(sourceId: Long): Long?
+
+    /** Every category [profileId] has put away, of either kind, for telling whether that has changed. */
     @Query(
         """
-        SELECT c.id, c.name, c.kind, c.groupTitle, c.searchTitle, c.identityYear, c.scriptMask
-        FROM channels c
-        WHERE c.sourceId = :sourceId
-          AND c.kind = :kind
-          AND (:includeHidden OR c.groupTitle NOT IN (
-                SELECT o.originalTitle FROM category_overrides o
-                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1))
+        SELECT o.kind || ':' || o.originalTitle FROM category_overrides o
+        WHERE o.profileId = :profileId AND o.isHidden = 1
+        ORDER BY o.kind, o.originalTitle
         """,
     )
-    suspend fun titlesForMetadataByKind(
-        sourceId: Long,
-        kind: String,
-        includeHidden: Boolean,
-        profileId: Long,
-    ): List<ChannelTitle>
+    suspend fun hiddenCategories(profileId: Long): List<String>
 
     /** Fast random sample of playable titles of one kind, filtering hidden categories and scripts in SQL. */
     @Query(
@@ -1502,6 +1501,17 @@ interface TitleMetadataDao {
         """,
     )
     suspend fun allFactRows(): List<TitleFactRow>
+
+    /** The same, of the titles that go by [names] and no others. */
+    @Query(
+        """
+        SELECT searchTitle, kind, year, genres, overview, originalLanguage, popularity,
+               rating, releaseYear, runtimeMinutes
+        FROM title_metadata
+        WHERE isMiss = 0 AND searchTitle IN (:names)
+        """,
+    )
+    suspend fun factRowsFor(names: List<String>): List<TitleFactRow>
 
     /** Every key the cache holds, with its age, for the scan to skip what it already knows. */
     @Query("SELECT searchTitle, kind, year, fetchedAtEpochMillis FROM title_metadata")

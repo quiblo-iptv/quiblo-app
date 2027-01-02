@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -164,6 +165,9 @@ class MyListViewModel(
     /** Whose list this is. The next viewer's opens as if nobody had been here (`BUG-107`). */
     private var viewer: Long = profileRepository.activeProfileId
 
+    /** Whose list of which playlist is on the screen, once one is. See `BrowseViewModel`. */
+    private var drawn: Pair<Long, Long>? = null
+
     init {
         // Read once, so the first posters already know whether there is anything to ask. See `BrowseViewModel`.
         viewModelScope.launch { metadataRepository.load() }
@@ -181,7 +185,9 @@ class MyListViewModel(
         if (sourceId == null) {
             flowOf(MyListUiState(isLoading = false))
         } else {
-            listOn(sourceId).onStart { emit(MyListUiState(isLoading = true, hasSource = true)) }
+            listOn(sourceId)
+                .onEach { drawn = profileId to sourceId }
+                .onStart { if (drawn != profileId to sourceId) emit(MyListUiState(isLoading = true, hasSource = true)) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), MyListUiState())
 

@@ -306,6 +306,7 @@ export const words = {
   tv_settings_licenses_hide: "Hide",
   tv_category_all: "All channels",
   tv_category_ungrouped: "Ungrouped",
+  tv_favourites_empty: "No favourite channels yet. Hold OK on a channel to add it.",
   tv_continue_watching: "Continue watching",
   tv_detail_loading: "Loading…",
   tv_detail_unavailable: "That title is no longer available from this source.",

@@ -370,6 +370,8 @@ Make one on the page below — it is quicker on a phone than on a remote — the
     <!-- Categories -->
     <string name="tv_category_all">All channels</string>
     <string name="tv_category_ungrouped">Ungrouped</string>
+    <!-- BUG-147: the favourites shelf on Live, before anything is on it. OK is the button in the middle of the remote. -->
+    <string name="tv_favourites_empty">No favourite channels yet. Hold OK on a channel to add it.</string>
 
     <string name="tv_continue_watching">Continue watching</string>
 

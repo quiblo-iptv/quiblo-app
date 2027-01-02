@@ -24,6 +24,7 @@ import androidx.paging.LoadState
 import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.map
 import dev.quiblo.core.data.CategoryRepository
 import dev.quiblo.core.data.ChannelLogoRepository
 import dev.quiblo.core.data.ChannelRepository
@@ -87,6 +88,14 @@ data class BrowseUiState(
     val hasSource: Boolean = false,
     val categories: List<Category> = emptyList(),
     val selectedCategory: String? = null,
+    /**
+     * How many favourites there are to list on their own, or null on a screen that has no such list.
+     *
+     * Only Live has one (`BUG-147`). Films and series are kept in My List, which has no channels in it.
+     */
+    val favouriteCount: Int? = null,
+    /** Whether the favourites are what is on the screen, in place of everything or a category. */
+    val showsFavourites: Boolean = false,
     val items: List<Channel> = emptyList(),
     /**
      * Whether [items] are in the order the provider dated them, or in the order it listed them.
@@ -156,7 +165,10 @@ data class BrowseUiState(
      * provider that added no series this month still has four thousand of them.
      */
     val pickKinds: List<MediaKind> = emptyList(),
-)
+) {
+    /** Whether the favourites are worth a way in on a list that has no categories to choose from. */
+    val hasFavouritesToShow: Boolean get() = showsFavourites || (favouriteCount ?: 0) > 0
+}
 
 /** One item in the hero slider, with its channel and metadata. */
 data class HeroItem(val channel: Channel, val metadata: TitleMetadata)
@@ -386,7 +398,7 @@ class BrowseViewModel(
         viewModelScope.launch { metadataRepository.load() }
     }
 
-    private val selectedCategory = MutableStateFlow<String?>(null)
+    private val shelf = MutableStateFlow(Shelf())
     private val query = MutableStateFlow("")
 
     val currentQuery: StateFlow<String> = query.asStateFlow()
@@ -446,7 +458,7 @@ class BrowseViewModel(
         heroJob?.cancel()
         heroItems.value = emptyList()
         home.forget()
-        selectedCategory.value = null
+        shelf.value = Shelf()
         query.value = ""
     }
 
@@ -459,6 +471,11 @@ class BrowseViewModel(
      */
     internal val listedItems: Flow<List<Channel>> =
         uiState.filterNot { it.isLoading }.map { it.items }.distinctUntilChanged()
+
+    /** What this viewer keeps, by identity: for the rows below, and for a screen that holds on to one of them. */
+    val favouriteKeys: Flow<Set<String>> = activeSourceId.flatMapLatest { active ->
+        (active as? ActiveSource.Resolved)?.id?.let(channelRepository::observeFavoriteKeys) ?: flowOf(emptySet())
+    }.distinctUntilChanged()
 
     /**
      * The catalogue, a page at a time, for the screens that draw it flat.
@@ -487,20 +504,35 @@ class BrowseViewModel(
         } else {
             combine(
                 activeSourceId,
-                selectedCategory,
+                shelf,
                 query.debounce { if (it.isEmpty()) 0L else SEARCH_DEBOUNCE_MILLIS },
-            ) { active, selected, searchText -> Triple(active, selected, searchText) }
-                .flatMapLatest { (active, selected, searchText) ->
+            ) { active, chosen, searchText -> Triple(active, chosen, searchText) }
+                .flatMapLatest { (active, chosen, searchText) ->
                     val sourceId = (active as? ActiveSource.Resolved)?.id
                         ?: return@flatMapLatest flowOf(PagingData.empty())
                     channelRepository.pagedBrowse(
                         sourceId = sourceId,
                         kind = feed.kind,
-                        groupTitle = selected,
+                        groupTitle = chosen.category,
                         query = searchText,
+                        favoritesOnly = chosen.isFavourites,
                     )
                 }
                 .cachedIn(viewModelScope)
+                .withHearts()
+        }
+
+    /**
+     * The hearts, put on a list that was read without them.
+     *
+     * After `cachedIn`, so that pressing one redraws the rows that are loaded and reads none of them again.
+     */
+    private fun Flow<PagingData<Channel>>.withHearts(): Flow<PagingData<Channel>> =
+        combine(favouriteKeys) { page, keys ->
+            page.map { channel ->
+                val isFavourite = channel.stableKey in keys
+                if (channel.isFavorite == isFavourite) channel else channel.copy(isFavorite = isFavourite)
+            }
         }
 
     private fun feedFor(sourceId: Long): Flow<BrowseUiState> =
@@ -604,15 +636,17 @@ class BrowseViewModel(
         // cleared it had gone with the category (`BUG-107`). Cleared at its one source, because the
         // paged list reads that and not this.
         categoriesFor(sourceId).onEach { categories ->
-            selectedCategory.update { chosen -> chosen?.takeIf { categories.any { it.title == chosen } } }
+            shelf.update { chosen ->
+                if (chosen.category == null || categories.any { it.title == chosen.category }) chosen else Shelf()
+            }
         },
-        selectedCategory,
+        shelf,
         // Debounced so a fast typist does not issue a query per keystroke. Short enough
         // to stay well inside the 200ms budget in AC-FAV-05.
         query.debounce { if (it.isEmpty()) 0L else SEARCH_DEBOUNCE_MILLIS },
-    ) { categories, selected, searchText ->
-        Triple(categories, selected, searchText)
-    }.flatMapLatest { (categories, selected, searchText) ->
+    ) { categories, chosen, searchText ->
+        Triple(categories, chosen, searchText)
+    }.flatMapLatest { (categories, chosen, searchText) ->
         val rows = when (feed.scope) {
             // No search term: this feed has no field to type one into, and applying the one
             // left over from another screen would silently filter a list the viewer never
@@ -634,12 +668,15 @@ class BrowseViewModel(
             guideFor(sourceId),
             combine(artwork.ratings, artwork.posters, ::Pair),
             historyFor(sourceId),
-        ) { list, guide, (scores, art), history ->
+            favouriteCountFor(sourceId),
+        ) { list, guide, (scores, art), history, favourites ->
             BrowseUiState(
                 isLoading = false,
                 hasSource = true,
                 categories = categories,
-                selectedCategory = selected,
+                selectedCategory = chosen.category,
+                favouriteCount = favourites,
+                showsFavourites = chosen.isFavourites,
                 items = list.items,
                 orderedByDate = list.orderedByDate,
                 query = searchText,
@@ -946,6 +983,17 @@ class BrowseViewModel(
             flowOf(GuideFeed())
         }
 
+    /** Nothing for films and series, whose favourites are in My List. */
+    private fun favouriteCountFor(sourceId: Long): Flow<Int?> =
+        if (feed.kind == MediaKind.LIVE && feed.scope == BrowseScope.CATALOGUE) {
+            channelRepository.observeFavoriteCount(sourceId, feed.kind)
+        } else {
+            flowOf(null)
+        }
+
+    /** What part of a list is on the screen: a category, the viewer's favourites, or neither, which is all of it. */
+    private data class Shelf(val category: String? = null, val isFavourites: Boolean = false)
+
     /**
      * The programmes and the reason there are none, together.
      *
@@ -1021,7 +1069,12 @@ class BrowseViewModel(
     fun requestFullGuide(channel: Channel) = guide.requestFull(channel)
 
     fun selectCategory(groupTitle: String?) {
-        selectedCategory.value = groupTitle
+        shelf.value = Shelf(category = groupTitle)
+    }
+
+    /** Shows the viewer's own channels in place of a category. */
+    fun selectFavourites() {
+        shelf.value = Shelf(isFavourites = true)
     }
 
     fun search(text: String) {

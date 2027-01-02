@@ -38,6 +38,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.SeekInterval
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -222,6 +223,29 @@ class TvPlayerControlsReachableTest {
         }
     }
 
+    /** On a channel, and only there: a film is kept from its own page (`BUG-147`). */
+    @Test
+    fun `a channel can be kept while it is on`() {
+        var presses = 0
+        setUp(
+            state().copy(isLive = true, isSeekable = false, hasSubtitleChoice = false, isFavourite = false),
+            noActions.copy(toggleFavourite = { presses++ }),
+        )
+
+        press(Key.DirectionDown)
+        repeat(2) { press(Key.DirectionRight) }
+        compose.onNodeWithContentDescription(FAVOURITE).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, presses)
+    }
+
+    @Test
+    fun `a film has no heart in the player`() {
+        setUp()
+
+        compose.onNodeWithContentDescription(FAVOURITE).assertDoesNotExist()
+    }
+
     private fun focusedLabel(): String =
         compose.onNode(isFocused())
             .fetchSemanticsNode()
@@ -237,8 +261,8 @@ class TvPlayerControlsReachableTest {
      * screen's job and not this composable's — see the note on the class about what that leaves
      * uncovered. Every step after this one is a key.
      */
-    private fun setUp(state: TvControlsState = state()) {
-        compose.setContent { Harness(state) }
+    private fun setUp(state: TvControlsState = state(), actions: TvControlActions = noActions) {
+        compose.setContent { Harness(state, actions) }
         compose.waitForIdle()
     }
 
@@ -256,13 +280,13 @@ class TvPlayerControlsReachableTest {
      * 912x492 made a real fault disappear.
      */
     @Composable
-    private fun Harness(state: TvControlsState) {
+    private fun Harness(state: TvControlsState, actions: TvControlActions) {
         val playPauseFocus = remember { FocusRequester() }
 
         Box(modifier = Modifier.size(width = CONTENT_WIDTH, height = CONTENT_HEIGHT)) {
             TvPlayerControls(
                 state = state,
-                actions = noActions,
+                actions = actions,
                 playPauseFocus = playPauseFocus,
             )
         }
@@ -308,6 +332,7 @@ class TvPlayerControlsReachableTest {
         const val NEXT = "Next episode"
         const val PREVIOUS = "Previous episode"
         const val SUBTITLES = "Subtitles"
+        const val FAVOURITE = "Add to favourites"
         const val AUDIO = "Audio"
         const val FIT = "Picture fit: FIT"
         const val TIMELINE = "Timeline. Left and right to move through, then wait."

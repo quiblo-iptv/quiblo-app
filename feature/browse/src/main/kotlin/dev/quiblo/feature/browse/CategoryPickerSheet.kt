@@ -63,6 +63,10 @@ fun CategoryPickerSheet(
     title: String = stringResource(R.string.browse_select_category),
     /** Whether the whole catalogue is one of the things that can be picked. */
     hasAll: Boolean = true,
+    /** How many favourites can be picked in place of a category, or null where they are kept somewhere else. */
+    favouriteCount: Int? = null,
+    showsFavourites: Boolean = false,
+    onSelectFavourites: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var filterQuery by remember { mutableStateOf("") }
@@ -130,9 +134,24 @@ fun CategoryPickerSheet(
                         CategoryRow(
                             title = stringResource(R.string.browse_category_all),
                             itemCount = categories.sumOf { it.itemCount },
-                            isSelected = selectedCategory == null,
+                            isSelected = selectedCategory == null && !showsFavourites,
                             onClick = {
                                 onSelectCategory(null)
+                                onDismiss()
+                            },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+
+                if (favouriteCount != null) {
+                    item {
+                        CategoryRow(
+                            title = stringResource(R.string.my_list_favourites),
+                            itemCount = favouriteCount,
+                            isSelected = showsFavourites,
+                            onClick = {
+                                onSelectFavourites()
                                 onDismiss()
                             },
                         )

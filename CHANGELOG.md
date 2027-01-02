@@ -23,6 +23,10 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ### Fixed
 
+- **You can keep a live channel on Android TV (`BUG-147`).** Hold OK on a channel and choose *Add to favourites*, or press
+  the heart in the player while it is on. Your channels are in *Favourites*, next to *All channels* on Live, on the phone
+  too. Reported in [issue 128](https://github.com/quiblo-iptv/quiblo-app/issues/128), with thanks.
+- **Pressing a heart no longer makes a long list lose its place.**
 - **Pick for me deals at once on a slow television.** Quiblo suggests used to read and compare your whole library
   before every hand. The library is now kept in memory and read again only when something in it has changed, and while
   that is happening for the first time you get a short hand to start with instead of a spinner.

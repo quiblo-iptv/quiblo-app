@@ -210,6 +210,9 @@ class ChannelRepository(
      * `PagingData` is not a list and deliberately does not become one. The screens that need the
      * whole answer at once — the television's poster grid, which groups into category rows — use
      * [observeCategoryRows] instead, which caps each category in SQL.
+     *
+     * **Nothing but [favoritesOnly] knows what is a favourite.** See [ChannelDao.pagedCatalogue]: whoever draws the
+     * list puts the hearts on, out of [observeFavoriteKeys].
      */
     fun pagedBrowse(
         sourceId: Long,
@@ -219,7 +222,9 @@ class ChannelRepository(
         favoritesOnly: Boolean = false,
     ): Flow<PagingData<Channel>> =
         combine(profiles.activeProfile, hiddenScripts, mergeDuplicates, ::Ask)
-            .flatMapLatest { (profile, hidden, merge) ->
+            .flatMapLatest { (profile, hiddenByViewer, merge) ->
+                // What somebody picked by hand is never hidden for the writing it is in, here as everywhere.
+                val hidden = if (favoritesOnly) emptySet() else hiddenByViewer
                 Pager(
                     config = PagingConfig(
                         pageSize = PAGE_SIZE,
@@ -233,18 +238,31 @@ class ChannelRepository(
                         initialLoadSize = PAGE_SIZE * INITIAL_PAGES,
                     ),
                 ) {
-                    channelDao.pagedBrowse(
-                        profileId = profile?.id ?: Profile.NONE_ID,
-                        sourceId = sourceId,
-                        kind = kind.name,
-                        groupTitle = groupTitle,
-                        query = escapeForLike(query.trim()),
-                        favoritesOnly = if (favoritesOnly) 1 else 0,
-                        includeHiddenCategories = if (favoritesOnly) 1 else 0,
-                        mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
-                        hiddenMask = hidden.toMask(),
-                        unknownMask = SCRIPT_MASK_UNKNOWN,
-                    )
+                    if (favoritesOnly) {
+                        channelDao.pagedBrowse(
+                            profileId = profile?.id ?: Profile.NONE_ID,
+                            sourceId = sourceId,
+                            kind = kind.name,
+                            groupTitle = groupTitle,
+                            query = escapeForLike(query.trim()),
+                            favoritesOnly = 1,
+                            includeHiddenCategories = 1,
+                            mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
+                            hiddenMask = hidden.toMask(),
+                            unknownMask = SCRIPT_MASK_UNKNOWN,
+                        )
+                    } else {
+                        channelDao.pagedCatalogue(
+                            profileId = profile?.id ?: Profile.NONE_ID,
+                            sourceId = sourceId,
+                            kind = kind.name,
+                            groupTitle = groupTitle,
+                            query = escapeForLike(query.trim()),
+                            mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
+                            hiddenMask = hidden.toMask(),
+                            unknownMask = SCRIPT_MASK_UNKNOWN,
+                        )
+                    }
                 }.flow.map { page ->
                     page.filter { row ->
                         row.channel.scriptMask != SCRIPT_MASK_UNKNOWN ||
@@ -428,6 +446,12 @@ class ChannelRepository(
             channelDao.observeFavorites(profile?.id ?: Profile.NONE_ID, sourceId, escapeForLike(query.trim()))
         }.map { rows -> rows.map { it.channel.toDomain(isFavorite = true) } }
             .flowOn(browseDispatcher)
+
+    /** How many favourites of one [kind] this viewer has, whether or not their categories are shown. */
+    fun observeFavoriteCount(sourceId: Long, kind: MediaKind): Flow<Int> =
+        profiles.activeProfile.flatMapLatest { profile ->
+            channelDao.observeFavoriteCount(profile?.id ?: Profile.NONE_ID, sourceId, kind.name)
+        }.distinctUntilChanged()
 
     /**
      * Marks or unmarks a favourite.

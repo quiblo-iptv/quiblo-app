@@ -59,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -120,12 +121,43 @@ class TvLongListReturnTest {
 
         compose.onNode(isFocused()).performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitForIdle()
-        compose.onNodeWithText(NO_LISTING).assertIsFocused()
+        compose.onNodeWithText(NO_LISTING).assertExists()
+        compose.onNodeWithText(ADD).assertIsFocused()
         compose.runOnUiThread { back?.onBackPressed() }
         compose.waitForIdle()
 
         compose.onNodeWithText(NO_LISTING).assertDoesNotExist()
         compose.onNodeWithText(title(3)).assertIsFocused()
+    }
+
+    /** Its row goes with it, and the remote had nowhere to come back to (`BUG-147`). */
+    @Test
+    fun `a channel taken out of the favourites leaves the remote on the one after it`() {
+        val viewModel = viewModel(MediaKind.LIVE, favourites = true)
+        show {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            TvLiveScreen(onPlay = ::play, viewModel = viewModel)
+        }
+
+        takeOut(row = 1)
+        compose.onNodeWithText(title(2)).assertIsFocused()
+
+        // And on the one before it at the end of the list, and on the shelf itself when there is nothing else.
+        takeOut(row = 2)
+        compose.onNodeWithText(title(0)).assertIsFocused()
+        takeOut(row = 0)
+        compose.onNodeWithText(NO_FAVOURITES).assertExists()
+        compose.onNodeWithText("Favourites", substring = true).assertIsFocused()
+    }
+
+    private fun takeOut(row: Int) {
+        compose.onNodeWithText(title(row)).requestFocus()
+        compose.onNode(isFocused()).performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+        press(Key.DirectionCenter)
+        compose.runOnUiThread { back?.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText(title(row)).assertDoesNotExist()
     }
 
     @Test
@@ -200,19 +232,24 @@ class TvLongListReturnTest {
         compose.waitForIdle()
     }
 
-    private fun viewModel(kind: MediaKind): BrowseViewModel = mockk(relaxed = true) {
-        val rows = List(ROWS) { index ->
+    private fun viewModel(kind: MediaKind, favourites: Boolean = false): BrowseViewModel = mockk(relaxed = true) {
+        val rows = List(if (favourites) 3 else ROWS) { index ->
             Channel(
                 id = index + 1L,
                 sourceId = 1L,
                 name = title(index),
                 streamUrl = "https://example.invalid/$index",
                 kind = kind,
+                isFavorite = favourites,
             )
         }
-        every { uiState } returns MutableStateFlow(BrowseUiState(isLoading = false, hasSource = true))
+        val listed = MutableStateFlow(rows)
+        val state = BrowseUiState(isLoading = false, hasSource = true, showsFavourites = favourites)
+        every { uiState } returns MutableStateFlow(state)
+        every { favouriteKeys } returns listed.map { left -> left.filter { favourites }.map { it.stableKey }.toSet() }
+        every { toggleFavorite(any()) } answers { listed.value -= firstArg<Channel>() }
         every { scheduleFor(any()) } returns flowOf(emptyList())
-        every { pagedItems } returns flowOf(PagingData.from(rows, LOADED)).cachedIn(scope)
+        every { pagedItems } returns listed.map { PagingData.from(it, LOADED) }.cachedIn(scope)
     }
 
     private fun title(index: Int) = "Title number $index"
@@ -221,6 +258,8 @@ class TvLongListReturnTest {
         const val ROWS = 60
         const val PLAYING = "Something is playing"
         const val NO_LISTING = "No listings for this channel."
+        const val ADD = "Add to favourites"
+        const val NO_FAVOURITES = "No favourite channels yet. Hold OK on a channel to add it."
 
         /** Said outright, as the database's own pages say it. A list built by hand says it is loading. */
         val LOADED = LoadStates(

@@ -43,6 +43,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Forward5
@@ -399,6 +401,20 @@ private fun OptionsRow(
                 },
             ),
         )
+        // Never first either, and there for as long as a channel is: what it says can change, and a button
+        // that came and went would drop the remote (`BUG-147`).
+        state.isFavourite?.let { isFavourite ->
+            add(
+                PlayerButton(
+                    icon = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    label = stringResource(
+                        if (isFavourite) R.string.tv_detail_unfavourite else R.string.tv_detail_favourite,
+                    ),
+                    onClick = actions.toggleFavourite,
+                    size = OPTION_BUTTON_SIZE,
+                ),
+            )
+        }
         // Last, and never first: picture fit is always drawn ahead of it, so the row's first
         // button is unchanged (`FEAT-040`).
         add(
@@ -725,6 +741,8 @@ internal data class TvControlsState(
     val hasSubtitleChoice: Boolean,
     val hasNextEpisode: Boolean,
     val hasPreviousEpisode: Boolean,
+    /** Whether the channel is a favourite. Null for a film and an episode, which are kept from their own page. */
+    val isFavourite: Boolean? = null,
 )
 
 /** What the buttons do. The screen supplies them; this file only decides where they sit. */
@@ -740,6 +758,7 @@ internal data class TvControlActions(
     val cycleAspect: () -> Unit,
     /** Opens and closes the playback info overlay (`FEAT-040`). */
     val toggleInfo: () -> Unit = {},
+    val toggleFavourite: () -> Unit = {},
 )
 
 /**

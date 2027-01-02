@@ -39,6 +39,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.quiblo.core.model.Category
 import dev.quiblo.tv.R
+import dev.quiblo.feature.browse.R as BrowseR
 
 /**
  * The category picker for the Live list.
@@ -67,7 +70,12 @@ fun TvCategoryRail(
     categories: List<Category>,
     selectedCategory: String?,
     onSelect: (String?) -> Unit,
+    favouriteCount: Int,
+    showsFavourites: Boolean,
+    onSelectFavourites: () -> Unit,
     modifier: Modifier = Modifier,
+    /** For putting the remote on the favourites when the last of them has gone from the list beside this. */
+    favouritesFocus: FocusRequester = remember { FocusRequester() },
 ) {
     LazyColumn(
         modifier = modifier
@@ -82,9 +90,22 @@ fun TvCategoryRail(
         item(key = ALL_KEY) {
             RailRow(
                 label = stringResource(R.string.tv_category_all),
-                count = categories.sumOf { it.itemCount },
-                isSelected = selectedCategory == null,
+                // Added up out of the categories, so there is no saying it where a viewer has put those away.
+                count = categories.sumOf { it.itemCount }.takeIf { categories.isNotEmpty() },
+                isSelected = selectedCategory == null && !showsFavourites,
                 onClick = { onSelect(null) },
+            )
+        }
+
+        // There before anything is in it. Nothing else on this screen says that a channel can be kept, and the
+        // list it opens says how (`BUG-147`).
+        item(key = FAVOURITES_KEY) {
+            RailRow(
+                label = stringResource(BrowseR.string.my_list_favourites),
+                count = favouriteCount,
+                isSelected = showsFavourites,
+                onClick = onSelectFavourites,
+                modifier = Modifier.focusRequester(favouritesFocus),
             )
         }
 
@@ -105,15 +126,16 @@ fun TvCategoryRail(
 @Composable
 private fun RailRow(
     label: String,
-    count: Int,
+    count: Int?,
     isSelected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(
                 color = if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
@@ -143,7 +165,7 @@ private fun RailRow(
         // and a panel routinely returns some with a handful of channels and some with
         // thousands.
         Text(
-            text = count.toString(),
+            text = count?.toString().orEmpty(),
             color = Color.White.copy(alpha = if (isFocused) 0.8f else 0.45f),
             fontSize = 13.sp,
         )
@@ -154,3 +176,4 @@ private fun RailRow(
 private val RAIL_WIDTH = 300.dp
 private const val IDLE_ALPHA = 0.62f
 private const val ALL_KEY = "__all__"
+private const val FAVOURITES_KEY = "__favourites__"

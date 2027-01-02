@@ -15,6 +15,13 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Fixed
+
+- **The ambient light in the player comes from the picture (`BUG-148`).** A colour at the edge of a film now goes on into
+  the black bar beside it, and spreads and fades from there. It used to be a faint tint in two corners that had nothing to
+  do with what was next to it. It also follows the film in under a second instead of over three. On phones, Android TV
+  and computers.
+
 ## 0.40.2
 
 ### Changed

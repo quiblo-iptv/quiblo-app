@@ -90,7 +90,6 @@ html.playing .frame:not(.awake) { opacity: 0; }
 .ambient, .ambient > div { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .ambient .in { animation: fade-in .3s both; }
 .ambient .out { opacity: 0; transition: opacity .3s; }
-.ambient.slow .in { animation-duration: 2.5s; }
 .ambient.drift { overflow: hidden; }
 .ambient.drift i { position: absolute; width: 130%; height: 180%; left: -48%; top: -78%; animation: drift 6s linear infinite;
   background: radial-gradient(closest-side, hsla(230, 45%, 42%, .22), transparent); }
@@ -346,6 +345,8 @@ input.field { position: absolute; top: 0; left: 0; user-select: text; -webkit-us
 .player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
 .player.clear { background: transparent; }
 .picture-host { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.picture-light, .picture-light canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.picture-light canvas + canvas { opacity: 0; transition: opacity .36s linear; }
 .cues { position: absolute; left: 8%; right: 8%; bottom: 6%; text-align: center; line-height: 1.3; transition: transform .2s; }
 .cues.raised { transform: translateY(-16rem); }
 .cues p { text-align: center; }

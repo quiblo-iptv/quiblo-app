@@ -7,14 +7,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Verdict } from '../core/library'
 import type { AspectMode, Channel, Settings } from '../core/model'
 import type { EngineState, PlayRequest, RemoteKey } from '../platform/platform'
-import type { Pools } from './artwork'
-import { poolsOf, PoolsBackdrop } from './artwork'
 import { BackButton } from './back'
 import { DetailButton } from './details'
 import { useLibrary, useRemote, useTopics } from './hooks'
 import type { IconName } from './icons'
 import { Icon } from './icons'
 import { useNavigation } from './navigation'
+import { PictureLight } from './picture-light'
 import { focus } from './remote'
 import { asClock, Scrub } from './scrub'
 import type { StringId } from './strings'
@@ -126,7 +125,9 @@ export function PlayerScreen({ request }: { request: PlayRequest }) {
   }
 
   const cues = engine?.cues ?? []
-  const pools = usePictureColours(host, settings.ambientPlayer && state.status === 'ready')
+  // Any other way of fitting the picture fills the screen. A film that waits for its data is still on it.
+  const isLit = settings.ambientPlayer && !engine?.isBehind && aspect === 'FIT'
+    && (state.status === 'ready' || state.status === 'buffering' || state.status === 'ended')
   const title = request.episode?.title || request.channel.name
   return (
     <div
@@ -138,7 +139,7 @@ export function PlayerScreen({ request }: { request: PlayRequest }) {
         else if (isBare) show()
       }}
     >
-      {!isClear && <PoolsBackdrop pools={pools} />}
+      {isLit && <PictureLight host={host} />}
       <div ref={host} class="picture-host" />
       {cues.length > 0 && (
         <div class={`cues ${areControlsUp ? 'raised' : ''}`} style={subtitleLook(settings.subtitleStyle)}>
@@ -476,31 +477,4 @@ function Information({ state, isLive, settings }: { state: EngineState; isLive: 
       {state.fault?.code && <p class="bad">{t('player_info_last_error')}: {state.fault.code}</p>}
     </div>
   )
-}
-
-/** The picture's own colours, for the bars beside it. A picture the page may not read gives none. */
-function usePictureColours(host: { current: HTMLElement | null }, isWanted: boolean): Pools {
-  const [pools, setPools] = useState<Pools>(null)
-  useEffect(() => {
-    if (!isWanted) return setPools(null)
-    const canvas = document.createElement('canvas')
-    canvas.width = 32
-    canvas.height = 18
-    const context = canvas.getContext('2d')
-    const sample = () => {
-      const video = host.current?.querySelector('video')
-      if (!video || !context || !video.videoWidth) return
-      const hasBars = Math.abs(video.videoWidth / video.videoHeight - window.innerWidth / window.innerHeight) > 0.02
-      if (!hasBars) return setPools(null)
-      try {
-        context.drawImage(video, 0, 0, 32, 18)
-        setPools(poolsOf(context.getImageData(0, 0, 32, 18).data))
-      } catch {
-        clearInterval(timer)
-      }
-    }
-    const timer = setInterval(sample, 1000)
-    return () => clearInterval(timer)
-  }, [isWanted])
-  return pools
 }

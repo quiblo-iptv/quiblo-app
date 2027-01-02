@@ -81,10 +81,8 @@ import dev.quiblo.core.media.PlaybackStatus
 import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.PlayerSettings
 import dev.quiblo.core.model.videoScale
-import dev.quiblo.designsystem.AmbientColours
-import dev.quiblo.designsystem.PLAYER_AMBIENT_SAMPLE_MILLIS
-import dev.quiblo.designsystem.ambientBackdrop
-import dev.quiblo.designsystem.sampleSurfaceAmbient
+import dev.quiblo.designsystem.PictureBars
+import dev.quiblo.designsystem.PictureLight
 import dev.quiblo.feature.player.DiagnosisState
 import dev.quiblo.feature.player.MatchContentFrameRate
 import dev.quiblo.feature.player.PlaybackInfoOverlay
@@ -108,12 +106,10 @@ import dev.quiblo.feature.player.trackMenu
 import dev.quiblo.tv.R
 import dev.quiblo.tv.ui.common.AmbientRequest
 import dev.quiblo.tv.ui.common.LocalAmbientSink
-import dev.quiblo.tv.ui.common.PLAYER_CROSSFADE_MILLIS
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.tv.ui.common.onBackKey
 import dev.quiblo.tv.ui.detail.DetailButton
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import org.koin.androidx.compose.koinViewModel
 import dev.quiblo.feature.player.R as PlayerR
 
@@ -922,20 +918,19 @@ private fun VideoSurface(
      *
      * A film is 2.35:1 and a panel is 16:9, so a film plays inside two black bars for its whole
      * length — and a channel that broadcasts in 4:3 plays inside two more. Those bars are the
-     * screen, and they were dead black. This lights them with the colours of the frame between
+     * screen, and they were dead black. This lights them from the edges of the frame between
      * them, which is what YouTube's ambient mode does and for the same reason: the bars stop
      * being the edge of a small picture and start being the room the picture is in.
      *
-     * It is drawn *behind* the surface, and it works because the surface is scaled by a graphics
-     * layer rather than letterboxed inside itself — the view genuinely occupies less of the box
-     * than the box has, so what is painted underneath shows around it. Where the video fills the
+     * It is drawn *behind* the surface, and it works because the surface is the size of the picture
+     * rather than letterboxed inside itself — the view genuinely occupies less of the box than the
+     * box has, so what is painted underneath shows around it. Where the video fills the
      * screen exactly there are no bars, nothing shows, and none of this costs anything.
      *
      * **On by default and switchable off in Settings.** It is a taste, and one with a real cost
      * on the other side: switched off the surface is never sampled, rather than sampled and the
      * answer thrown away.
      */
-    var ambient by remember { mutableStateOf(AmbientColours.None) }
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
 
     BoxWithConstraints(
@@ -943,8 +938,7 @@ private fun VideoSurface(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(Color.Black)
-            .ambientBackdrop(ambient, crossfadeMillis = PLAYER_CROSSFADE_MILLIS),
+            .background(Color.Black),
     ) {
         val scale = remember(videoAspectRatio, mode, maxWidth, maxHeight) {
             videoScale(
@@ -956,7 +950,7 @@ private fun VideoSurface(
         val hasBars = scale.first < 1f || scale.second < 1f
 
         // SurfaceView punches a hole through the window at its layout bounds. Sizing it to the
-        // exact video rectangle whenever bars are present keeps the ambient backdrop visible on
+        // exact video rectangle whenever bars are present keeps the light behind it visible on
         // the letterbox or pillarbox bars instead of punching through to black.
         val surfaceModifier = if (hasBars) {
             Modifier.size(width = maxWidth * scale.first, height = maxHeight * scale.second)
@@ -969,6 +963,16 @@ private fun VideoSurface(
                 }
         }
 
+        PictureLight(
+            surface = surface,
+            bars = if (hasRenderedFirstFrame && ambientEnabled) {
+                PictureBars.around(scale, maxWidth.value, maxHeight.value)
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
         AndroidView(
             modifier = surfaceModifier,
             factory = { context ->
@@ -978,28 +982,6 @@ private fun VideoSurface(
                 }
             },
         )
-
-        /*
-         * A frame a second, at 32x18, behind a slow crossfade.
-         *
-         * A frame that small costs nothing to copy and nothing to read, and it is already the
-         * blur — sampling six colours out of thirty-two pixels cannot pick up a detail, only a
-         * cast. The pace is YouTube's rather than the picture's: see `PLAYER_AMBIENT_SAMPLE_MILLIS`.
-         *
-         * Stopped whenever there is no first frame, no visible bars, or the setting is off.
-         */
-        LaunchedEffect(hasRenderedFirstFrame, surface, ambientEnabled, hasBars) {
-            val view = surface ?: return@LaunchedEffect
-            if (!hasRenderedFirstFrame || !ambientEnabled || !hasBars) {
-                ambient = AmbientColours.None
-                return@LaunchedEffect
-            }
-
-            while (isActive) {
-                ambient = sampleSurfaceAmbient(view) ?: ambient
-                delay(PLAYER_AMBIENT_SAMPLE_MILLIS)
-            }
-        }
 
         /*
          * The shutter (#013).

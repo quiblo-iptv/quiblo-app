@@ -66,14 +66,14 @@ afterEach(async () => {
   await screen?.close()
 })
 
-async function play(request: PlayRequest, verdict?: Verdict) {
+async function play(request: PlayRequest, verdict?: Verdict, ambientPlayer = false) {
   const fake = fakeEngine()
   const saved: HistoryEntry[] = []
   const library = fakeLibrary({
     playback: { addresses: async () => ['http://example.invalid/1.ts', 'http://example.invalid/1.m3u8'],
       ...(verdict && { diagnose: async () => verdict }) },
     history: { save: async (entry: HistoryEntry) => { saved.push(entry) }, watched: vi.fn() },
-  }, { settings: { ambientPlayer: false } })
+  }, { settings: { ambientPlayer } })
   screen = await show(<PlayerScreen request={request} />, { library, platform: fakePlatform({ createEngine: () => fake.engine }) })
   const become = async (change: Partial<EngineState>) => {
     await act(async () => fake.become(change))
@@ -224,5 +224,26 @@ describe('the player', () => {
     await choose(t('tv_player_audio'))
     await choose('Track 2')
     expect(fake.engine.selectAudio).toHaveBeenCalledWith('2')
+  })
+
+  it('lights the bars while there is a picture that leaves some, and only when it is asked to (BUG-148)', async () => {
+    const isLit = () => screen.root.querySelector('.picture-light') !== null
+    const { become } = await play(film, undefined, true)
+    await become({ status: 'opening' })
+    expect(isLit()).toBe(false)
+    await become(playing)
+    expect(isLit()).toBe(true)
+    // The last picture is still up while the next piece is on its way.
+    await become({ status: 'buffering' })
+    expect(isLit()).toBe(true)
+    // Any other way of fitting a picture fills the screen with it.
+    await become(playing)
+    await keys('up')
+    expect(isLit()).toBe(false)
+    await screen.close()
+
+    const { become: becomeUnlit } = await play(film)
+    await becomeUnlit(playing)
+    expect(isLit()).toBe(false)
   })
 })

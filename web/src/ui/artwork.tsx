@@ -59,7 +59,7 @@ export type Ambient = { kind: 'none' } | { kind: 'drift' } | { kind: 'artwork'; 
 export const AmbientContext = createContext<(ambient: Ambient) => void>(() => {})
 export const useAmbientSink = () => useContext(AmbientContext)
 
-export type Pools = readonly [string, string] | null
+type Pools = readonly [string, string] | null
 const pools = new Map<string, Pools>()
 
 /** Two soft pools of a picture's own colours behind the screen (`Ambient.kt`). */
@@ -89,9 +89,9 @@ export function AmbientBackdrop({ ambient }: { ambient: Ambient }) {
 
 type Layer = { readonly key: string; readonly pools: Pools }
 
-function Glow({ layers, slow = false }: { layers: readonly Layer[]; slow?: boolean }) {
+function Glow({ layers }: { layers: readonly Layer[] }) {
   return (
-    <div class={`ambient ${slow ? 'slow' : ''}`}>
+    <div class="ambient">
       {layers.map((layer, i) => (
         <div
           key={layer.key} class={i === layers.length - 1 ? 'in' : 'out'}
@@ -103,14 +103,6 @@ function Glow({ layers, slow = false }: { layers: readonly Layer[]; slow?: boole
       ))}
     </div>
   )
-}
-
-/** The same behind a film, whose colours change all the time and must do so slowly. */
-export function PoolsBackdrop({ pools: wanted }: { pools: Pools }) {
-  const key = wanted ? wanted.join() : ''
-  const [layers, setLayers] = useState<readonly Layer[]>([])
-  useEffect(() => setLayers((before) => [...before.slice(-1), { key, pools: wanted }]), [key])
-  return <Glow layers={layers} slow />
 }
 
 /** The strongest and the quietest colour in a picture, or null when its host lets nobody read it. */
@@ -134,7 +126,7 @@ function sample(url: string): Promise<Pools> {
   })
 }
 
-export function poolsOf(pixels: ArrayLike<number>): Pools {
+function poolsOf(pixels: ArrayLike<number>): Pools {
   const found: [number, number][] = []
   for (let i = 0; i + 3 < pixels.length; i += 4) {
     const [hue, saturation, lightness] = hsl(pixels[i] as number, pixels[i + 1] as number, pixels[i + 2] as number)

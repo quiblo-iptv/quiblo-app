@@ -837,7 +837,7 @@ which is exactly how the defects in this round reached a release. From
 | | |
 | :---- | :---- |
 | **What to look at** | Play a 2.35:1 film and watch the black bars through a scene change |
-| **Passes if** | The light in the bars moves with the scene rather than arriving after it |
+| **Passes if** | The light in the bars moves with the scene rather than arriving after it, and each part of it has the colour of the edge of the picture beside it (`BUG-148`) |
 | **Fails if** | It still lags visibly, or it flickers on every cut — the second is the risk of making it faster |
 
 ### A14.10 — and it has a switch

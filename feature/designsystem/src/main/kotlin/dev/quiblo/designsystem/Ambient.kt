@@ -23,10 +23,6 @@
 package dev.quiblo.designsystem
 
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
-import android.view.PixelCopy
-import android.view.SurfaceView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -58,9 +54,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -118,26 +112,15 @@ val LocalAmbientArtwork = staticCompositionLocalOf<(String?) -> Unit> { {} }
  * screen, which is where everything a viewer is reading happens to be. Light from the edges
  * leaves the middle alone.
  */
-fun Modifier.ambientBackdrop(
-    colours: AmbientColours,
-    /**
-     * How long the light takes to become the new light.
-     *
-     * A parameter rather than one constant, because the callers follow different things — a
-     * catalogue's light follows focus, the player's follows the picture — and one shared value
-     * would make the next person to tune either of them tune both without noticing. They happen
-     * to agree today, and that is a fact about the tuning rather than about the design.
-     */
-    crossfadeMillis: Int = AMBIENT_CROSSFADE_MILLIS,
-): Modifier = composed {
+fun Modifier.ambientBackdrop(colours: AmbientColours): Modifier = composed {
     val start by animateColorAsState(
         targetValue = colours.start,
-        animationSpec = tween(crossfadeMillis),
+        animationSpec = tween(AMBIENT_CROSSFADE_MILLIS),
         label = "ambientStart",
     )
     val end by animateColorAsState(
         targetValue = colours.end,
-        animationSpec = tween(crossfadeMillis),
+        animationSpec = tween(AMBIENT_CROSSFADE_MILLIS),
         label = "ambientEnd",
     )
 
@@ -361,7 +344,7 @@ const val BACKDROP_ALPHA = 0.22f
 private const val SECOND_POOL_SCALE = 0.7f
 
 /**
- * How long the light takes to become the new light, when a caller does not say.
+ * How long the light takes to become the new light.
  *
  * **700 until `022`, and the reasoning for it was doing a job something else already does.** It
  * was set longer than a D-pad key repeat so that holding right along a row produced one slow
@@ -370,7 +353,7 @@ private const val SECOND_POOL_SCALE = 0.7f
  * crossfade was paying for a problem the settle had already solved, and what it bought instead
  * was light that arrived after the tile it belonged to.
  */
-const val AMBIENT_CROSSFADE_MILLIS = 300
+private const val AMBIENT_CROSSFADE_MILLIS = 300
 
 /**
  * The colours of the artwork at [url].
@@ -483,46 +466,3 @@ private const val SETTLE_MILLIS = 180L
 
 /** Four times what the sampler reads, and a quarter of the bytes the first version decoded. */
 private const val AMBIENT_THUMB = 24
-
-/** Stronger than catalogue artwork so the glow is clearly visible on letterbox and pillarbox bars. */
-const val PLAYER_AMBIENT_ALPHA = 0.34f
-
-/** How often the video surface is sampled for ambient light behind the bars. */
-const val PLAYER_AMBIENT_SAMPLE_MILLIS = 1_000L
-
-/** Slow YouTube-style crossfade so the bars drift smoothly with the scene instead of flickering on cuts. */
-const val PLAYER_AMBIENT_CROSSFADE_MILLIS = 2_500
-
-private const val SURFACE_AMBIENT_WIDTH = 32
-private const val SURFACE_AMBIENT_HEIGHT = 18
-
-/**
- * Samples one tiny frame off [view] via [PixelCopy] and extracts ambient bar colours, or returns null
- * when the surface is unavailable or protected.
- */
-suspend fun sampleSurfaceAmbient(
-    view: SurfaceView,
-    alpha: Float = PLAYER_AMBIENT_ALPHA,
-): AmbientColours? = suspendCancellableCoroutine { continuation ->
-    if (!view.holder.surface.isValid || view.width <= 0 || view.height <= 0) {
-        continuation.resume(null)
-        return@suspendCancellableCoroutine
-    }
-
-    val frame = Bitmap.createBitmap(SURFACE_AMBIENT_WIDTH, SURFACE_AMBIENT_HEIGHT, Bitmap.Config.ARGB_8888)
-    runCatching {
-        PixelCopy.request(
-            view,
-            frame,
-            { result ->
-                val colours = if (result == PixelCopy.SUCCESS) ambientFrom(frame, alpha) else null
-                frame.recycle()
-                if (continuation.isActive) continuation.resume(colours)
-            },
-            Handler(Looper.getMainLooper()),
-        )
-    }.onFailure {
-        frame.recycle()
-        if (continuation.isActive) continuation.resume(null)
-    }
-}

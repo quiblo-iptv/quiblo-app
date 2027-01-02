@@ -55,6 +55,7 @@ IDs are stable — reference them in commits and issues (`fix: AC-PL-04 crash on
 | AC-PLAY-11 | Given a VOD episode or film of at least 20 minutes, when played through without touching the controls, then `PlaybackState.rebufferCount` stays at 0 on a connection that streams the same file continuously elsewhere. |
 | AC-PLAY-12 | Given a live channel is playing, when the user zaps to another, then `PlaybackState.loadTimeMillis` for the new channel is under 500ms. |
 | AC-PLAY-13 | Given TalkBack is on, when a stream buffers or fails, then the state is spoken. A silent spinner is a failure of this criterion. |
+| AC-PLAY-14 | Given a film or a channel that leaves bars on the screen and *Ambient light* on, when it plays, then each part of a bar is lit in the colour of the edge of the picture beside it, dimmer with the distance, and follows a change of scene within a second. With the setting off the bars are black. *(`BUG-148`. Not on Samsung, which lets nobody look at the picture.)* |
 
 ## AC-FAV — Favourites and Groups
 

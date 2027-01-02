@@ -18,7 +18,7 @@
 
 package dev.quiblo.feature.browse
 
-import dev.quiblo.core.data.CategoryRepository
+import dev.quiblo.core.data.CachedPickDeck
 import dev.quiblo.core.data.PickAnswer
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
@@ -30,7 +30,6 @@ import dev.quiblo.core.data.SettledTitles
 import dev.quiblo.core.data.SourceRepository
 import dev.quiblo.core.data.TitleKey
 import dev.quiblo.core.data.TitleMetadataRepository
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
@@ -43,7 +42,6 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -67,16 +65,25 @@ class PickViewModelTest {
     private val sources = MutableStateFlow(listOf(SOURCE))
     private val settled = MutableStateFlow(SettledTitles(emptyList()))
     private val answers = MutableStateFlow<List<PickAnswer>>(emptyList())
+    private val cachedDecks = mutableMapOf<Pair<MediaKind, PickFrom>, CachedPickDeck>()
 
     /** Everything there is to deal, for each way of asking. */
     private val decks = mutableMapOf<Pair<MediaKind, PickFrom>, List<PickCard>>(
         (MediaKind.VOD to PickFrom.Quiblo) to (1L..12L).map { card(it) },
-        (MediaKind.VOD to PickFrom.OneCategory("Comedy")) to (20L..22L).map { card(it) },
+        (MediaKind.VOD to PickFrom.OneGenre("Comedy")) to (20L..22L).map { card(it) },
         (MediaKind.SERIES to PickFrom.Quiblo) to (40L..44L).map { card(it, MediaKind.SERIES) },
     )
 
     /** What the repository does, less where its cards come from: that is `PickRepositoryTest`'s. */
     private val picks: PickRepository = mockk {
+        coEvery { availableGenres(any(), any()) } returns listOf("Action", "Comedy", "Drama", "Horror")
+        every { cachedDeck(any(), any(), any()) } answers {
+            cachedDecks[secondArg<MediaKind>() to thirdArg<PickFrom>()]
+        }
+        every { rememberDeck(any(), any(), any(), any(), any()) } answers {
+            cachedDecks[secondArg<MediaKind>() to thirdArg<PickFrom>()] =
+                CachedPickDeck(arg(3), arg(4))
+        }
         coEvery { deal(any(), any(), any(), any()) } answers {
             val except = arg<List<TitleKey>>(3)
             decks[secondArg<MediaKind>() to thirdArg<PickFrom>()].orEmpty()
@@ -90,8 +97,14 @@ class PickViewModelTest {
         every { takeBack(any(), any()) } answers {
             answers.value.lastOrNull()?.card.also { answers.update { it.dropLast(1) } }
         }
-        every { forgetRefusals(any(), any()) } answers { answers.update { said -> said.filter { it.isWanted } } }
-        every { startOver(any(), any()) } answers { answers.value = emptyList() }
+        every { forgetRefusals(any(), any()) } answers {
+            cachedDecks.keys.removeIf { it.first == secondArg<MediaKind>() }
+            answers.update { said -> said.filter { it.isWanted } }
+        }
+        every { startOver(any(), any()) } answers {
+            cachedDecks.keys.removeIf { it.first == secondArg<MediaKind>() }
+            answers.value = emptyList()
+        }
     }
 
     @BeforeEach
@@ -165,7 +178,7 @@ class PickViewModelTest {
     @Test
     fun `a card taken back is on top, whatever the deck is now drawn from`() = onTheTable {
         say(yes = false)
-        viewModel.drawFrom(PickFrom.OneCategory("Comedy"))
+        viewModel.drawFrom(PickFrom.OneGenre("Comedy"))
         settle()
         assertEquals(20L, ids.first())
 
@@ -178,10 +191,10 @@ class PickViewModelTest {
     @Test
     fun `changing what it is drawn from keeps the yeses, and changing the kind starts a new deck`() = onTheTable {
         say(yes = true)
-        viewModel.drawFrom(PickFrom.OneCategory("Comedy"))
+        viewModel.drawFrom(PickFrom.OneGenre("Comedy"))
         settle()
         assertEquals(listOf(1L), state.picks.map { it.channel.id })
-        assertEquals(PickFrom.OneCategory("Comedy"), state.from)
+        assertEquals(PickFrom.OneGenre("Comedy"), state.from)
 
         viewModel.show(MediaKind.SERIES)
         settle()
@@ -204,7 +217,7 @@ class PickViewModelTest {
 
     /** Coming back from the player composes the screen again, and that is not somebody asking for a new deck. */
     @Test
-    fun `the same visit is left as it was, and a new one starts again`() = onTheTable {
+    fun `the same visit is left as it was, and a new one restores cached deck without re-dealing`() = onTheTable {
         viewModel.choose(state.cards[0])
         settle()
 
@@ -215,11 +228,12 @@ class PickViewModelTest {
         viewModel.open(MediaKind.VOD, visit = 2L)
         settle()
         assertEquals(PickStage.DECK, state.stage)
+        assertEquals(1L, ids.first())
     }
 
     @Test
     fun `an empty deck can show what was turned down again, and keeps what was wanted`() = onTheTable {
-        viewModel.drawFrom(PickFrom.OneCategory("Comedy"))
+        viewModel.drawFrom(PickFrom.OneGenre("Comedy"))
         settle()
         say(yes = true)
         say(yes = false)
@@ -268,19 +282,24 @@ class PickViewModelTest {
     }
 
     @Test
-    fun `the category in use joins the two in the row`() {
-        val categories = listOf("Drama", "Crime", "Comedy").map { Category(0L, SOURCE.id, it, itemCount = 5) }
-        val state = PickUiState(categories = categories)
+    fun `the genre in use joins the top three in the row`() {
+        val state = PickUiState(genres = listOf("Drama", "Crime", "Comedy", "Horror"))
 
         assertEquals(
-            listOf(PickFrom.Quiblo, PickFrom.Anything, PickFrom.OneCategory("Drama"), PickFrom.OneCategory("Crime")),
+            listOf(
+                PickFrom.Quiblo,
+                PickFrom.Anything,
+                PickFrom.OneGenre("Drama"),
+                PickFrom.OneGenre("Crime"),
+                PickFrom.OneGenre("Comedy"),
+            ),
             state.shortcuts,
         )
         assertEquals(
-            PickFrom.OneCategory("Comedy"),
-            state.copy(from = PickFrom.OneCategory("Comedy")).shortcuts.last(),
+            PickFrom.OneGenre("Horror"),
+            state.copy(from = PickFrom.OneGenre("Horror")).shortcuts.last(),
         )
-        assertEquals(4, state.copy(from = PickFrom.OneCategory("Crime")).shortcuts.size)
+        assertEquals(5, state.copy(from = PickFrom.OneGenre("Crime")).shortcuts.size)
     }
 
     private class Table(val viewModel: PickViewModel, private val scope: TestScope) {
@@ -305,9 +324,6 @@ class PickViewModelTest {
 
     private fun viewModel(): PickViewModel {
         val sourceRepository: SourceRepository = mockk { every { observeSources() } returns sources }
-        val categories: CategoryRepository = mockk {
-            every { observeCategories(any(), any()) } returns flowOf(emptyList())
-        }
         val recommendations: RecommendationRepository = mockk {
             every { observeDismissed() } returns settled
         }
@@ -317,7 +333,6 @@ class PickViewModelTest {
         val metadata: TitleMetadataRepository = mockk(relaxed = true)
         return PickViewModel(
             sourceRepository = sourceRepository,
-            categoryRepository = categories,
             picks = picks,
             recommendations = recommendations,
             metadataRepository = metadata,

@@ -31,10 +31,20 @@ import dev.quiblo.source.api.SourceError
 import dev.quiblo.source.api.SourceReport
 import dev.quiblo.source.api.SourceRequest
 import dev.quiblo.source.api.SourceResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+/** What a source refresh is currently doing, for the splash screen to describe. */
+sealed interface SourceSyncPhase {
+    data class Fetching(val sourceName: String) : SourceSyncPhase
+    data class Merging(val sourceName: String, val itemCount: Int) : SourceSyncPhase
+}
 
 /** The outcome of adding or refreshing a source. */
 sealed interface RefreshOutcome {
@@ -59,6 +69,11 @@ class SourceRepository(
     private val credentialStore: CredentialStore,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+
+    private val _syncPhase = MutableStateFlow<SourceSyncPhase?>(null)
+
+    /** Live status of the source currently refreshing, or null when idle. */
+    val syncPhase: StateFlow<SourceSyncPhase?> = _syncPhase.asStateFlow()
 
     fun observeSources(): Flow<List<Source>> =
         sourceDao.observeAll().map { entities -> entities.map { it.toDomain() } }
@@ -114,7 +129,13 @@ class SourceRepository(
             mediaSource == null ->
                 RefreshOutcome.Failure(SourceError.Unknown("No handler for ${source.kind}"))
 
-            else -> store(sourceId, mediaSource.load(SourceRequest(sourceId, source.url)), merge)
+            else -> try {
+                _syncPhase.value = SourceSyncPhase.Fetching(source.name)
+                val loaded = mediaSource.load(SourceRequest(sourceId, source.url))
+                store(sourceId, source.name, loaded, merge)
+            } finally {
+                _syncPhase.value = null
+            }
         }
     }
 
@@ -198,13 +219,21 @@ class SourceRepository(
      * network does not empty a list the user was already looking at (AC-DATA-05). A load that
      * succeeded without its films leaves the stored films for the same reason (`BUG-071`).
      */
-    private suspend fun store(sourceId: Long, result: SourceResult, merge: Boolean): RefreshOutcome =
+    private suspend fun store(
+        sourceId: Long,
+        sourceName: String,
+        result: SourceResult,
+        merge: Boolean,
+    ): RefreshOutcome =
         when (result) {
             is SourceResult.Failure -> RefreshOutcome.Failure(result.error)
 
             is SourceResult.Success -> {
-                val entities = result.channels.mapIndexed { index, channel ->
-                    channel.toEntity(sortIndex = index)
+                _syncPhase.value = SourceSyncPhase.Merging(sourceName, result.channels.size)
+                val entities = withContext(Dispatchers.Default) {
+                    result.channels.mapIndexed { index, channel ->
+                        channel.toEntity(sortIndex = index)
+                    }
                 }
                 val unreadKinds = result.unread.mapTo(mutableSetOf()) { it.name }
                 if (merge) {

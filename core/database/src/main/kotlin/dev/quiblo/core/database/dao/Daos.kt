@@ -164,7 +164,7 @@ data class ChannelTitle(
 // different index behind it — browse, search, favourites, recently added, the fallback for a
 // playlist that carries no dates. Splitting the interface to satisfy a count would put queries
 // over the same table behind two names and leave the count unchanged.
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 @Dao
 interface ChannelDao {
 
@@ -763,6 +763,146 @@ interface ChannelDao {
     )
     suspend fun titlesForMetadata(sourceId: Long, includeHidden: Boolean, profileId: Long): List<ChannelTitle>
 
+    /** Single-kind variant of [titlesForMetadata], avoiding reading the other catalogue when only one is needed. */
+    @Query(
+        """
+        SELECT c.id, c.name, c.kind, c.groupTitle, c.searchTitle, c.identityYear, c.scriptMask
+        FROM channels c
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND (:includeHidden OR c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1))
+        """,
+    )
+    suspend fun titlesForMetadataByKind(
+        sourceId: Long,
+        kind: String,
+        includeHidden: Boolean,
+        profileId: Long,
+    ): List<ChannelTitle>
+
+    /** Fast random sample of playable titles of one kind, filtering hidden categories and scripts in SQL. */
+    @Query(
+        """
+        SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite
+        FROM channels c
+        LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
+              AND f.profileId = :profileId
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
+        ORDER BY RANDOM()
+        LIMIT :limit
+        """,
+    )
+    @Suppress("LongParameterList")
+    suspend fun sampleRandom(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        hiddenMask: Int,
+        unknownMask: Int,
+        limit: Int,
+    ): List<ChannelWithFavorite>
+
+    /** Fast random sample of titles matching a TMDB genre (and optional TV alias) joined in SQL. */
+    @Query(
+        """
+        SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite
+        FROM channels c
+        INNER JOIN title_metadata m ON m.searchTitle = c.searchTitle
+              AND m.kind = c.kind AND m.year = c.identityYear
+        LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
+              AND f.profileId = :profileId
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND c.searchTitle != ''
+          AND m.isMiss = 0
+          AND (
+              (char(10) || COALESCE(m.genres, '') || char(10)) LIKE '%' || char(10) || :genre || char(10) || '%'
+              OR (:altGenre != '' AND (char(10) || COALESCE(m.genres, '') || char(10))
+                  LIKE '%' || char(10) || :altGenre || char(10) || '%')
+          )
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
+        ORDER BY RANDOM()
+        LIMIT :limit
+        """,
+    )
+    @Suppress("LongParameterList")
+    suspend fun sampleRandomByGenre(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        genre: String,
+        altGenre: String,
+        hiddenMask: Int,
+        unknownMask: Int,
+        limit: Int,
+    ): List<ChannelWithFavorite>
+
+    /** Fallback random sample matching a genre keyword in groupTitle when metadata is not scanned yet. */
+    @Query(
+        """
+        SELECT c.*, (f.stableKey IS NOT NULL) AS isFavorite
+        FROM channels c
+        LEFT JOIN favorites f ON f.sourceId = c.sourceId AND f.stableKey = c.stableKey
+              AND f.profileId = :profileId
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND c.groupTitle LIKE '%' || :keyword || '%' ESCAPE '\'
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+          AND (c.scriptMask = :unknownMask OR (:hiddenMask & c.scriptMask) = 0)
+        ORDER BY RANDOM()
+        LIMIT :limit
+        """,
+    )
+    @Suppress("LongParameterList")
+    suspend fun sampleRandomByGroupKeyword(
+        profileId: Long,
+        sourceId: Long,
+        kind: String,
+        keyword: String,
+        hiddenMask: Int,
+        unknownMask: Int,
+        limit: Int,
+    ): List<ChannelWithFavorite>
+
+    /** Distinct visible group titles for one kind, used as a fallback genre hint when metadata is empty. */
+    @Query(
+        """
+        SELECT DISTINCT c.groupTitle
+        FROM channels c
+        WHERE c.sourceId = :sourceId
+          AND c.kind = :kind
+          AND c.groupTitle != ''
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+        """,
+    )
+    suspend fun distinctGroupTitlesForKind(sourceId: Long, kind: String, profileId: Long): List<String>
+
+    /** Returns the subset of [ids] whose categories are not hidden for [profileId]. */
+    @Query(
+        """
+        SELECT c.id FROM channels c
+        WHERE c.id IN (:ids)
+          AND c.groupTitle NOT IN (
+                SELECT o.originalTitle FROM category_overrides o
+                WHERE o.profileId = :profileId AND o.kind = c.kind AND o.isHidden = 1)
+        """,
+    )
+    suspend fun visibleIds(profileId: Long, ids: List<Long>): List<Long>
+
     /**
      * A batch of rows that predate schema 19 and still carry no computed identity.
      *
@@ -989,6 +1129,11 @@ interface ChannelDao {
      * @return how many rows were removed or written. Zero is "the provider has nothing new".
      */
     @Transaction
+    suspend fun applyMerge(dropped: List<Long>, changed: List<ChannelEntity>) {
+        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByIds(it) }
+        changed.chunked(INSERT_CHUNK_SIZE).forEach { insertAll(it) }
+    }
+
     @Suppress("SpreadOperator")
     suspend fun mergeForSource(
         sourceId: Long,
@@ -1005,12 +1150,11 @@ interface ChannelDao {
         val carried = listed.toHashSet()
         val dropped = held.filterNot { (listing, row) -> listing in carried || row.kind in unreadKinds }
             .map { (_, row) -> row.id }
-        dropped.chunked(INSERT_CHUNK_SIZE).forEach { deleteByIds(it) }
 
-        var written = 0
+        val allChanged = mutableListOf<ChannelEntity>()
         channels.zip(listed).chunked(INSERT_CHUNK_SIZE).forEach { chunk ->
             val stored = rowsByIds(chunk.mapNotNull { (_, listing) -> held[listing]?.id }).associateBy { it.id }
-            val changed = chunk.mapNotNull { (channel, listing) ->
+            chunk.forEach { (channel, listing) ->
                 val existing = held[listing]
                 val merged = channel.copy(
                     // Keeping the id is what lets anything already pointing at this row keep
@@ -1021,12 +1165,13 @@ interface ChannelDao {
                     addedAtEpochMillis = channel.addedAtEpochMillis
                         ?: if (existing == null && channel.kind in knownKinds) now else existing?.addedAtEpochMillis,
                 )
-                merged.takeUnless { it == stored[it.id] }
+                if (merged != stored[merged.id]) allChanged += merged
             }
-            if (changed.isNotEmpty()) insertAll(changed)
-            written += changed.size
         }
-        return dropped.size + written
+        if (dropped.isNotEmpty() || allChanged.isNotEmpty()) {
+            applyMerge(dropped, allChanged)
+        }
+        return dropped.size + allChanged.size
     }
 
     companion object {
@@ -1332,6 +1477,13 @@ interface TitleMetadataDao {
      */
     @Query("SELECT searchTitle, kind, year, releaseYear, genres, isMiss FROM title_metadata")
     suspend fun allFilterRows(): List<TitleFilterRow>
+
+    /** Cached genre lists for one kind, for building the Pick for me genre filter quickly. */
+    @Query(
+        "SELECT genres FROM title_metadata " +
+            "WHERE kind = :kind AND isMiss = 0 AND genres IS NOT NULL AND genres != ''",
+    )
+    suspend fun genresForKind(kind: String): List<String>
 
     /**
      * Everything the scorer reasons over, for the whole cache, in one read.
@@ -1754,13 +1906,18 @@ interface WatchedTitleDao {
         """
         SELECT w.*, MAX(c.addedAtEpochMillis) AS changedAtEpochMillis
         FROM watched_titles w
-        LEFT JOIN channels c ON c.sourceId = w.sourceId AND c.stableKey = w.stableKey AND c.kind = w.kind
+        LEFT JOIN channels c ON w.kind = 'SERIES'
+              AND c.sourceId = w.sourceId AND c.stableKey = w.stableKey AND c.kind = w.kind
         WHERE w.profileId = :profileId
         GROUP BY w.profileId, w.sourceId, w.stableKey
         ORDER BY w.watchedAtEpochMillis DESC
         """,
     )
     fun observeAll(profileId: Long): Flow<List<WatchedTitleRow>>
+
+    /** Direct read of watched rows with no catalogue join, for instant toggles and removals. */
+    @Query("SELECT * FROM watched_titles WHERE profileId = :profileId ORDER BY watchedAtEpochMillis DESC")
+    suspend fun allForProfile(profileId: Long): List<WatchedTitleEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(title: WatchedTitleEntity)

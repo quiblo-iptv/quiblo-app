@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
 import dev.quiblo.core.data.PickReason
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.feature.browse.PickActions
@@ -78,7 +77,7 @@ class TvPickScreenTest {
             isLoading = false,
             hasSource = true,
             cards = (1L..6L).map { card(it) },
-            categories = listOf("Drama", "Crime", "Comedy", "Kids").map { Category(0L, 1L, it, itemCount = 5) },
+            genres = listOf("Drama", "Crime", "Comedy", "Horror", "Kids"),
         ),
     )
 
@@ -129,7 +128,7 @@ class TvPickScreenTest {
         press(Key.DirectionRight)
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
-        assertEquals(listOf("from ${PickFrom.OneCategory("Drama")}"), done)
+        assertEquals(listOf("from ${PickFrom.OneGenre("Drama")}"), done)
 
         press(Key.DirectionDown)
         cardNode(1L).assertIsFocused()
@@ -164,14 +163,14 @@ class TvPickScreenTest {
     }
 
     @Test
-    fun `the list of categories opens on the one in use, and back closes only the list`() {
-        state = state.copy(from = PickFrom.OneCategory("Comedy"))
+    fun `the list of genres opens on the one in use, and back closes only the list`() {
+        state = state.copy(from = PickFrom.OneGenre("Horror"))
         show()
         press(Key.DirectionUp)
         press(Key.DirectionRight)
-        compose.onNodeWithText("All categories…").assertIsFocused()
+        compose.onNodeWithText("All genres…").assertIsFocused()
         press(Key.DirectionCenter)
-        compose.onNodeWithText("Draw from a category").assertIsDisplayed()
+        compose.onNodeWithText("Draw from a genre").assertIsDisplayed()
         compose.onNode(isFocused()).assertExists()
 
         // The remote stays in the list whichever way it is pushed.
@@ -180,8 +179,8 @@ class TvPickScreenTest {
         compose.onNodeWithText("Kids").assertIsFocused()
 
         goBack()
-        compose.onNodeWithText("Draw from a category").assertDoesNotExist()
-        compose.onNodeWithText("All categories…").assertIsFocused()
+        compose.onNodeWithText("Draw from a genre").assertDoesNotExist()
+        compose.onNodeWithText("All genres…").assertIsFocused()
         assertTrue(done.isEmpty())
     }
 
@@ -189,15 +188,14 @@ class TvPickScreenTest {
     fun `choosing from the list lands on what was chosen`() {
         show()
         press(Key.DirectionUp)
-        repeat(4) { press(Key.DirectionRight) }
+        repeat(5) { press(Key.DirectionRight) }
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionCenter)
 
-        assertEquals(listOf("from ${PickFrom.OneCategory("Comedy")}"), done)
-        compose.onNodeWithText("Draw from a category").assertDoesNotExist()
-        compose.onNodeWithText("Comedy").assertIsFocused()
+        assertEquals(listOf("from ${PickFrom.OneGenre("Horror")}"), done)
+        compose.onNodeWithText("Draw from a genre").assertDoesNotExist()
+        compose.onNodeWithText("Horror").assertIsFocused()
     }
 
     @Test

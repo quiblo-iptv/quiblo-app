@@ -43,6 +43,9 @@ internal class FakeWatchedTitleDao : WatchedTitleDao {
             .map { WatchedTitleRow(it, changedAt[it.stableKey]) }
     }
 
+    override suspend fun allForProfile(profileId: Long): List<WatchedTitleEntity> =
+        rows.value.filter { it.profileId == profileId }.sortedByDescending { it.watchedAtEpochMillis }
+
     override suspend fun upsert(title: WatchedTitleEntity) {
         delete(title.profileId, title.sourceId, title.stableKey)
         rows.value += title

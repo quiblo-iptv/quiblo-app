@@ -25,16 +25,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.quiblo.core.data.LaunchSync
+import dev.quiblo.core.data.AppStartup
 import dev.quiblo.core.data.PlayerSettingsRepository
+import dev.quiblo.core.data.SourceSyncPhase
+import dev.quiblo.core.data.StartupState
 import dev.quiblo.core.model.Appearance
 import dev.quiblo.designsystem.QuibloSplashHost
 import dev.quiblo.designsystem.QuibloSplashScreen
@@ -51,7 +54,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : ComponentActivity() {
 
     private val appearanceRepository: PlayerSettingsRepository by inject()
-    private val launchSync: LaunchSync by inject()
+    private val appStartup: AppStartup by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -65,16 +68,9 @@ class MainActivity : ComponentActivity() {
             // Before anything loads: a playlist in the viewer's own home has a question to be asked first.
             AskForHomeNetwork()
 
-            // The splash's seconds are spent asking every provider what is new — see `LaunchSync`.
-            // Only on a launch that shows it: a rotation recreates this activity, and that is not
-            // somebody opening the app. The splash holds for the answer up to its ceiling; a sync
-            // that outlasts it carries on behind the app and what it finds arrives on screen.
-            var asked by remember { mutableStateOf(!showSplash) }
+            val startupState by appStartup.state.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) {
-                if (!asked) {
-                    launchSync.check()
-                    asked = true
-                }
+                if (showSplash) appStartup.ensureSplashReady()
             }
 
             // Collected here rather than inside the theme so the whole tree recomposes
@@ -88,7 +84,9 @@ class MainActivity : ComponentActivity() {
                         QuibloSplashScreen(
                             versionName = BuildConfig.VERSION_NAME,
                             durationMillis = SPLASH_CEILING_MILLIS,
-                            isReady = asked,
+                            isReady = startupState.isReady,
+                            isCriticalWorkDone = startupState.isCriticalWorkDone,
+                            statusText = startupStatusText(startupState),
                             minDurationMillis = SPLASH_FLOOR_MILLIS,
                             onPrepareReveal = reveal.onPrepare,
                             onRevealStart = reveal.onStart,
@@ -112,6 +110,18 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+@Composable
+private fun startupStatusText(state: StartupState): String? = when (state) {
+    StartupState.MigratingDatabase -> stringResource(R.string.splash_migrating)
+    is StartupState.IndexingCatalogue -> stringResource(R.string.splash_indexing, state.done, state.total)
+    is StartupState.PreparingLibrary -> when (val phase = state.syncPhase) {
+        is SourceSyncPhase.Fetching -> stringResource(R.string.splash_fetching, phase.sourceName)
+        is SourceSyncPhase.Merging -> stringResource(R.string.splash_merging, phase.itemCount, phase.sourceName)
+        null -> stringResource(R.string.splash_preparing)
+    }
+    StartupState.Ready -> null
 }
 
 /**

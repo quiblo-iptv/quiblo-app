@@ -11,7 +11,7 @@ import { Home } from '../../src/ui/home'
 import { PickScreen } from '../../src/ui/pick'
 import { listen } from '../../src/ui/remote'
 import type { Held, Screen } from './fakes'
-import { at, category, channel, choose, fakeLibrary, keys, layOutInOrder, show, source } from './fakes'
+import { at, channel, choose, fakeLibrary, keys, layOutInOrder, show, source } from './fakes'
 
 /** Pick for me (FEAT-055). */
 beforeAll(layOutInOrder)
@@ -25,10 +25,10 @@ afterEach(async () => {
 const card = (id: number, name: string, kind: 'VOD' | 'SERIES' = 'VOD'): PickCard =>
   ({ channel: channel(id, name, { kind }), reason: { why: 'AT_RANDOM' } })
 const ALL = ['One', 'Two', 'Three', 'Four', 'Five'].map((name, i) => card(i + 1, name))
-const SHELF = [6, 7].map((id) => ({ ...card(id, `Shelf ${id}`), reason: { why: 'FROM_CATEGORY', title: 'Drama' } as const }))
+const SHELF = [6, 7].map((id) => ({ ...card(id, `Shelf ${id}`), reason: { why: 'FROM_GENRE', genre: 'Horror' } as const }))
+const GENRES = ['Action', 'Comedy', 'Drama', 'Horror'] as const
 const held: Held = {
   sources: [source(1, 'Mine')],
-  categories: { VOD: ['New', 'Old', 'Drama'].map((title) => category(title, { kind: 'VOD', displayTitle: `The ${title}` })) },
 }
 
 /** Keeps the answers, as the real one does, and deals what it is given once. */
@@ -42,6 +42,9 @@ function library(hands: (from: PickFrom) => readonly PickCard[] = () => ALL): Li
   }
   const isIn = (cards: readonly PickCard[], one: PickCard) => cards.some((it) => it.channel.id === one.channel.id)
   const picks: Picks = {
+    genres: () => GENRES,
+    cachedDeck: () => null,
+    rememberDeck: () => {},
     deal: async (_, from, except) => {
       asked.push(from)
       return hands(from).filter((it) => !isIn(except, it))
@@ -149,21 +152,21 @@ describe('the cards', () => {
 })
 
 describe('what they are drawn from', () => {
-  it('is Quiblo, chance, the first two categories, and the one that was chosen', async () => {
-    const made = library((from) => (from.deck === 'CATEGORY' ? SHELF : ALL))
+  it('is Quiblo, chance, the top three genres, and the one that was chosen', async () => {
+    const made = library((from) => (from.deck === 'GENRE' ? SHELF : ALL))
     await open(made)
     const chips = () => Array.from(screen.root.querySelectorAll('.pick-sources .chip')).map((it) => it.textContent)
-    expect(chips()).toEqual(['Quiblo suggests', 'Anything', 'The New', 'The Old', 'All categories…'])
+    expect(chips()).toEqual(['Quiblo suggests', 'Anything', 'Action', 'Comedy', 'Drama', 'All genres…'])
     await keys('up')
     expect(at()).toBe('Quiblo suggests')
-    await choose('All categories…')
-    expect(at()).toBe('The New')
-    await choose('The Drama')
+    await choose('All genres…')
+    expect(at()).toBe('Action')
+    await choose('Horror')
     // Not the card: whoever is choosing what to draw from is not done choosing because the cards have come.
-    expect(at()).toBe('The Drama')
-    expect(chips()).toContain('The Drama')
-    expect(words()).toContain('From The Drama')
-    expect(made.asked.map((it) => it.deck).filter((it, i, all) => it !== all[i - 1])).toEqual(['QUIBLO', 'CATEGORY'])
+    expect(at()).toBe('Horror')
+    expect(chips()).toContain('Horror')
+    expect(words()).toContain('From Horror')
+    expect(made.asked.map((it) => it.deck).filter((it, i, all) => it !== all[i - 1])).toEqual(['QUIBLO', 'GENRE'])
     await choose('Shelf 6')
     expect(words()).toContain('Tonight')
   })
@@ -171,9 +174,9 @@ describe('what they are drawn from', () => {
   it('is left as it was when the list is closed', async () => {
     await open()
     await keys('up')
-    await choose('All categories…')
+    await choose('All genres…')
     await keys('back')
-    expect(at()).toBe('All categories…')
+    expect(at()).toBe('All genres…')
     expect(screen.navigation.pop).not.toHaveBeenCalled()
   })
 })
@@ -218,10 +221,10 @@ describe('the end of them', () => {
     expect(top()).toBe('One')
   })
 
-  it('says so when everything in a category was answered for, and offers Quiblo\'s own', async () => {
-    await open(library((from) => (from.deck === 'CATEGORY' ? [] : ALL)))
+  it('says so when everything in a genre was answered for, and offers Quiblo\'s own', async () => {
+    await open(library((from) => (from.deck === 'GENRE' ? [] : ALL)))
     await keys('up')
-    await choose('The New')
+    await choose('Action')
     expect(words()).toContain('Nothing new here')
     await choose('Let Quiblo suggest')
     expect(top()).toBe('One')

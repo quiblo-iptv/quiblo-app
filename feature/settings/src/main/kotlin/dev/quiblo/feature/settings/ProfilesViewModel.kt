@@ -32,9 +32,11 @@ import kotlinx.coroutines.launch
 data class ProfilesUiState(
     val profiles: List<Profile> = emptyList(),
     val active: Profile? = null,
+    /** True until the database has answered with the stored profiles. */
+    val isLoading: Boolean = false,
 ) {
     /** True on a device nobody has set up yet, where the only options are Add and Guest. */
-    val isFirstRun: Boolean get() = profiles.none { !it.isGuest }
+    val isFirstRun: Boolean get() = !isLoading && profiles.none { !it.isGuest }
 }
 
 /**
@@ -49,8 +51,12 @@ class ProfilesViewModel(private val profiles: ProfileRepository) : ViewModel() {
         profiles.profiles,
         profiles.activeProfile,
     ) { all, active ->
-        ProfilesUiState(profiles = all, active = active)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS), ProfilesUiState())
+        ProfilesUiState(profiles = all, active = active, isLoading = false)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS),
+        ProfilesUiState(isLoading = true),
+    )
 
     /**
      * Adds a profile and immediately becomes it.

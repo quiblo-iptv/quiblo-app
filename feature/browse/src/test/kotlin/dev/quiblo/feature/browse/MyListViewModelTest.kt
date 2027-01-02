@@ -85,21 +85,20 @@ class MyListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `favourites are under what they are, films first and channels last`() = runTest {
-        favourites.value = listOf(CHANNEL, SERIES, FILM)
+    fun `favourites are VOD-only, films first then series, excluding live and deduplicating`() = runTest {
+        favourites.value = listOf(CHANNEL, SERIES, FILM, FILM.copy(id = 99L))
 
         assertEquals(
             listOf(
                 MyListHeading.OfKind(MediaKind.VOD) to listOf(FILM.id),
                 MyListHeading.OfKind(MediaKind.SERIES) to listOf(SERIES.id),
-                MyListHeading.OfKind(MediaKind.LIVE) to listOf(CHANNEL.id),
             ),
             viewModel().settled().groups.map { group -> group.heading to group.tiles.map { it.channel.id } },
         )
     }
 
     @Test
-    fun `a favourite says its year, whether it was seen, and what a channel has on`() = runTest {
+    fun `a favourite says its year and whether it was seen`() = runTest {
         favourites.value = listOf(CHANNEL, SERIES, FILM)
         seen.value = listOf(WatchedChannel(FILM, DECEMBER_28))
         onNow.value = mapOf(CHANNEL.stableKey to PROGRAMME)
@@ -110,7 +109,7 @@ class MyListViewModelTest {
         assertEquals(DECEMBER_28, tiles.getValue(FILM.id).watchedAtEpochMillis)
         assertEquals(null, tiles.getValue(SERIES.id).note)
         assertEquals(null, tiles.getValue(SERIES.id).watchedAtEpochMillis)
-        assertEquals(MyListNote.OnNow(PROGRAMME), tiles.getValue(CHANNEL.id).note)
+        assertTrue(CHANNEL.id !in tiles)
     }
 
     @Test
@@ -142,10 +141,10 @@ class MyListViewModelTest {
         assertEquals(listOf(FILM.id, SERIES.id), viewModel.settled().channels.map { it.id })
     }
 
-    /** Nobody has watched a channel to its end, so the chip for it would be a list that cannot be filled. */
+    /** My List is VOD-only: neither Favourites nor Watched offers Live channels. */
     @Test
-    fun `channels are one of the favourites and not one of what was seen`() {
-        assertTrue(MediaKind.LIVE in MyListFilter(MyListSection.FAVOURITES).kinds)
+    fun `neither favourites nor watched includes live channels`() {
+        assertTrue(MediaKind.LIVE !in MyListFilter(MyListSection.FAVOURITES).kinds)
         assertTrue(MediaKind.LIVE !in MyListFilter(MyListSection.WATCHED).kinds)
     }
 

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -132,6 +133,7 @@ private fun ProfileChooser(viewModel: ProfilesViewModel = koinViewModel()) {
     ProfileChooserContent(
         profiles = state.profiles,
         isFirstRun = state.isFirstRun,
+        isLoading = state.isLoading,
         onSelect = viewModel::select,
         onAdd = { name, avatar -> viewModel.addAndSelect(name, avatar) },
         onGuest = { viewModel.startGuest(guestName) },
@@ -167,6 +169,7 @@ internal fun ProfileChooserContent(
     onAdd: (name: String, avatar: String) -> Unit,
     onGuest: () -> Unit,
     onEdit: (Profile) -> Unit,
+    isLoading: Boolean = false,
 ) {
     var isAdding by rememberSaveable { mutableStateOf(false) }
 
@@ -190,38 +193,48 @@ internal fun ProfileChooserContent(
                 .heightIn(min = maxHeight)
                 .padding(horizontal = 24.dp, vertical = 32.dp),
         ) {
-            Text(
-                text = stringResource(if (isFirstRun) R.string.profile_welcome else R.string.profile_who),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.profile_detail),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = QUIET_ALPHA),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .widthIn(max = CONTENT_MAX_WIDTH)
-                    .padding(top = 8.dp, bottom = 32.dp),
-            )
-
-            if (isAdding) {
-                AddProfile(
-                    onAdd = { name, avatar ->
-                        onAdd(name, avatar)
-                        isAdding = false
-                    },
-                    onCancel = { isAdding = false },
+            if (isLoading) {
+                CircularProgressIndicator()
+                Text(
+                    text = stringResource(R.string.profile_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = QUIET_ALPHA),
+                    modifier = Modifier.padding(top = 16.dp),
                 )
             } else {
-                Chooser(
-                    profiles = profiles,
-                    onSelect = onSelect,
-                    onEdit = onEdit,
-                    onAdd = { isAdding = true },
-                    onGuest = onGuest,
+                Text(
+                    text = stringResource(if (isFirstRun) R.string.profile_welcome else R.string.profile_who),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
+                Text(
+                    text = stringResource(R.string.profile_detail),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = QUIET_ALPHA),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .widthIn(max = CONTENT_MAX_WIDTH)
+                        .padding(top = 8.dp, bottom = 32.dp),
+                )
+
+                if (isAdding) {
+                    AddProfile(
+                        onAdd = { name, avatar ->
+                            onAdd(name, avatar)
+                            isAdding = false
+                        },
+                        onCancel = { isAdding = false },
+                    )
+                } else {
+                    Chooser(
+                        profiles = profiles,
+                        onSelect = onSelect,
+                        onEdit = onEdit,
+                        onAdd = { isAdding = true },
+                        onGuest = onGuest,
+                    )
+                }
             }
         }
     }

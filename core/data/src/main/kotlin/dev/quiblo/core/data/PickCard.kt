@@ -28,8 +28,8 @@ sealed interface PickFrom {
     /** The whole of a kind, in no order at all. */
     data object Anything : PickFrom
 
-    /** One category, by the provider's own name for it. */
-    data class OneCategory(val title: String) : PickFrom
+    /** One movie or series genre (e.g. Horror, Action, Comedy). */
+    data class OneGenre(val genre: String) : PickFrom
 }
 
 /** Why a card is on the table. Always something the app can stand behind, since it is said out loud. */
@@ -46,8 +46,8 @@ sealed interface PickReason {
     /** Drawn blind. */
     data object AtRandom : PickReason
 
-    /** Out of a category that was chosen. The provider's own name for it, as [PickFrom.OneCategory] has it. */
-    data class FromCategory(val title: String) : PickReason
+    /** Out of a chosen genre, as [PickFrom.OneGenre] has it. */
+    data class FromGenre(val genre: String) : PickReason
 }
 
 data class PickCard(val channel: Channel, val reason: PickReason) {

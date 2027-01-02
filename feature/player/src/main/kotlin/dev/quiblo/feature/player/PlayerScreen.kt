@@ -114,8 +114,14 @@ import dev.quiblo.core.model.AspectRatioMode
 import dev.quiblo.core.model.SeekInterval
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.core.model.videoScale
+import dev.quiblo.designsystem.AmbientColours
 import dev.quiblo.designsystem.LeftToRight
+import dev.quiblo.designsystem.PLAYER_AMBIENT_CROSSFADE_MILLIS
+import dev.quiblo.designsystem.PLAYER_AMBIENT_SAMPLE_MILLIS
+import dev.quiblo.designsystem.ambientBackdrop
+import dev.quiblo.designsystem.sampleSurfaceAmbient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -620,8 +626,17 @@ private fun VideoSurface(
     modifier: Modifier = Modifier,
 ) {
     val controller = remember { viewModel.controllerHandle() }
+    val ambientEnabled by viewModel.ambientPlayer.collectAsStateWithLifecycle()
+    var ambient by remember { mutableStateOf(AmbientColours.None) }
+    var surface by remember { mutableStateOf<SurfaceView?>(null) }
 
-    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clipToBounds()
+            .background(Color.Black)
+            .ambientBackdrop(ambient, crossfadeMillis = PLAYER_AMBIENT_CROSSFADE_MILLIS),
+    ) {
         // A bare SurfaceView stretches the frame to its bounds, so "fill the container"
         // is the starting point and every mode is expressed as a correction to it.
         val scale = remember(videoAspectRatio, mode, maxWidth, maxHeight) {
@@ -631,18 +646,44 @@ private fun VideoSurface(
                 mode = mode,
             )
         }
+        val hasBars = scale.first < 1f || scale.second < 1f
 
-        AndroidView(
-            modifier = Modifier
+        // SurfaceView punches a hole through the window at its layout bounds. Sizing it to the
+        // exact video rectangle whenever bars are present keeps the ambient backdrop visible on
+        // the letterbox or pillarbox bars instead of punching through to black.
+        val surfaceModifier = if (hasBars) {
+            Modifier.size(width = maxWidth * scale.first, height = maxHeight * scale.second)
+        } else {
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     scaleX = scale.first
                     scaleY = scale.second
-                },
+                }
+        }
+
+        AndroidView(
+            modifier = surfaceModifier,
             factory = { context ->
-                SurfaceView(context).also(controller::attachSurface)
+                SurfaceView(context).also {
+                    controller.attachSurface(it)
+                    surface = it
+                }
             },
         )
+
+        LaunchedEffect(hasRenderedFirstFrame, surface, ambientEnabled, hasBars) {
+            val view = surface ?: return@LaunchedEffect
+            if (!hasRenderedFirstFrame || !ambientEnabled || !hasBars) {
+                ambient = AmbientColours.None
+                return@LaunchedEffect
+            }
+
+            while (isActive) {
+                ambient = sampleSurfaceAmbient(view) ?: ambient
+                delay(PLAYER_AMBIENT_SAMPLE_MILLIS)
+            }
+        }
 
         // The shutter. Media3 leaves the last decoded frame on the surface until the next one
         // arrives, so opening a second title showed the previous one's final picture while the

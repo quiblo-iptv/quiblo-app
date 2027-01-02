@@ -5,7 +5,8 @@
  */
 import type { CatalogueStore } from './catalogue'
 import type { FeedStore } from './feeds'
-import type { PickAnswer, PickCard, PickReason, Picks } from './library'
+import type { CachedPickDeck, PickAnswer, PickCard, PickFrom, PickReason, Picks } from './library'
+import type { MetadataStore } from './metadata'
 import type { Channel, MediaKind } from './model'
 import type { Context, ProfileStore } from './profileData'
 import type { Suggestions } from './suggestions'
@@ -21,13 +22,53 @@ import { breathe } from './work'
  * Nothing that has been answered for is ever dealt: watched, marked as seen, or turned down for good. Nor anything out
  * of a category or a writing system the viewer has hidden, because this is the app proposing something.
  *
- * On the device and nowhere else, and not for long. The answers are held in memory for one evening: a film somebody was
- * too tired for on Monday belongs back in the deck on Friday.
+ * On the device and nowhere else, and not for long. The answers and dealt decks are held in memory for one evening:
+ * a film somebody was too tired for on Monday belongs back in the deck on Friday.
  */
 const HAND = 30
 /** How many cards one watched title may put in a hand. More than in a row: each is looked at alone. */
 const PER_SEED = 8
 const EVENING = 12 * 60 * 60_000
+const MIN_METADATA_FOR_GENRES = 20
+
+const STANDARD_GENRES = [
+  'Action', 'Adventure', 'Animation', 'Anime', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy',
+  'History', 'Horror', 'Kids', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'War', 'Western',
+] as const
+
+const GENRE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+  Comedy: ['Comedy', 'Comedies'],
+  Documentary: ['Documentary', 'Documentaries'],
+  Kids: ['Kids', 'Children'],
+  Music: ['Music', 'Musical', 'Musicals'],
+  'Sci-Fi': ['Sci-Fi', 'Sci Fi', 'Scifi', 'Science Fiction'],
+  Thriller: ['Thriller', 'Thrillers'],
+}
+
+const GENRE_REGEXES = new Map<string, RegExp>(
+  STANDARD_GENRES.map((genre) => {
+    const words = (GENRE_KEYWORDS[genre] ?? [genre]).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+    return [genre, new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${words})(?:$|[^\\p{L}\\p{N}])`, 'iu')]
+  }),
+)
+
+function normalizeMetadataGenre(raw: string): readonly string[] {
+  switch (raw) {
+    case 'Science Fiction': return ['Sci-Fi']
+    case 'Action & Adventure': return ['Action', 'Adventure']
+    case 'Sci-Fi & Fantasy': return ['Sci-Fi', 'Fantasy']
+    case 'War & Politics': return ['War']
+    case 'TV Movie': return []
+    default: return [raw]
+  }
+}
+
+function matchesGenreKeyword(groupTitle: string, genre: string): boolean {
+  if (!groupTitle.trim()) return false
+  const regex = GENRE_REGEXES.get(genre)
+    ?? new RegExp(`(?:^|[^\\p{L}\\p{N}])${genre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'iu')
+  return regex.test(groupTitle)
+}
 
 type Pile = 'liked' | 'popular' | 'other'
 /** Two of every three are what they may like. */
@@ -38,19 +79,35 @@ interface Parts {
   readonly catalogue: CatalogueStore
   readonly suggestions: Suggestions
   readonly feeds: FeedStore
+  readonly metadata: MetadataStore
   readonly activeSource: () => number | null
 }
 
 export function createPicks(
-  { events, now }: Context, { profile, catalogue, suggestions, feeds, activeSource }: Parts,
+  { events, now }: Context, { profile, catalogue, suggestions, feeds, metadata, activeSource }: Parts,
 ): Picks {
-  // One viewer, one playlist, films or series: what the answers are about.
+  // One viewer, one playlist, films or series: what the answers and cached decks are about.
   const answers = new Map<string, readonly PickAnswer[]>()
+  const decks = new Map<string, { readonly deck: CachedPickDeck; readonly at: number }>()
   const table = (kind: MediaKind) => `${profile.id}/${activeSource()}/${kind}`
+  const deckKey = (kind: MediaKind, from: PickFrom) =>
+    `${table(kind)}/${from.deck === 'GENRE' ? `GENRE:${from.genre}` : from.deck}`
   const tonight = (kind: MediaKind) => (answers.get(table(kind)) ?? []).filter((it) => now() - it.at < EVENING)
+  const clearDecksFor = (kind: MediaKind) => {
+    const prefix = `${table(kind)}/`
+    for (const key of [...decks.keys()]) {
+      if (key.startsWith(prefix)) decks.delete(key)
+    }
+  }
   const say = (kind: MediaKind, all: readonly PickAnswer[]) => {
     answers.set(table(kind), all)
     events.emit('picks')
+  }
+
+  function channelMatchesGenre(channel: Channel, kind: 'VOD' | 'SERIES', genre: string): boolean {
+    const meta = metadata.cached(channel.name, kind)
+    if (meta && meta.genres.some((raw) => normalizeMetadataGenre(raw).includes(genre))) return true
+    return matchesGenreKeyword(channel.group, genre)
   }
 
   /**
@@ -87,6 +144,44 @@ export function createPicks(
   }
 
   return {
+    genres(kind) {
+      if (kind === 'LIVE' || activeSource() === null) return []
+      const counts = new Map<string, number>()
+      const described = metadata.described().filter((it) => it.kind === kind)
+      for (const entry of described) {
+        for (const raw of entry.metadata.genres) {
+          for (const genre of normalizeMetadataGenre(raw.trim())) {
+            if (genre) counts.set(genre, (counts.get(genre) ?? 0) + 1)
+          }
+        }
+      }
+      const detected = new Set<string>()
+      if (described.length < MIN_METADATA_FOR_GENRES) {
+        for (const category of catalogue.catalogue.categories(kind)) {
+          if (category.itemCount <= 0) continue
+          for (const genre of STANDARD_GENRES) {
+            if (!counts.has(genre) && matchesGenreKeyword(category.title, genre)) detected.add(genre)
+          }
+        }
+      }
+      const byCount = [...counts.entries()]
+        .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+        .map(([genre]) => genre)
+      return [...byCount, ...[...detected].sort()]
+    },
+    cachedDeck(kind, from) {
+      const key = deckKey(kind, from)
+      const entry = decks.get(key)
+      if (!entry) return null
+      if (now() - entry.at >= EVENING) {
+        decks.delete(key)
+        return null
+      }
+      return entry.deck
+    },
+    rememberDeck(kind, from, cards, isOver) {
+      decks.set(deckKey(kind, from), { deck: { cards, isOver }, at: now() })
+    },
     async deal(kind, from, except) {
       if (kind === 'LIVE' || activeSource() === null) return []
       // Every one of these goes through the whole catalogue, and the screen has just been opened.
@@ -98,10 +193,10 @@ export function createPicks(
         const own = await suggested(kind, isOpen, dealt)
         if (own) return own
       }
-      const reason: PickReason = from.deck === 'CATEGORY' ? { why: 'FROM_CATEGORY', title: from.title } : { why: 'AT_RANDOM' }
-      const pile = catalogue.catalogue.browse(kind, from.deck === 'CATEGORY' ? from.title : null)
+      const reason: PickReason = from.deck === 'GENRE' ? { why: 'FROM_GENRE', genre: from.genre } : { why: 'AT_RANDOM' }
+      const pile = catalogue.catalogue.browse(kind, null)
       const hand = createHand()
-      for (const channel of shuffled(pile, (it) => isOpen(keyOf(it)))) {
+      for (const channel of shuffled(pile, (it) => isOpen(keyOf(it)) && (from.deck !== 'GENRE' || channelMatchesGenre(it, kind, from.genre)))) {
         hand.add({ channel, reason })
         if (hand.isFull()) break
       }
@@ -120,8 +215,14 @@ export function createPicks(
       if (last) say(kind, said.slice(0, -1))
       return last?.card ?? null
     },
-    forgetRefusals: (kind) => say(kind, tonight(kind).filter((it) => it.isWanted)),
-    startOver: (kind) => say(kind, []),
+    forgetRefusals(kind) {
+      clearDecksFor(kind)
+      say(kind, tonight(kind).filter((it) => it.isWanted))
+    },
+    startOver(kind) {
+      clearDecksFor(kind)
+      say(kind, [])
+    },
     open(held) {
       const isDismissed = suggestions.dismissed()
       return held.filter(({ channel }) => !isDismissed(keyOf(channel)) &&

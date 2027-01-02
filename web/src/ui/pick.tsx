@@ -6,8 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { PickCard, PickFrom, PickReason } from '../core/library'
-import type { Category, TitleMetadata } from '../core/model'
-import { UNGROUPED } from '../core/model'
+import type { TitleMetadata } from '../core/model'
 import { cleanedForDisplay, releaseYearIn } from '../core/titles'
 import { Artwork, useAmbientSink } from './artwork'
 import { BackButton } from './back'
@@ -40,7 +39,7 @@ export function PickScreen({ of }: { of: PickKind }) {
   const deck = useDeck(of)
   const stage = deck.tonight ? 'tonight' : deck.wanted.length >= PICKS_WANTED ? 'three' : 'deck'
   const [isListOpen, setListOpen] = useState(false)
-  /** What the remote goes to once the list of categories has gone from under it. */
+  /** What the remote goes to once the list of genres has gone from under it. */
   const landing = useRef<string | null>(null)
   const closeList = (landOn: string) => {
     landing.current = landOn
@@ -89,10 +88,10 @@ export function PickScreen({ of }: { of: PickKind }) {
             </div>
           )}
       {isListOpen && stage === 'deck' && (
-        <CategoryPanel
+        <GenrePanel
           deck={deck} onClose={() => closeList(ALL)}
-          onChoose={(title) => {
-            deck.drawFrom({ deck: 'CATEGORY', title })
+          onChoose={(genre) => {
+            deck.drawFrom({ deck: 'GENRE', genre })
             // Not the card: it belongs to the hand being cleared away, and the next one is not dealt yet.
             closeList(CHOSEN)
           }}
@@ -108,19 +107,14 @@ const ALL = '.pick-sources .all'
 
 // --- What to draw from -----------------------------------------------------------------------------------------
 
-function categoryLabel(title: string, categories: readonly Category[]): string {
-  // By what this viewer calls it, which is not what the deck is keyed by.
-  return title === UNGROUPED ? t('browse_category_ungrouped') : categories.find((it) => it.title === title)?.displayTitle ?? title
-}
-
-function deckLabel(from: PickFrom, categories: readonly Category[]): string {
-  return from.deck === 'CATEGORY' ? categoryLabel(from.title, categories)
+function deckLabel(from: PickFrom): string {
+  return from.deck === 'GENRE' ? from.genre
     : t(from.deck === 'QUIBLO' ? 'pick_from_quiblo' : 'pick_from_anything')
 }
 
 /** Films or series, and out of what: two lines above the card. */
 function Sources({ deck, onOpenList }: { deck: Deck; onOpenList: () => void }) {
-  const { kind, from, categories } = deck
+  const { kind, from, genres } = deck
   return (
     <div class="pick-head">
       <div class="pick-kinds" data-group>
@@ -136,32 +130,32 @@ function Sources({ deck, onOpenList }: { deck: Deck; onOpenList: () => void }) {
         <Strip>
           {deck.shortcuts.map((it) => (
             <Chip
-              key={it.deck === 'CATEGORY' ? `c-${it.title}` : it.deck} label={deckLabel(it, categories)}
+              key={it.deck === 'GENRE' ? `g-${it.genre}` : it.deck} label={deckLabel(it)}
               selected={isSameDeck(it, from)} onPress={() => deck.drawFrom(it)}
             />
           ))}
-          {categories.length > 0 && <Chip key="all" class="all" label={t('pick_all_categories')} selected={false} onPress={onOpenList} />}
+          {genres.length > 0 && <Chip key="all" class="all" label={t('pick_all_genres')} selected={false} onPress={onOpenList} />}
         </Strip>
       </div>
     </div>
   )
 }
 
-const CATEGORY_ROW = 58
+const GENRE_ROW = 58
 
-/** Every category, down the left of the screen, over a deck that waits. A layer: the remote cannot leave it. */
-function CategoryPanel({ deck, onChoose, onClose }: { deck: Deck; onChoose: (title: string) => void; onClose: () => void }) {
-  const { categories, from } = deck
-  const [opening] = useState(() => (from.deck === 'CATEGORY' ? from.title : categories[0]?.title ?? null))
-  const sections = useMemo<Section[]>(() => categories.map(({ title }) => ({
-    key: title,
-    height: CATEGORY_ROW,
-    render: () => <FocusRow onPress={() => onChoose(title)}><span dir="auto">{categoryLabel(title, categories)}</span></FocusRow>,
-  })), [categories.length])
+/** Every genre, down the left of the screen, over a deck that waits. A layer: the remote cannot leave it. */
+function GenrePanel({ deck, onChoose, onClose }: { deck: Deck; onChoose: (genre: string) => void; onClose: () => void }) {
+  const { genres, from } = deck
+  const [opening] = useState(() => (from.deck === 'GENRE' ? from.genre : genres[0] ?? null))
+  const sections = useMemo<Section[]>(() => genres.map((genre) => ({
+    key: genre,
+    height: GENRE_ROW,
+    render: () => <FocusRow onPress={() => onChoose(genre)}><span dir="auto">{genre}</span></FocusRow>,
+  })), [genres.length])
   return (
-    <div class="pick-panel" data-layer role="dialog" aria-label={t('pick_categories')} onClick={onClose}>
+    <div class="pick-panel" data-layer role="dialog" aria-label={t('pick_genres')} onClick={onClose}>
       <div onClick={(event) => event.stopPropagation()}>
-        <h2>{t('pick_categories')}</h2>
+        <h2>{t('pick_genres')}</h2>
         <Column sections={sections} landOn={opening} />
       </div>
     </div>
@@ -220,7 +214,7 @@ function Cards({ deck, top }: { deck: Deck; top: PickCard }) {
   return (
     <div class="pick-table">
       <div class="pick-row">
-        <div class="pick-words"><About card={top} categories={deck.categories} /></div>
+        <div class="pick-words"><About card={top} /></div>
         <div
           ref={place} data-f data-first tabIndex={-1} class="pick-hand" role="button"
           aria-label={cleanedForDisplay(top.channel.name)} onClick={watch}
@@ -250,7 +244,7 @@ function Cards({ deck, top }: { deck: Deck; top: PickCard }) {
         <KeyHint icon="arrowRight" label={t('pick_yes')} onPress={acts.right} />
         <KeyHint label={t('pick_watch_now')} onPress={watch} />
         <KeyHint icon="arrowDown" label={t('pick_undo')} onPress={undo} isOff={!canUndo} />
-        <KeyHint icon="arrowUp" label={t('tv_pick_categories')} onPress={choose} />
+        <KeyHint icon="arrowUp" label={t('tv_pick_genres')} onPress={choose} />
       </div>
     </div>
   )
@@ -271,22 +265,22 @@ function Cover({ card: { channel } }: { card: PickCard }) {
   return <Artwork urls={[channel.logoUrl, metadata?.posterUrl]} />
 }
 
-function reasonLabel(reason: PickReason, categories: readonly Category[]): string {
+function reasonLabel(reason: PickReason): string {
   switch (reason.why) {
     case 'BECAUSE_OF': return t('tv_because_you_watched', reason.title)
     case 'POPULAR': return t('pick_reason_popular')
     case 'DIFFERENT': return t('pick_reason_different')
     case 'AT_RANDOM': return t('pick_reason_random')
-    case 'FROM_CATEGORY': return t('pick_reason_category', categoryLabel(reason.title, categories))
+    case 'FROM_GENRE': return t('pick_reason_genre', reason.genre)
   }
 }
 
 /** Why this one, what it is, and what it is about. */
-function About({ card, categories }: { card: PickCard; categories: readonly Category[] }) {
+function About({ card }: { card: PickCard }) {
   return (
     <>
       {/* The one card that is not there because of them says so in the accent, or it reads as a mistake. */}
-      <p class={`reason ${card.reason.why === 'DIFFERENT' ? 'different' : ''}`} dir="auto">{reasonLabel(card.reason, categories)}</p>
+      <p class={`reason ${card.reason.why === 'DIFFERENT' ? 'different' : ''}`} dir="auto">{reasonLabel(card.reason)}</p>
       <PickFacts card={card} />
     </>
   )

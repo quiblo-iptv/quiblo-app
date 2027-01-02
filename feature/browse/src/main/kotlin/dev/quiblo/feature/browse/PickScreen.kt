@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +81,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import dev.quiblo.core.common.cleanedForDisplay
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
@@ -116,6 +119,15 @@ internal fun PickContent(state: PickUiState, actions: PickActions, modifier: Mod
     val ambientSink = LocalAmbientArtwork.current
     val artwork = shown?.let(state::posterOf)
     LaunchedEffect(artwork) { ambientSink(artwork) }
+
+    val context = LocalContext.current
+    val upcomingPosters = state.cards.drop(1).take(POSTER_PREFETCH_COUNT).mapNotNull(state::posterOf)
+    LaunchedEffect(upcomingPosters) {
+        val loader = SingletonImageLoader.get(context)
+        upcomingPosters.forEach { url ->
+            loader.enqueue(ImageRequest.Builder(context).data(url).build())
+        }
+    }
 
     BackHandler(enabled = state.stage != PickStage.DECK) { actions.goBackFrom(state.stage) }
 
@@ -227,7 +239,7 @@ private fun TopRow(state: PickUiState, actions: PickActions, hasTray: Boolean) {
     }
 }
 
-/** What the deck is drawn from, and the way to every category there is. */
+/** What the deck is drawn from, and the way to every genre available. */
 @Composable
 private fun Sources(state: PickUiState, onDrawFrom: (PickFrom) -> Unit) {
     var isListOpen by rememberSaveable { mutableStateOf(false) }
@@ -241,15 +253,15 @@ private fun Sources(state: PickUiState, onDrawFrom: (PickFrom) -> Unit) {
     ) {
         state.shortcuts.forEach { from ->
             Pill(
-                label = from.label(state.categories),
+                label = from.label(),
                 isSelected = from == state.from,
                 onClick = { onDrawFrom(from) },
                 modifier = Modifier.widthIn(max = CHIP_MAX_WIDTH),
             )
         }
-        if (state.categories.isNotEmpty()) {
+        if (state.genres.isNotEmpty()) {
             Pill(
-                label = stringResource(R.string.pick_all_categories),
+                label = stringResource(R.string.pick_all_genres),
                 isSelected = false,
                 onClick = { isListOpen = true },
             )
@@ -257,16 +269,12 @@ private fun Sources(state: PickUiState, onDrawFrom: (PickFrom) -> Unit) {
     }
 
     if (isListOpen) {
-        CategoryPickerSheet(
-            categories = state.categories,
-            selectedCategory = (state.from as? PickFrom.OneCategory)?.title,
-            onSelectCategory = { title ->
-                onDrawFrom(title?.let(PickFrom::OneCategory) ?: PickFrom.Anything)
-            },
+        GenrePickerSheet(
+            genres = state.genres,
+            selectedGenre = (state.from as? PickFrom.OneGenre)?.genre,
+            onSelectGenre = { genre -> onDrawFrom(PickFrom.OneGenre(genre)) },
             onDismiss = { isListOpen = false },
-            title = stringResource(R.string.pick_categories),
-            // "All" is a deck of its own here, and the chips call it something else.
-            hasAll = false,
+            title = stringResource(R.string.pick_genres),
         )
     }
 }
@@ -338,7 +346,7 @@ private fun AboutCard(card: PickCard, state: PickUiState) {
         }
         FactsLine(card, state)
         Text(
-            text = card.reason.label(state.categories),
+            text = card.reason.label(),
             style = MaterialTheme.typography.bodyMedium,
             // The one card that is not there because of them says so in the accent, or it reads as a mistake.
             color = if (card.reason == PickReason.SomethingDifferent) {
@@ -496,6 +504,7 @@ private fun Slots(state: PickUiState, slotWidth: Dp) {
 /** A title as it is drawn, without what the provider wrote around it. */
 val PickCard.title: String get() = channel.name.cleanedForDisplay()
 
+private const val POSTER_PREFETCH_COUNT = 3
 private val EDGE = 16.dp
 private val CHIP_MAX_WIDTH = 220.dp
 

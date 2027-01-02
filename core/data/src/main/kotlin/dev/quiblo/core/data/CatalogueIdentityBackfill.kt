@@ -20,6 +20,7 @@ package dev.quiblo.core.data
 
 import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
 import dev.quiblo.core.common.scriptMask
+import dev.quiblo.core.database.TransactionRunner
 import dev.quiblo.core.database.dao.ChannelDao
 import dev.quiblo.source.tmdb.titleIdentity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,9 +33,10 @@ import kotlinx.coroutines.withContext
  * Fills in the cleaned identity and script mask of rows written before schema 19.
  *
  * `MIGRATION_18_19` adds the three columns and reads nothing, because a migration runs on the
- * first access to the database with every screen waiting behind it, and cleaning sixty-seven
- * thousand titles there is ten to twenty seconds of a television frozen on its own splash. This
- * does the same work afterwards, in batches, off the main thread, while the app is usable.
+ * first access to the database with every screen waiting behind it. This runs on the splash
+ * screen before browse screens open, committing each batch in a single transaction so sixty-seven
+ * thousand rows finish in a few seconds instead of tens of thousands of individual disk syncs
+ * contending with live queries.
  *
  * **Nothing depends on it having finished.** A row still carrying [SCRIPT_MASK_UNKNOWN] is
  * filtered in Kotlin by exactly the code that filtered every row before this column existed, so a
@@ -56,31 +58,46 @@ class CatalogueIdentityBackfill(
      * occupy threads sized for blocking with something that never blocks.
      */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val transactions: TransactionRunner = TransactionRunner.Direct,
 ) {
 
     /**
      * Fills every waiting row, a batch at a time, and returns how many it wrote.
      *
-     * Cancellable at every batch boundary and at every row: the caller is an application scope,
-     * and a backfill that ignored cancellation would keep a television's processor busy after the
-     * app had gone. Interrupting it costs nothing — the rows it did not reach keep the value that
-     * means "not computed", which is the same state it started in.
+     * Each batch is computed in memory and committed in one transaction — one fsync and one
+     * Room invalidation per [BATCH_SIZE] rows instead of one per row.
      */
-    suspend fun run(): Int = withContext(dispatcher) {
-        var written = 0
+    suspend fun run(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Int = withContext(dispatcher) {
         var batch = channelDao.titlesWithoutIdentity(SCRIPT_MASK_UNKNOWN, BATCH_SIZE)
+        if (batch.isEmpty()) return@withContext 0
+
+        val total = channelDao.countWithoutIdentity(SCRIPT_MASK_UNKNOWN).coerceAtLeast(batch.size)
+        var written = 0
+        onProgress(0, total)
+
         while (batch.isNotEmpty()) {
-            batch.forEach { row ->
+            val updates = batch.map { row ->
                 currentCoroutineContext().ensureActive()
                 val identity = row.name.titleIdentity()
-                channelDao.setIdentity(
+                IdentityUpdate(
                     id = row.id,
                     searchTitle = identity.searchTitle,
                     identityYear = identity.year,
                     scriptMask = row.name.scriptMask(),
                 )
-                written++
             }
+            transactions.inTransaction {
+                updates.forEach { update ->
+                    channelDao.setIdentity(
+                        id = update.id,
+                        searchTitle = update.searchTitle,
+                        identityYear = update.identityYear,
+                        scriptMask = update.scriptMask,
+                    )
+                }
+            }
+            written += updates.size
+            onProgress(written.coerceAtMost(total), total)
             batch = channelDao.titlesWithoutIdentity(SCRIPT_MASK_UNKNOWN, BATCH_SIZE)
         }
         written
@@ -89,13 +106,20 @@ class CatalogueIdentityBackfill(
     /** Whether anything is still waiting. Used by tests and by nothing on a hot path. */
     suspend fun remaining(): Int = channelDao.countWithoutIdentity(SCRIPT_MASK_UNKNOWN)
 
+    private data class IdentityUpdate(
+        val id: Long,
+        val searchTitle: String,
+        val identityYear: Int,
+        val scriptMask: Int,
+    )
+
     private companion object {
         /**
-         * How many rows are cleaned between cancellation checks and database round trips.
+         * How many rows are cleaned between cancellation checks and database transactions.
          *
          * Five hundred is a few milliseconds of work and a few hundred kilobytes of strings —
          * small enough that cancelling is prompt and that nothing here ever holds a catalogue in
-         * memory, large enough that the query itself is not the cost.
+         * memory, large enough that transaction overhead vanishes.
          */
         const val BATCH_SIZE = 500
     }

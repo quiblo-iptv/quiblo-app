@@ -72,10 +72,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quiblo.core.data.AppStartup
 import dev.quiblo.core.data.CatalogueWarmup
 import dev.quiblo.core.data.LaunchSync
 import dev.quiblo.core.data.PlayerSettingsRepository
 import dev.quiblo.core.data.ProfileRepository
+import dev.quiblo.core.data.SourceSyncPhase
+import dev.quiblo.core.data.StartupState
 import dev.quiblo.core.datastore.ConsentStore
 import dev.quiblo.core.model.Channel
 import dev.quiblo.core.model.MediaKind
@@ -155,43 +158,14 @@ fun TvApp(
     // replays on one is five seconds in front of an app the viewer is already inside.
     var showSplash by rememberSaveable { mutableStateOf(initialShowSplash) }
 
-    /*
-     * The splash spends its seconds reading the catalogue (`030` #5).
-     *
-     * Nothing here draws the result. What it buys is that the indexes the first browse screen
-     * walks are in SQLite's page cache by the time that screen asks, on a television whose storage
-     * is the slowest part of it — see `CatalogueWarmup`. The splash then leaves as soon as that is
-     * done rather than at a fixed five seconds, bounded on both sides by the screen itself.
-     */
-    val warmup: CatalogueWarmup = koinInject()
-    var warm by remember { mutableStateOf(false) }
-
-    /*
-     * And asking every provider what is new, which is the other thing those seconds are for.
-     *
-     * The catalogue used to be as old as the last scheduled sync — up to four days — so an episode
-     * published this morning was not there this evening. Now every launch that shows the splash
-     * asks; see `LaunchSync`. A launch that does not show it is an activity being recreated, which
-     * is not somebody opening the app, so it asks nothing and waits for nothing.
-     *
-     * Alongside the warm-up rather than before it: one is the network and the other is the disk.
-     * The splash holds for both and gives up at its own ceiling, and a sync that outlasts it
-     * carries on behind the app — the screens are database flows, so what it finds arrives.
-     */
-    val launchSync: LaunchSync = koinInject()
     // Before anything loads: a playlist in the viewer's own home has a question to be asked first.
     AskForHomeNetwork()
-    var asked by remember { mutableStateOf(!showSplash) }
+
+    val appStartup: AppStartup = koinInject()
+    val startupState by appStartup.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
-        if (!asked) {
-            launch {
-                launchSync.check()
-                asked = true
-            }
-        }
-        warmup.warm()
-        warm = true
+        if (showSplash) appStartup.ensureSplashReady()
     }
 
     // The splash flies into the app rather than fading to it, so the app is composed underneath
@@ -201,7 +175,9 @@ fun TvApp(
         splash = { reveal ->
             TvSplashScreen(
                 versionName = BuildConfig.VERSION_NAME,
-                isReady = warm && asked,
+                isReady = startupState.isReady,
+                isCriticalWorkDone = startupState.isCriticalWorkDone,
+                statusText = tvStartupStatusText(startupState),
                 onPrepareReveal = reveal.onPrepare,
                 onRevealStart = reveal.onStart,
                 onSplashComplete = { showSplash = false },
@@ -212,6 +188,18 @@ fun TvApp(
             TvConsentGate { TvAppBehindConsent(onExit = onExit) }
         }
     }
+}
+
+@Composable
+private fun tvStartupStatusText(state: StartupState): String? = when (state) {
+    StartupState.MigratingDatabase -> stringResource(R.string.tv_splash_migrating)
+    is StartupState.IndexingCatalogue -> stringResource(R.string.tv_splash_indexing, state.done, state.total)
+    is StartupState.PreparingLibrary -> when (val phase = state.syncPhase) {
+        is SourceSyncPhase.Fetching -> stringResource(R.string.tv_splash_fetching, phase.sourceName)
+        is SourceSyncPhase.Merging -> stringResource(R.string.tv_splash_merging, phase.itemCount, phase.sourceName)
+        null -> stringResource(R.string.tv_splash_preparing)
+    }
+    StartupState.Ready -> null
 }
 
 /**

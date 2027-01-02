@@ -152,19 +152,28 @@ class WatchedRepository(
         sourceId: Long,
         records: List<WatchedTitleRecord>,
     ): List<WatchedChannel> {
-        val (own, elsewhere) = records.partition { it.sourceId == sourceId }
-        val byKey = own.map { it.stableKey }.chunked(KEYS_PER_QUERY)
+        val vodRecords = records.filter { it.kind != MediaKind.LIVE }
+        val ownKeys = vodRecords.filter { it.sourceId == sourceId }.map { it.stableKey }.distinct()
+        val byKey = ownKeys.chunked(KEYS_PER_QUERY)
             .flatMap { channelDao.findAllByStableKeys(profileId, sourceId, it) }
             .associate { it.channel.stableKey to it.channel.toDomain(isFavorite = it.isFavorite) }
-        val byName = elsewhere.groupBy { it.kind }.flatMap { (kind, titles) ->
-            titles.map { it.key.name }.distinct().chunked(KEYS_PER_QUERY)
-                .flatMap { channelDao.findAllBySearchTitles(profileId, sourceId, kind.name, it) }
-        }.map { it.channel.toDomain(isFavorite = it.isFavorite) }
-            // The first listing of a name, which is the one the merged catalogue shows.
-            .asReversed().associateBy { titleKeyOf(it.kind, it.name) }
 
-        return records.mapNotNull { record ->
-            val channel = if (record.sourceId == sourceId) byKey[record.stableKey] else byName[record.key]
+        // Resolve both cross-source records AND any same-source record whose provider key changed
+        // on refresh, matching by cleaned name and year-tolerant mayBe().
+        val unresolved = vodRecords.filter { it.sourceId != sourceId || it.stableKey !in byKey }
+        val byName = unresolved.groupBy { it.kind }.flatMap { (kind, titles) ->
+            titles.map { it.key.name }.filter { it.isNotBlank() }.distinct().chunked(KEYS_PER_QUERY)
+                .flatMap { channelDao.findAllBySearchTitles(profileId, sourceId, kind.name, it) }
+        }.map { row ->
+            val domain = row.channel.toDomain(isFavorite = row.isFavorite)
+            domain to titleKeyOf(domain.kind, domain.name)
+        }.groupBy { (_, key) -> key.kind to key.name }
+
+        return vodRecords.mapNotNull { record ->
+            val channel = (if (record.sourceId == sourceId) byKey[record.stableKey] else null)
+                ?: byName[record.key.kind to record.key.name]
+                    ?.firstOrNull { (_, candidateKey) -> candidateKey.mayBe(record.key) }
+                    ?.first
             channel?.let { WatchedChannel(it, record.watchedAtEpochMillis) }
         }.distinctBy { titleKeyOf(it.channel.kind, it.channel.name) }
     }
@@ -198,13 +207,21 @@ class WatchedRepository(
      * Every listing of the title and not only this one: the eye was lit because one of them was marked, and
      * putting it out has to put it out.
      *
+     * Reads directly from `watched_titles` without joining `channels` or spinning up a Room Flow,
+     * so toggling watched responds immediately even on large catalogues.
+     *
      * @return what was taken, which is nothing when it was not marked.
      */
     suspend fun remove(channel: Channel): List<WatchedTitleRecord> {
+        val profileId = profiles.activeProfileId
         val key = titleKeyOf(channel.kind, channel.name)
-        return all().records
-            .filter { (it.sourceId == channel.sourceId && it.stableKey == channel.stableKey) || it.key == key }
-            .onEach { dao.delete(profiles.activeProfileId, it.sourceId, it.stableKey) }
+        return dao.allForProfile(profileId)
+            .mapNotNull { it.toRecordOrNull() }
+            .filter {
+                (it.sourceId == channel.sourceId && it.stableKey == channel.stableKey) ||
+                    it.key.mayBe(key)
+            }
+            .onEach { dao.delete(profileId, it.sourceId, it.stableKey) }
     }
 
     @Suppress("LongParameterList")
@@ -231,16 +248,19 @@ class WatchedRepository(
         )
     }
 
-    private fun WatchedTitleRow.toRecordOrNull(): WatchedTitleRecord? {
-        val kind = runCatching { MediaKind.valueOf(title.kind) }.getOrNull() ?: return null
+    private fun WatchedTitleRow.toRecordOrNull(): WatchedTitleRecord? =
+        title.toRecordOrNull(changedAtEpochMillis)
+
+    private fun WatchedTitleEntity.toRecordOrNull(changedAt: Long? = null): WatchedTitleRecord? {
+        val kind = runCatching { MediaKind.valueOf(kind) }.getOrNull() ?: return null
         return WatchedTitleRecord(
-            sourceId = title.sourceId,
-            stableKey = title.stableKey,
+            sourceId = sourceId,
+            stableKey = stableKey,
             kind = kind,
-            title = title.title,
-            artworkUrl = title.artworkUrl,
-            watchedAtEpochMillis = title.watchedAtEpochMillis,
-            changedAtEpochMillis = changedAtEpochMillis,
+            title = title,
+            artworkUrl = artworkUrl,
+            watchedAtEpochMillis = watchedAtEpochMillis,
+            changedAtEpochMillis = changedAt,
         )
     }
 

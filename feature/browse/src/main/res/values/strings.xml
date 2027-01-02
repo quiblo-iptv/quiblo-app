@@ -114,8 +114,8 @@
     <string name="pick_random_series">Random series</string>
     <string name="pick_from_quiblo">Quiblo suggests</string>
     <string name="pick_from_anything">Anything</string>
-    <string name="pick_all_categories">All categories…</string>
-    <string name="pick_categories">Draw from a category</string>
+    <string name="pick_all_genres">All genres…</string>
+    <string name="pick_genres">Draw from a genre</string>
     <string name="pick_yes">I’d watch it</string>
     <string name="pick_no">Not now</string>
     <string name="pick_watch_now">Watch now</string>
@@ -129,7 +129,7 @@
     <string name="pick_reason_popular">Popular right now</string>
     <string name="pick_reason_different">Something different</string>
     <string name="pick_reason_random">Drawn at random</string>
-    <string name="pick_reason_category">From %1$s</string>
+    <string name="pick_reason_genre">From %1$s</string>
     <string name="pick_three_title">Three you’d watch</string>
     <string name="pick_three_body">Tap one, or leave the last word to Quiblo.</string>
     <!-- The same, for a remote. -->

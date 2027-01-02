@@ -23,6 +23,10 @@
 package dev.quiblo.designsystem
 
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -54,7 +58,9 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -477,3 +483,46 @@ private const val SETTLE_MILLIS = 180L
 
 /** Four times what the sampler reads, and a quarter of the bytes the first version decoded. */
 private const val AMBIENT_THUMB = 24
+
+/** Stronger than catalogue artwork so the glow is clearly visible on letterbox and pillarbox bars. */
+const val PLAYER_AMBIENT_ALPHA = 0.34f
+
+/** How often the video surface is sampled for ambient light behind the bars. */
+const val PLAYER_AMBIENT_SAMPLE_MILLIS = 1_000L
+
+/** Slow YouTube-style crossfade so the bars drift smoothly with the scene instead of flickering on cuts. */
+const val PLAYER_AMBIENT_CROSSFADE_MILLIS = 2_500
+
+private const val SURFACE_AMBIENT_WIDTH = 32
+private const val SURFACE_AMBIENT_HEIGHT = 18
+
+/**
+ * Samples one tiny frame off [view] via [PixelCopy] and extracts ambient bar colours, or returns null
+ * when the surface is unavailable or protected.
+ */
+suspend fun sampleSurfaceAmbient(
+    view: SurfaceView,
+    alpha: Float = PLAYER_AMBIENT_ALPHA,
+): AmbientColours? = suspendCancellableCoroutine { continuation ->
+    if (!view.holder.surface.isValid || view.width <= 0 || view.height <= 0) {
+        continuation.resume(null)
+        return@suspendCancellableCoroutine
+    }
+
+    val frame = Bitmap.createBitmap(SURFACE_AMBIENT_WIDTH, SURFACE_AMBIENT_HEIGHT, Bitmap.Config.ARGB_8888)
+    runCatching {
+        PixelCopy.request(
+            view,
+            frame,
+            { result ->
+                val colours = if (result == PixelCopy.SUCCESS) ambientFrom(frame, alpha) else null
+                frame.recycle()
+                if (continuation.isActive) continuation.resume(colours)
+            },
+            Handler(Looper.getMainLooper()),
+        )
+    }.onFailure {
+        frame.recycle()
+        if (continuation.isActive) continuation.resume(null)
+    }
+}

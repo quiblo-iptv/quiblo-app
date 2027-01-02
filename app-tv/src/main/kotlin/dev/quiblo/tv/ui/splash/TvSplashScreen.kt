@@ -40,6 +40,10 @@ fun TvSplashScreen(
     durationMillis: Long = TV_SPLASH_DURATION_MILLIS,
     /** See [QuibloSplashScreen]: whether the catalogue behind this is warm enough to draw. */
     isReady: Boolean = true,
+    /** See [QuibloSplashScreen]: whether local database migration and indexing have finished. */
+    isCriticalWorkDone: Boolean = true,
+    /** Short status line shown beneath the mark while startup work is running. */
+    statusText: String? = null,
     playSound: Boolean = true,
     /** See [QuibloSplashScreen]. Wired to `QuibloSplashHost` by `TvApp`. */
     onPrepareReveal: () -> Unit = {},
@@ -54,6 +58,8 @@ fun TvSplashScreen(
         logoTitleSpacing = TV_LOGO_TITLE_SPACING,
         durationMillis = durationMillis,
         isReady = isReady,
+        isCriticalWorkDone = isCriticalWorkDone,
+        statusText = statusText,
         minDurationMillis = TV_SPLASH_MIN_DURATION_MILLIS.coerceAtMost(durationMillis),
         insetForSystemBars = false,
         playSound = playSound,

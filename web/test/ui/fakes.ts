@@ -175,6 +175,7 @@ export function fakeLibrary(overrides: Deep<Library> = {}, held: Held = {}): Lib
       list: () => [], at: () => null, toggle: async (channel) => ({ channel, removed: [] }), undo: nothing, ...overrides.seen,
     },
     picks: {
+      genres: () => [], cachedDeck: () => null, rememberDeck: () => {},
       deal: async () => [], answers: () => [], wanted: () => [], answer: () => {}, takeBack: () => null, forgetRefusals: () => {},
       startOver: () => {}, open: (cards) => cards, ...overrides.picks,
     },

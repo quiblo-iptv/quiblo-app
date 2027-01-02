@@ -30,11 +30,12 @@ describe('a deck', () => {
     expect(cardNames(await deal(made, ANYTHING, [], 'SERIES'))).toEqual(['Delta'])
   })
 
-  it('can be one category, and says so', async () => {
-    const made = await watching(listed('VOD', [{ name: 'Alpha', shelf: 'Drama' }, { name: 'Bravo', shelf: 'Comedy' }]))
-    const from: PickFrom = { deck: 'CATEGORY', title: 'Comedy' }
-    expect(await deal(made, from)).toEqual([{ channel: named(made.library, 'Bravo'), reason: { why: 'FROM_CATEGORY', title: 'Comedy' } }])
-    await made.library.catalogue.hideCategory('VOD', 'Comedy', true)
+  it('can be one genre, and says so', async () => {
+    const made = await watching(listed('VOD', [{ name: 'Alpha', shelf: 'EN | Drama Films' }, { name: 'Bravo', shelf: 'UK - Comedy' }]))
+    expect(made.library.picks.genres('VOD')).toEqual(['Comedy', 'Drama'])
+    const from: PickFrom = { deck: 'GENRE', genre: 'Comedy' }
+    expect(await deal(made, from)).toEqual([{ channel: named(made.library, 'Bravo'), reason: { why: 'FROM_GENRE', genre: 'Comedy' } }])
+    await made.library.catalogue.hideCategory('VOD', 'UK - Comedy', true)
     expect(await deal(made, from)).toEqual([])
   })
 

@@ -31,7 +31,6 @@ import dev.quiblo.core.common.releaseYear
 import dev.quiblo.core.data.PickCard
 import dev.quiblo.core.data.PickFrom
 import dev.quiblo.core.data.PickReason
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.TitleMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -40,30 +39,21 @@ import kotlin.random.Random
 
 /** What a deck is called on the chip that draws it. */
 @Composable
-fun PickFrom.label(categories: List<Category>): String = when (this) {
+fun PickFrom.label(): String = when (this) {
     PickFrom.Quiblo -> stringResource(R.string.pick_from_quiblo)
     PickFrom.Anything -> stringResource(R.string.pick_from_anything)
-    is PickFrom.OneCategory -> categoryLabel(title, categories)
+    is PickFrom.OneGenre -> genre
 }
 
 /** Why this card, in the words of whoever put it there. */
 @Composable
-fun PickReason.label(categories: List<Category>): String = when (this) {
+fun PickReason.label(): String = when (this) {
     is PickReason.BecauseOf -> stringResource(R.string.home_because_you_watched, title)
     PickReason.PopularNow -> stringResource(R.string.pick_reason_popular)
     PickReason.SomethingDifferent -> stringResource(R.string.pick_reason_different)
     PickReason.AtRandom -> stringResource(R.string.pick_reason_random)
-    is PickReason.FromCategory -> stringResource(R.string.pick_reason_category, categoryLabel(title, categories))
+    is PickReason.FromGenre -> stringResource(R.string.pick_reason_genre, genre)
 }
-
-/** A category by what this viewer calls it, which is not what the deck is keyed by. */
-@Composable
-private fun categoryLabel(title: String, categories: List<Category>): String =
-    if (title == Category.UNGROUPED_TITLE) {
-        stringResource(R.string.browse_category_ungrouped)
-    } else {
-        categories.firstOrNull { it.title == title }?.displayTitle ?: title
-    }
 
 /** The year, what sort of thing it is, and how long: whatever of it is known, on one line. */
 @Composable

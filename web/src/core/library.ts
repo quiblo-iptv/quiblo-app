@@ -206,9 +206,9 @@ export interface Titles {
   setOpinion(title: string, kind: MediaKind, opinion: Opinion): Promise<void>
 }
 
-/** What a deck is drawn from (FEAT-055). A category goes by the provider's own name for it. */
+/** What a deck is drawn from (FEAT-055). Genres are movie/series genres (e.g. Horror, Action, Comedy). */
 export type PickFrom =
-  | { readonly deck: 'QUIBLO' } | { readonly deck: 'ANYTHING' } | { readonly deck: 'CATEGORY'; readonly title: string }
+  | { readonly deck: 'QUIBLO' } | { readonly deck: 'ANYTHING' } | { readonly deck: 'GENRE'; readonly genre: string }
 
 /** Why a card is on the table. Always something the app can stand behind, since it is said out loud. */
 export type PickReason =
@@ -217,7 +217,7 @@ export type PickReason =
   /** Put among the suggestions on purpose, because it is not one. */
   | { readonly why: 'DIFFERENT' }
   | { readonly why: 'AT_RANDOM' }
-  | { readonly why: 'FROM_CATEGORY'; readonly title: string }
+  | { readonly why: 'FROM_GENRE'; readonly genre: string }
 
 export interface PickCard {
   readonly channel: Channel
@@ -231,8 +231,19 @@ export interface PickAnswer {
   readonly at: number
 }
 
+export interface CachedPickDeck {
+  readonly cards: readonly PickCard[]
+  readonly isOver: boolean
+}
+
 /** Something to watch, one title at a time (FEAT-055). Everything here is about the active source and this evening. */
 export interface Picks {
+  /** Available movie or series genres for [kind], ordered by frequency. */
+  genres(kind: MediaKind): readonly string[]
+  /** Cached evening deck for [kind] and [from], or null when not yet dealt. */
+  cachedDeck(kind: MediaKind, from: PickFrom): CachedPickDeck | null
+  /** Remembers the current deck in memory so returning to Pick for me skips re-dealing. */
+  rememberDeck(kind: MediaKind, from: PickFrom, cards: readonly PickCard[], isOver: boolean): void
   /** The next cards, or none when there are no more. [except] is what was dealt already. */
   deal(kind: MediaKind, from: PickFrom, except: readonly PickCard[]): Promise<readonly PickCard[]>
   /** What has been said tonight, in the order it was said. */

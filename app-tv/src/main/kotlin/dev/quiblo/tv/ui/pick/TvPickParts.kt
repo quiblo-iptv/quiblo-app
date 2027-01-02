@@ -73,7 +73,7 @@ import dev.quiblo.feature.browse.R as BrowseR
 internal fun TvAboutCard(card: PickCard, state: PickUiState, modifier: Modifier = Modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         Text(
-            text = card.reason.label(state.categories),
+            text = card.reason.label(),
             // The one card that is not there because of them says so in the accent, or it reads as a mistake.
             color = if (card.reason == PickReason.SomethingDifferent) {
                 MaterialTheme.colorScheme.primary
@@ -221,7 +221,7 @@ internal fun TvPickKeys(hands: Hands, canUndo: Boolean) {
             onTap = hands.onUndo,
             modifier = Modifier.alpha(if (canUndo) 1f else DIMMED),
         )
-        KeyHint(Icons.Filled.ArrowDropUp, stringResource(R.string.tv_pick_categories), hands.onUp)
+        KeyHint(Icons.Filled.ArrowDropUp, stringResource(R.string.tv_pick_genres), hands.onUp)
     }
 }
 

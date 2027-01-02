@@ -168,8 +168,9 @@ class RecommendationRepositoryTest {
         coEvery { titleMetadataDao.allFactRows() } returns
             learned().map { factRow(it.title.lowercase(), "Animation", kind = MediaKind.SERIES) } +
             factRow("naruto", "Animation", kind = MediaKind.SERIES) + factRow("a film", "Animation")
-        coEvery { channelDao.titlesForMetadata(SOURCE_ID, includeHidden = false, profileId = any()) } returns listOf(
-            ChannelTitle(id = 1L, name = "Naruto", kind = MediaKind.SERIES.name),
+        coEvery {
+            channelDao.titlesForMetadataByKind(SOURCE_ID, MediaKind.VOD.name, includeHidden = false, profileId = any())
+        } returns listOf(
             ChannelTitle(id = 2L, name = "A Film", kind = MediaKind.VOD.name),
         )
 

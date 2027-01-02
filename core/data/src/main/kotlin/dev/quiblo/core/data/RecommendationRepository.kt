@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.TimeZone
+import kotlin.random.Random
 
 /**
  * The "You May Like" row: what to suggest, and why.
@@ -78,13 +79,16 @@ class RecommendationRepository(
      * @param kind only films or only series, or both when null.
      * @param perSeed how many each of their own titles may propose. Four for a row; more for a deck.
      * @param except titles already put in front of them, for a deck that wants the ones after those.
+     * @param random when non-null, samples weighted-randomly among strong matches for Pick for me variety.
      */
+    @Suppress("LongParameterList")
     suspend fun suggestions(
         sourceId: Long,
         limit: Int = Recommender.DEFAULT_LIMIT,
         kind: MediaKind? = null,
         perSeed: Int = Recommender.PER_SEED,
         except: List<TitleKey> = emptyList(),
+        random: Random? = null,
     ): List<Suggestion> {
         val said = whatWasSaid(sourceId)
         // Two ways there is nothing honest to say: this profile has said nothing about anything,
@@ -99,11 +103,20 @@ class RecommendationRepository(
         // answered where these ids become rows — `ChannelRepository.channelsByIds`, BUG-031.
         // This viewer's hiding, because these are this viewer's suggestions: a shelf somebody
         // has hidden is a shelf they have said they do not want suggested.
-        val titles = channelDao.titlesForMetadata(
-            sourceId = sourceId,
-            includeHidden = false,
-            profileId = profiles.activeProfileId,
-        )
+        val titles = if (kind == null) {
+            channelDao.titlesForMetadata(
+                sourceId = sourceId,
+                includeHidden = false,
+                profileId = profiles.activeProfileId,
+            )
+        } else {
+            channelDao.titlesForMetadataByKind(
+                sourceId = sourceId,
+                kind = kind.name,
+                includeHidden = false,
+                profileId = profiles.activeProfileId,
+            )
+        }
         val signals = PlaySignals(
             plays = watchEvents.playsByStableKey(sourceId),
             hours = watchEvents.usualHourByStableKey(sourceId),
@@ -112,15 +125,38 @@ class RecommendationRepository(
 
         return withContext(matchDispatcher) {
             val facts = KnownFacts(factRows)
-            val candidates = titles.mapNotNull { it.toCandidateOrNull(facts) }
+            // Deduplicate multi-quality copies (SD/HD/FHD/4K) before scoring so we never score the
+            // same film four times over on a 60k catalogue.
+            val seenKeys = HashSet<TitleKey>(titles.size)
+            val candidates = ArrayList<CandidateTitle>(titles.size)
+            val shelves = HashMap<Pair<MediaKind, String>, String?>(titles.size)
+            for (title in titles) {
+                val mediaKind = title.kind.toMediaKindOrNull()
+                if (mediaKind != null && (kind == null || mediaKind == kind)) {
+                    val key = title.key(mediaKind)
+                    val shelf = title.groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE }
+                    shelves.putIfAbsent(mediaKind to key.name, shelf)
+                    if (seenKeys.add(key)) {
+                        candidates += CandidateTitle(
+                            channelId = title.id,
+                            kind = mediaKind,
+                            title = key.name,
+                            facts = facts.of(key),
+                            year = key.year,
+                            category = shelf,
+                        )
+                    }
+                }
+            }
             Recommender.suggest(
-                watched = seeds(said, facts, signals, shelvesOf(candidates)),
-                candidates = if (kind == null) candidates else candidates.filter { it.kind == kind },
+                watched = seeds(said, facts, signals, shelves),
+                candidates = candidates,
                 now = now(),
                 hourOfDay = hourOf(now()),
                 limit = limit,
                 settled = said.settled + except,
                 perSeed = perSeed,
+                random = random,
             )
         }
     }
@@ -141,33 +177,6 @@ class RecommendationRepository(
     fun observeDismissed(): Flow<SettledTitles> =
         combine(watched.observeAll(), opinions.observeUnwanted()) { seen, unwanted ->
             SettledTitles(seen.records.map { it.key } + unwanted.map { (kind, title) -> TitleKey(kind, title) })
-        }
-
-    /**
-     * The catalogue, as things that can be suggested.
-     *
-     * Every film and series is one, described or not. What becomes of the undescribed ones is the scorer's
-     * decision, and it used to be made here by leaving out whatever had no Latin name: on a playlist in
-     * Arabic that was the playlist (`BUG-145`).
-     */
-    private fun ChannelTitle.toCandidateOrNull(facts: KnownFacts): CandidateTitle? {
-        val kind = kind.toMediaKindOrNull() ?: return null
-        val key = key(kind)
-        return CandidateTitle(
-            channelId = id,
-            kind = kind,
-            title = key.name,
-            facts = facts.of(key),
-            year = key.year,
-            // A playlist that files nothing anywhere has one shelf, and being on it says nothing.
-            category = groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE },
-        )
-    }
-
-    /** Where each title sits, for the ones only known by what this viewer did with them. */
-    private fun shelvesOf(candidates: List<CandidateTitle>): Map<Pair<MediaKind, String>, String?> =
-        HashMap<Pair<MediaKind, String>, String?>(candidates.size).apply {
-            candidates.forEach { putIfAbsent(it.kind to it.title, it.category) }
         }
 
     /** Everything this viewer has told the app about titles, in the four ways there are of telling it. */
@@ -380,6 +389,7 @@ internal fun ChannelTitle.key(kind: MediaKind): TitleKey =
 private class KnownFacts(rows: List<TitleFactRow>) {
 
     private val byName = rows.groupBy { it.kind to it.searchTitle }
+    private val parsed = java.util.IdentityHashMap<TitleFactRow, TitleFacts>(rows.size)
 
     /**
      * What is known of [key], or nothing.
@@ -393,7 +403,8 @@ private class KnownFacts(rows: List<TitleFactRow>) {
         val row = rows.firstOrNull { it.year == key.year }
             ?: rows.firstOrNull { it.year == NO_YEAR }
             ?: rows.first().takeIf { key.year == NO_YEAR }
-        return row?.toFacts() ?: NOTHING
+            ?: return NOTHING
+        return parsed.getOrPut(row) { row.toFacts() }
     }
 
     private companion object {

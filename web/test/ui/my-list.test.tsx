@@ -59,14 +59,14 @@ const marks = () => Array.from(screen.root.querySelectorAll('.mark-badge')).map(
 const enter = () => act(async () => { focusFirst() })
 
 describe('My List', () => {
-  it('has the favourites by what they are, and an eye on the one that was seen', async () => {
+  it('has the VOD favourites by what they are, excludes Live, and shows an eye on the one that was seen', async () => {
     screen = await show(<MyListTab />, { library: library([{ channel: FILM, at: Date.now() }], [NEWS, FILM, SERIES, OTHER]) })
     await enter()
     expect(at()).toBe('Favourites')
-    expect(headings()).toEqual(['Movies', 'Series', 'Live'])
+    expect(headings()).toEqual(['Movies', 'Series'])
     expect(marks()).toEqual(['Watched'])
     expect(words()).toContain('2019')
-    expect(words()).toContain('The evening news')
+    expect(words()).not.toContain('Live')
   })
 
   it('has what was seen by month, and a heart on the one that is kept', async () => {
@@ -78,15 +78,12 @@ describe('My List', () => {
     expect(marks()).toEqual(['Favourite'])
     expect(words()).toContain('Today')
     expect(words()).toContain('7 March 2020')
-    // A channel has no end, so nobody has seen one.
     expect(words()).not.toContain('Live')
   })
 
   it('is narrowed to a kind, which the other list knows nothing of', async () => {
     screen = await show(<MyListTab />, { library: library([{ channel: FILM, at: Date.now() }], [FILM, SERIES]) })
     await enter()
-    await choose('Live')
-    expect(words()).toContain('Tap the heart on any channel')
     await choose('Series')
     expect(headings()).toEqual(['Series'])
     await walkTo('Favourites')

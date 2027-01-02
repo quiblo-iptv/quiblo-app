@@ -89,7 +89,7 @@ export function createLibrary({ request, storage, secrets, now = Date.now }: Lib
     history: history.history,
     seen: watched.seen,
     titles,
-    picks: createPicks(context, { profile, catalogue, suggestions, feeds, activeSource }),
+    picks: createPicks(context, { profile, catalogue, suggestions, feeds, metadata, activeSource }),
     playback: createPlayback(context, profile, sources, panel, request),
   }
 }

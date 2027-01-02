@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.40.2
+
 ### Changed
 
 - **Random movie is only films, and Random series is only series.** The tile you press decides, so the *Movies* and

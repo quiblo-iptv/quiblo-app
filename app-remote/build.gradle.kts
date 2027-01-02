@@ -50,8 +50,8 @@ android {
         applicationId = "dev.quiblo.remote"
         // Android 11 would want to know where the phone is before it lets an app look for Bluetooth devices.
         minSdk = 31
-        versionCode = 72
-        versionName = "0.40.1"
+        versionCode = 73
+        versionName = "0.40.2"
     }
 
     buildFeatures {

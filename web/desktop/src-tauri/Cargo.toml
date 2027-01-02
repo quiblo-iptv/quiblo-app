@@ -47,7 +47,7 @@ tauri = { version = "2.13", features = [] }
 
 [target.'cfg(windows)'.dependencies]
 runas = "1.2"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Devices_Bluetooth_GenericAttributeProfile",
     "Devices_Radios",
     "Foundation_Collections",

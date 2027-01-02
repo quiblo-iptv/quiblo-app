@@ -26,6 +26,7 @@ import dev.quiblo.core.database.dao.ChannelWithFavorite
 import dev.quiblo.core.database.dao.TitleMetadataDao
 import dev.quiblo.core.database.dao.escapeForLike
 import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -67,6 +68,8 @@ class PickRepository(
     private val recommendations: RecommendationRepository,
     private val popularTitles: PopularTitlesRepository,
     private val profiles: ProfileRepository,
+    private val catalogue: CatalogueInMemory,
+    private val feedRows: FeedRowCacheRepository,
     private val titleMetadataDao: TitleMetadataDao? = null,
     private val hiddenScripts: Flow<Set<TitleScript>> = flowOf(emptySet()),
     private val matchDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -133,6 +136,9 @@ class PickRepository(
 
     /** Remembers the current deck in memory so returning to Pick for me skips re-dealing. */
     fun rememberDeck(sourceId: Long, kind: MediaKind, from: PickFrom, cards: List<PickCard>, isOver: Boolean) {
+        // Nothing to come back to. A deck asked for while the playlist was still arriving had no cards in it, and
+        // remembering that was saying so for the rest of the evening.
+        if (cards.isEmpty()) return
         val key = DeckKey(profiles.activeProfileId, sourceId, kind, from)
         decks[key] = DeckEntry(CachedPickDeck(cards, isOver), now())
     }
@@ -140,8 +146,9 @@ class PickRepository(
     /**
      * The next cards, up to [HAND_SIZE] of them, or none when there are no more.
      *
-     * Uses bounded SQL sampling for random and genre decks and randomized taste-weighted scoring for Quiblo's
-     * own deck so dealing completes in milliseconds even on 60,000+ item playlists.
+     * Out of [CatalogueInMemory], which is why it takes no time. When that is still being read a short hand is
+     * dealt without it, for somebody to look at meanwhile: what Home last suggested, what is popular, and a
+     * sample of the rest. The hand after that one is the real thing.
      *
      * @param except what has been dealt already, and what has been answered.
      */
@@ -149,10 +156,70 @@ class PickRepository(
         val settled = recommendations.settled(sourceId)
         val dealt = SettledTitles(except)
         val hidden = hiddenScripts.first()
-        return when (from) {
-            PickFrom.Quiblo -> suggested(sourceId, kind, settled, dealt, hidden, except)
-            PickFrom.Anything -> sampleRandomHand(sourceId, kind, settled, dealt, hidden) { PickReason.AtRandom }
-            is PickFrom.OneGenre -> sampleGenreHand(sourceId, kind, from.genre, settled, dealt, hidden)
+        val pool = catalogue.poolIfHeld(sourceId)
+        val deal = Deal(sourceId, kind, settled, dealt, hidden)
+        return when {
+            from is PickFrom.Quiblo -> suggested(deal, pool, except)
+            from is PickFrom.OneGenre && pool != null -> deal.drawn(pool, from.genre)
+            from is PickFrom.OneGenre -> sampleGenreHand(sourceId, kind, from.genre, settled, dealt, hidden)
+            else -> deal.anything(pool, HAND_SIZE) { PickReason.AtRandom }
+        }
+    }
+
+    /** What every hand of one deal has in common. */
+    private data class Deal(
+        val sourceId: Long,
+        val kind: MediaKind,
+        val settled: SettledTitles,
+        val dealt: SettledTitles,
+        val hidden: Set<TitleScript>,
+    )
+
+    /** Chance, out of memory or out of the database. */
+    private suspend fun Deal.anything(
+        pool: CandidatePool?,
+        limit: Int,
+        excludeIds: Set<Long> = emptySet(),
+        reason: (Channel) -> PickReason,
+    ): List<PickCard> {
+        if (pool == null) return sampleRandomHand(sourceId, kind, settled, dealt, hidden, limit, excludeIds, reason)
+        val hand = Hand(settled, dealt, limit)
+        fill(hand, pool, reason) { it.channelId !in excludeIds }
+        return hand.cards
+    }
+
+    /** A genre: what is known to be of it, and then what the provider files under its name. */
+    private suspend fun Deal.drawn(pool: CandidatePool, genre: String): List<PickCard> {
+        val hand = Hand(settled, dealt, HAND_SIZE)
+        fill(hand, pool, { PickReason.FromGenre(genre) }) { title ->
+            title.facts.genres.any { genre in normalizeMetadataGenre(it) }
+        }
+        val shelves = HashMap<String, Boolean>()
+        fill(hand, pool, { PickReason.FromGenre(genre) }) { title ->
+            title.category?.let { shelf -> shelves.getOrPut(shelf) { matchesGenreKeyword(shelf, genre) } } == true
+        }
+        return hand.cards
+    }
+
+    /** Fills [hand] with whatever [isWanted] lets through, in no order, reading only the rows that go into it. */
+    private suspend fun Deal.fill(
+        hand: Hand,
+        pool: CandidatePool,
+        reason: (Channel) -> PickReason,
+        isWanted: (CandidateTitle) -> Boolean,
+    ) {
+        if (hand.isFull) return
+        val hiddenMask = hidden.toMask()
+        val open = withContext(matchDispatcher) {
+            pool.candidates.filter {
+                it.kind == kind && isWanted(it) && it.key !in settled && it.key !in dealt &&
+                    (it.scriptMask == SCRIPT_MASK_UNKNOWN || (hiddenMask and it.scriptMask) == 0)
+            }.shuffled(random)
+        }
+        for (some in open.asSequence().chunked(READ_SIZE)) {
+            if (hand.isFull) break
+            val byId = channels.byId(some.map { it.channelId })
+            some.forEach { hand.add(byId[it.channelId], reason) }
         }
     }
 
@@ -236,69 +303,69 @@ class PickRepository(
      * Quiblo's own deck: mostly what this viewer may like (randomized across top taste matches so each session
      * brings fresh titles), interleaved with what people are watching and an occasional wildcard.
      */
-    @Suppress("LongMethod")
-    private suspend fun suggested(
-        sourceId: Long,
-        kind: MediaKind,
-        settled: SettledTitles,
-        dealt: SettledTitles,
-        hidden: Set<TitleScript>,
-        except: List<TitleKey>,
-    ): List<PickCard> {
-        val liked = recommendations.suggestions(
+    private suspend fun suggested(deal: Deal, pool: CandidatePool?, except: List<TitleKey>): List<PickCard> {
+        val (sourceId, kind) = deal
+        val limit = if (pool == null) FIRST_HAND_SIZE else HAND_SIZE
+        val liked = if (pool == null) lastSuggested(sourceId, kind) else likedNow(sourceId, kind, except)
+        // As it was last heard of: nobody in front of a deck should be waiting for somebody else's server.
+        val popular = popularTitles.held(sourceId)
+            .filter { it.kind == kind }
+            .mapNotNull { it.channelId }
+            .filter { it !in liked }
+            .associateWith { PickReason.PopularNow }
+
+        // Home's row was kept and the popular one knows nothing of this viewer, so either may name a title in a
+        // category they have put away since.
+        val named = liked + popular
+        val visible = named.keys.toList().ifEmpty { null }
+            ?.let { channelDao.visibleIds(profiles.activeProfileId, it).toSet() }.orEmpty()
+        val byId = visible.chunked(READ_SIZE)
+            .fold(emptyMap<Long, Channel>()) { read, ids -> read + channels.byId(ids) }
+        fun open(pile: Map<Long, PickReason>) = pile.entries.mapNotNull { (id, reason) ->
+            byId[id]?.takeIf { !isExcluded(it, deal.settled, deal.dealt) }?.let { it to reason }
+        }
+
+        val validLiked = open(liked)
+        val validPopular = open(popular)
+        if (validLiked.isEmpty() && validPopular.isEmpty()) return deal.anything(pool, limit) { PickReason.AtRandom }
+
+        val others = deal.anything(pool, OTHER_SAMPLE_SIZE, named.keys) { PickReason.SomethingDifferent }
+            .map { it.channel to it.reason }
+        val piles = mapOf(
+            Pile.LIKED to validLiked.iterator(),
+            Pile.POPULAR to validPopular.iterator(),
+            Pile.OTHER to others.iterator(),
+        )
+        val hand = Hand(deal.settled, deal.dealt, limit)
+        while (!hand.isFull && (piles.getValue(Pile.LIKED).hasNext() || piles.getValue(Pile.POPULAR).hasNext())) {
+            ORDER.mapNotNull { piles.getValue(it).nextOrNull() }
+                .forEach { (channel, reason) -> hand.add(channel) { reason } }
+        }
+        // Something to look at for as long as the catalogue takes, or the next hand would be asked for at once.
+        if (pool == null) others.forEach { (channel, reason) -> hand.add(channel) { reason } }
+        return hand.cards
+    }
+
+    private suspend fun likedNow(sourceId: Long, kind: MediaKind, except: List<TitleKey>): Map<Long, PickReason> =
+        recommendations.suggestions(
             sourceId = sourceId,
             limit = QUIBLO_SUGGESTION_LIMIT,
             kind = kind,
             perSeed = PER_SEED,
             except = except,
             random = random,
+            mayWait = false,
         ).associate { it.channelId to PickReason.BecauseOf(it.becauseOf) }
 
-        val popularCandidates = popularTitles.popular(sourceId)
+    /** What Home suggested the last time it worked it out, which is kept from one day to the next. */
+    private suspend fun lastSuggested(sourceId: Long, kind: MediaKind): Map<Long, PickReason> {
+        val because = feedRows.cached(sourceId)[FeedRowId.YOU_MAY_LIKE].orEmpty()
             .filter { it.kind == kind }
-            .mapNotNull { it.channelId }
-            .filter { it !in liked }
-        val visiblePopular = if (popularCandidates.isEmpty()) {
-            emptySet()
-        } else {
-            channelDao.visibleIds(profiles.activeProfileId, popularCandidates).toSet()
-        }
-        val popularIds = popularCandidates.filter { it in visiblePopular }
-
-        val byId = (liked.keys + popularIds).chunked(READ_SIZE)
-            .fold(emptyMap<Long, Channel>()) { read, ids -> read + channels.byId(ids) }
-
-        val validLiked = liked.entries.mapNotNull { (id, reason) ->
-            byId[id]?.takeIf { !isExcluded(it, settled, dealt) }?.let { it to reason }
-        }
-        val validPopular = popularIds.mapNotNull { id ->
-            byId[id]?.takeIf { !isExcluded(it, settled, dealt) }?.let { it to PickReason.PopularNow }
-        }
-        if (validLiked.isEmpty() && validPopular.isEmpty()) {
-            return sampleRandomHand(sourceId, kind, settled, dealt, hidden) { PickReason.AtRandom }
-        }
-
-        val others = sampleRandomHand(
-            sourceId = sourceId,
-            kind = kind,
-            settled = settled,
-            dealt = dealt,
-            hidden = hidden,
-            limit = OTHER_SAMPLE_SIZE,
-            excludeIds = liked.keys + popularIds.toSet(),
-        ) { PickReason.SomethingDifferent }.map { it.channel to it.reason }
-
-        val piles = mapOf(
-            Pile.LIKED to validLiked.iterator(),
-            Pile.POPULAR to validPopular.iterator(),
-            Pile.OTHER to others.iterator(),
-        )
-        val hand = Hand(settled, dealt, HAND_SIZE)
-        while (!hand.isFull && (piles.getValue(Pile.LIKED).hasNext() || piles.getValue(Pile.POPULAR).hasNext())) {
-            ORDER.mapNotNull { piles.getValue(it).nextOrNull() }
-                .forEach { (channel, reason) -> hand.add(channel) { reason } }
-        }
-        return hand.cards
+            .mapNotNull { row -> row.stableKey?.let { key -> row.becauseOf?.let { key to it } } }
+            .toMap()
+        if (because.isEmpty()) return emptyMap()
+        return channels.channelsByStableKeys(sourceId, because.keys.toList()).shuffled(random)
+            .associate { it.id to PickReason.BecauseOf(because.getValue(it.stableKey)) }
     }
 
     private fun isExcluded(channel: Channel, settled: SettledTitles, dealt: SettledTitles): Boolean {
@@ -384,6 +451,9 @@ class PickRepository(
     private companion object {
         /** How many cards are dealt at once. */
         const val HAND_SIZE = 30
+
+        /** How many while the catalogue is being read. Few, so that the hand worth waiting for comes soon after. */
+        const val FIRST_HAND_SIZE = 12
 
         /** How many rows SQL samples at once so duplicates and settled titles still yield a full hand. */
         const val SAMPLE_SIZE = 120

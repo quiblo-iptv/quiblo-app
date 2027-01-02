@@ -23,6 +23,7 @@ import dev.quiblo.core.data.AndroidPickedSubtitleFiles
 import dev.quiblo.core.data.AppStartup
 import dev.quiblo.core.data.ApplicationScope
 import dev.quiblo.core.data.CatalogueIdentityBackfill
+import dev.quiblo.core.data.CatalogueInMemory
 import dev.quiblo.core.data.CatalogueWarmup
 import dev.quiblo.core.data.CategoryRepository
 import dev.quiblo.core.data.ChannelLogoRepository
@@ -227,8 +228,11 @@ val dataModule: Module = module {
             titleMetadataDao = get(),
             channelDao = get(),
             favoriteDao = get(),
+            catalogue = get(),
         )
     }
+    // One for the process: it is the catalogue, and holding it twice is what it exists to avoid.
+    single { CatalogueInMemory(channelDao = get(), titleMetadataDao = get(), profiles = get()) }
     single {
         PickRepository(
             channelDao = get(),
@@ -236,6 +240,8 @@ val dataModule: Module = module {
             recommendations = get(),
             popularTitles = get(),
             profiles = get(),
+            catalogue = get(),
+            feedRows = get(),
             titleMetadataDao = get(),
             hiddenScripts = get<ScriptFilterRepository>().hiddenScripts,
         )

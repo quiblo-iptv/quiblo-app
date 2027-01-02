@@ -199,15 +199,6 @@ private fun Middle(
 @Composable
 private fun Controls(state: PickUiState, actions: PickActions, hasTray: Boolean) {
     TopRow(state = state, actions = actions, hasTray = hasTray)
-    PillSwitch(
-        options = listOf(MediaKind.VOD, MediaKind.SERIES),
-        selected = state.kind,
-        label = { stringResource(it.labelRes) },
-        onSelect = actions.onShow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EDGE),
-    )
     Sources(state, actions.onDrawFrom)
 }
 
@@ -224,7 +215,7 @@ private fun TopRow(state: PickUiState, actions: PickActions, hasTray: Boolean) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.detail_back))
         }
         Text(
-            text = stringResource(R.string.pick_title),
+            text = stringResource(state.kind.pickLabelRes),
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -171,7 +171,6 @@ private fun Deck(state: PickUiState, actions: PickActions) {
                 state = state,
                 chosenSource = chosenSource,
                 allGenres = allGenres,
-                onShow = actions.onShow,
                 onDrawFrom = actions.onDrawFrom,
                 onOpenList = { isListOpen = true },
                 onLeave = {

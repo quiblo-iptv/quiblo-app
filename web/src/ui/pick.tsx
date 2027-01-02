@@ -112,20 +112,12 @@ function deckLabel(from: PickFrom): string {
     : t(from.deck === 'QUIBLO' ? 'pick_from_quiblo' : 'pick_from_anything')
 }
 
-/** Films or series, and out of what: two lines above the card. */
+/** What this is, and what it is drawn from: two lines above the card. */
 function Sources({ deck, onOpenList }: { deck: Deck; onOpenList: () => void }) {
   const { kind, from, genres } = deck
   return (
     <div class="pick-head">
-      <div class="pick-kinds" data-group>
-        <h1>{t('pick_title')}</h1>
-        {(['VOD', 'SERIES'] as const).map((it) => (
-          <Chip
-            key={it} label={t(it === 'VOD' ? 'media_kind_movies' : 'media_kind_series')} selected={it === kind}
-            onPress={() => { if (it !== kind) deck.show(it) }}
-          />
-        ))}
-      </div>
+      <h1>{t(kind === 'VOD' ? 'pick_random_movie' : 'pick_random_series')}</h1>
       <div class="pick-sources" data-group>
         <Strip>
           {deck.shortcuts.map((it) => (

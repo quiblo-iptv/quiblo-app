@@ -23,7 +23,6 @@ import dev.quiblo.core.database.dao.ChannelTitle
 import dev.quiblo.core.database.dao.FavoriteDao
 import dev.quiblo.core.database.dao.TitleFactRow
 import dev.quiblo.core.database.dao.TitleMetadataDao
-import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.HistoryEntry
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Opinion
@@ -35,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.IdentityHashMap
 import java.util.TimeZone
 import kotlin.random.Random
 
@@ -68,6 +68,7 @@ class RecommendationRepository(
     private val titleMetadataDao: TitleMetadataDao,
     private val channelDao: ChannelDao,
     private val favoriteDao: FavoriteDao,
+    private val catalogue: CatalogueInMemory,
     /** Sixty thousand titles cleaned and matched. Not the caller's thread. */
     private val matchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = System::currentTimeMillis,
@@ -80,6 +81,7 @@ class RecommendationRepository(
      * @param perSeed how many each of their own titles may propose. Four for a row; more for a deck.
      * @param except titles already put in front of them, for a deck that wants the ones after those.
      * @param random when non-null, samples weighted-randomly among strong matches for Pick for me variety.
+     * @param mayWait false for an answer out of memory or none: see [CatalogueInMemory.poolIfHeld].
      */
     @Suppress("LongParameterList")
     suspend fun suggestions(
@@ -89,74 +91,43 @@ class RecommendationRepository(
         perSeed: Int = Recommender.PER_SEED,
         except: List<TitleKey> = emptyList(),
         random: Random? = null,
+        mayWait: Boolean = true,
     ): List<Suggestion> {
         val said = whatWasSaid(sourceId)
         // Two ways there is nothing honest to say: this profile has said nothing about anything,
         // or nothing in the catalogue has been described yet. Both draw no row at all. The third —
         // "not enough yet" — is the scorer's own, because it is a judgement rather than an absence.
-        val factRows = if (said.isNothing) emptyList() else titleMetadataDao.allFactRows()
-        if (factRows.isEmpty()) return emptyList()
-
-        // Hidden categories are left out here, unlike the popular row. A suggestion is the app
+        //
+        // Hidden categories are left out of what is held, unlike in the popular row. A suggestion is the app
         // proposing something unprompted, and proposing out of a shelf the viewer has put away
         // is the app arguing with them. A hidden writing system is the same argument, and it is
         // answered where these ids become rows — `ChannelRepository.channelsByIds`, BUG-031.
-        // This viewer's hiding, because these are this viewer's suggestions: a shelf somebody
-        // has hidden is a shelf they have said they do not want suggested.
-        val titles = if (kind == null) {
-            channelDao.titlesForMetadata(
-                sourceId = sourceId,
-                includeHidden = false,
-                profileId = profiles.activeProfileId,
-            )
-        } else {
-            channelDao.titlesForMetadataByKind(
-                sourceId = sourceId,
-                kind = kind.name,
-                includeHidden = false,
-                profileId = profiles.activeProfileId,
-            )
-        }
+        val pool = when {
+            said.isNothing -> null
+            mayWait -> catalogue.pool(sourceId)
+            else -> catalogue.poolIfHeld(sourceId)
+        } ?: return emptyList()
+
         val signals = PlaySignals(
             plays = watchEvents.playsByStableKey(sourceId),
             hours = watchEvents.usualHourByStableKey(sourceId),
             origins = watchEvents.strongestOriginByStableKey(sourceId),
         )
+        // Of the few titles this viewer has said something about, and with their descriptions: those are what
+        // the rest are held against.
+        val rows = said.names.chunked(NAMES_PER_QUERY).flatMap { titleMetadataDao.factRowsFor(it) }
 
         return withContext(matchDispatcher) {
-            val facts = KnownFacts(factRows)
-            // Deduplicate multi-quality copies (SD/HD/FHD/4K) before scoring so we never score the
-            // same film four times over on a 60k catalogue.
-            val seenKeys = HashSet<TitleKey>(titles.size)
-            val candidates = ArrayList<CandidateTitle>(titles.size)
-            val shelves = HashMap<Pair<MediaKind, String>, String?>(titles.size)
-            for (title in titles) {
-                val mediaKind = title.kind.toMediaKindOrNull()
-                if (mediaKind != null && (kind == null || mediaKind == kind)) {
-                    val key = title.key(mediaKind)
-                    val shelf = title.groupTitle.takeIf { it.isNotBlank() && it != Category.UNGROUPED_TITLE }
-                    shelves.putIfAbsent(mediaKind to key.name, shelf)
-                    if (seenKeys.add(key)) {
-                        candidates += CandidateTitle(
-                            channelId = title.id,
-                            kind = mediaKind,
-                            title = key.name,
-                            facts = facts.of(key),
-                            year = key.year,
-                            category = shelf,
-                        )
-                    }
-                }
-            }
             Recommender.suggest(
-                watched = seeds(said, facts, signals, shelves),
-                candidates = candidates,
+                watched = seeds(said, KnownFacts(rows), signals, pool),
+                pool = pool,
                 now = now(),
                 hourOfDay = hourOf(now()),
                 limit = limit,
                 settled = said.settled + except,
                 perSeed = perSeed,
                 random = random,
+                kind = kind,
             )
         }
     }
@@ -189,6 +160,13 @@ class RecommendationRepository(
         val isNothing: Boolean
             get() = played.isEmpty() && seen.records.isEmpty() && favourites.isEmpty() && opinions.isEmpty()
 
+        /** What the film database would have all of these under. */
+        val names: List<String>
+            get() = (
+                played.map { it.key.name } + seen.records.map { it.key.name } +
+                    favourites.map { titleKeyOf(it.kind, it.title).name } + opinions.map { it.title }
+                ).distinct()
+
         /** Not the favourites: wanting to see something is the opposite of having answered for it. */
         val settled: List<TitleKey> by lazy(LazyThreadSafetyMode.NONE) {
             played.map { it.key } + seen.records.map { it.key } +
@@ -215,7 +193,7 @@ class RecommendationRepository(
         said: Said,
         facts: KnownFacts,
         signals: PlaySignals,
-        shelves: Map<Pair<MediaKind, String>, String?>,
+        pool: CandidatePool,
     ): List<WatchedTitle> {
         val opinionOf = said.opinions.associate { (it.kind to it.title) to it.opinion }
         val starred = said.favourites.mapTo(HashSet()) { it.stableKey }
@@ -229,7 +207,7 @@ class RecommendationRepository(
                 facts = facts.of(key),
                 opinion = opinionOf[key.kind to key.name] ?: Opinion.NONE,
                 year = key.year,
-                category = shelves[key.kind to key.name],
+                category = pool.shelfOf(key.kind, key.name),
             )
         }
 
@@ -362,6 +340,11 @@ class RecommendationRepository(
             .get(Calendar.HOUR_OF_DAY)
 
     /** One starred title, as much of it as the scorer needs. */
+    private companion object {
+        /** As many as one statement may name, with room to spare. */
+        const val NAMES_PER_QUERY = 500
+    }
+
     private data class FavouriteTitle(
         val stableKey: String,
         val title: String,
@@ -386,10 +369,13 @@ internal fun ChannelTitle.key(kind: MediaKind): TitleKey =
  *
  * It was asked by name alone, and of two films with one name the last one read spoke for both.
  */
-private class KnownFacts(rows: List<TitleFactRow>) {
+internal class KnownFacts(rows: List<TitleFactRow>) {
 
     private val byName = rows.groupBy { it.kind to it.searchTitle }
-    private val parsed = java.util.IdentityHashMap<TitleFactRow, TitleFacts>(rows.size)
+    private val parsed = IdentityHashMap<TitleFactRow, TitleFacts>(rows.size)
+
+    /** A few hundred combinations, whatever the number of titles that have them. */
+    private val genres = HashMap<String, List<String>>()
 
     /**
      * What is known of [key], or nothing.
@@ -404,8 +390,10 @@ private class KnownFacts(rows: List<TitleFactRow>) {
             ?: rows.firstOrNull { it.year == NO_YEAR }
             ?: rows.first().takeIf { key.year == NO_YEAR }
             ?: return NOTHING
-        return parsed.getOrPut(row) { row.toFacts() }
+        return parsed.getOrPut(row) { row.toFacts(genresIn(row.genres.orEmpty())) }
     }
+
+    private fun genresIn(list: String): List<String> = genres.getOrPut(list) { list.splitToGenres() }
 
     private companion object {
         val NOTHING = TitleFacts()
@@ -413,8 +401,8 @@ private class KnownFacts(rows: List<TitleFactRow>) {
 }
 
 /** The cache's row as the scorer wants it. */
-private fun TitleFactRow.toFacts() = TitleFacts(
-    genres = genres.orEmpty().splitToGenres(),
+private fun TitleFactRow.toFacts(genres: List<String>) = TitleFacts(
+    genres = genres,
     keywords = keywordsOf(overview),
     language = originalLanguage?.takeIf { it.isNotBlank() },
     releaseYear = releaseYear ?: year.takeIf { it > 0 },

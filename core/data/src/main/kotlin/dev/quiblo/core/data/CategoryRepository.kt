@@ -21,6 +21,7 @@ package dev.quiblo.core.data
 import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
 import dev.quiblo.core.common.TitleScript
 import dev.quiblo.core.common.toMask
+import dev.quiblo.core.database.dao.CategoryCount
 import dev.quiblo.core.database.dao.CategoryOverrideDao
 import dev.quiblo.core.database.dao.ChannelDao
 import dev.quiblo.core.database.entity.CategoryOverrideEntity
@@ -174,6 +175,9 @@ class CategoryRepository(
     private companion object {
         /** Where a category the viewer has never moved sorts: after every one they have. */
         const val UNMOVED = Int.MAX_VALUE
+
+        /** Channels, films and series, for this viewer and for the one before. */
+        const val COUNTS_KEPT = 6
     }
 
     /**
@@ -193,6 +197,17 @@ class CategoryRepository(
             overridden(sourceId, kind, profile?.id ?: Profile.NONE_ID, without)
         }
 
+    /** What the counts depend on. Not the order and the names, which are laid over them and are quick to read. */
+    private data class CountsAsked(
+        val sourceId: Long,
+        val kind: MediaKind,
+        val profileId: Long,
+        val merge: Boolean,
+        val hidden: Set<TitleScript>,
+    )
+
+    private val lastCounts = LastAnswers<CountsAsked, List<CategoryCount>>(COUNTS_KEPT)
+
     private fun overridden(
         sourceId: Long,
         kind: MediaKind,
@@ -200,7 +215,7 @@ class CategoryRepository(
         without: Flow<Set<TitleScript>>,
     ): Flow<List<Category>> = combine(
         combine(mergeDuplicates, without, ::Pair).flatMapLatest { (merge, hidden) ->
-            channelDao.observeCategoriesByKind(
+            val counted = channelDao.observeCategoriesByKind(
                 profileId = profileId,
                 sourceId = sourceId,
                 kind = kind.name,
@@ -208,6 +223,7 @@ class CategoryRepository(
                 hiddenMask = hidden.toMask(),
                 unknownMask = SCRIPT_MASK_UNKNOWN,
             )
+            lastCounts.before(CountsAsked(sourceId, kind, profileId, merge, hidden), counted)
         },
         categoryOverrideDao.observeForKind(profileId, kind.name),
     ) { counts, overrides ->

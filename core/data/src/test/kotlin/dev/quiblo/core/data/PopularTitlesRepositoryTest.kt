@@ -33,6 +33,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -167,6 +168,33 @@ class PopularTitlesRepositoryTest {
         assertEquals(listOf(false, true), row.map { it.isAvailable })
         // What an unavailable tile is drawn from: the metadata service's own title.
         assertEquals("Nothing Here", row.first().title)
+    }
+
+    /** Some films are called after a year, and what ends a provider's name in one is usually when it was made. */
+    @Test
+    fun `a title that ends in a year is found under its whole name`() = runTest {
+        val asked = slot<List<String>>()
+        coEvery { dao.all() } returns listOf(
+            entity(kind = MediaKind.VOD, rank = 1, title = "Wonder Woman 1984"),
+            entity(kind = MediaKind.VOD, rank = 2, title = "Dune"),
+        )
+        coEvery { channelDao.findAllBySearchTitles(any(), SOURCE_ID, MediaKind.VOD.name, capture(asked)) } returns
+            emptyList()
+
+        repository.held(SOURCE_ID)
+
+        assertTrue("wonder woman 1984" in asked.captured)
+        assertTrue("dune" in asked.captured)
+    }
+
+    /** A screen somebody is waiting in front of is not the one that goes to the network for it. */
+    @Test
+    fun `what is held is answered without asking anybody, however old it is`() = runTest {
+        coEvery { dao.fetchedAt(any()) } returns NOW - FIFTY_HOURS
+        coEvery { dao.all() } returns listOf(entity(kind = MediaKind.VOD, rank = 1, title = "Dune"))
+
+        assertEquals(listOf("Dune"), repository.held(SOURCE_ID).map { it.title })
+        coVerify(exactly = 0) { client.popular(any(), any()) }
     }
 
     /**

@@ -269,26 +269,38 @@ class ChannelRepository(
         perCategory: Int = DEFAULT_PER_CATEGORY,
     ): Flow<List<Channel>> =
         combine(profiles.activeProfile, hiddenScripts, mergeDuplicates, ::Ask)
-            .flatMapLatest { (profile, hidden, merge) ->
-                channelDao.observeCategoryRows(
-                    profileId = profile?.id ?: Profile.NONE_ID,
-                    sourceId = sourceId,
-                    kind = kind.name,
-                    query = escapeForLike(query.trim()),
-                    perCategory = perCategory,
-                    // The television's poster grid was the one catalogue read left out of the
-                    // merge, so its rows drew four copies of a film under a category count that
-                    // had already merged them — the shelf saying "12 items" over twenty tiles,
-                    // which is the mismatch the counts were merged to avoid.
-                    mergeDuplicates = if (merge && kind.isMergeable) 1 else 0,
-                    hiddenMask = hidden.toMask(),
-                    unknownMask = SCRIPT_MASK_UNKNOWN,
-                ).map { rows ->
-                    rows.hidingUncomputedScripts(hidden, { it.channel.scriptMask }, { it.channel.name })
-                }
+            .flatMapLatest { ask ->
+                val rows = categoryRows(ask, sourceId, kind, query.trim(), perCategory)
+                // A search is somebody typing, and what they typed a moment ago is no answer to it.
+                if (query.isBlank()) lastRows.before(RowsAsked(ask, sourceId, kind, perCategory), rows) else rows
             }
-            .map { rows -> rows.map { it.channel.toDomain(isFavorite = it.isFavorite) } }
             .flowOn(browseDispatcher)
+
+    /** The question a screen of category rows asks, whole: an answer to any other is somebody else's. */
+    private data class RowsAsked(val ask: Ask, val sourceId: Long, val kind: MediaKind, val perCategory: Int)
+
+    private val lastRows = LastAnswers<RowsAsked, List<Channel>>(ROWS_KEPT)
+
+    private fun categoryRows(
+        ask: Ask,
+        sourceId: Long,
+        kind: MediaKind,
+        query: String,
+        perCategory: Int,
+    ): Flow<List<Channel>> = channelDao.observeCategoryRows(
+        profileId = ask.profile?.id ?: Profile.NONE_ID,
+        sourceId = sourceId,
+        kind = kind.name,
+        query = escapeForLike(query),
+        perCategory = perCategory,
+        // The television's poster grid was the one catalogue read left out of the
+        // merge, so its rows drew four copies of a film under a category count that
+        // had already merged them — the shelf saying "12 items" over twenty tiles,
+        // which is the mismatch the counts were merged to avoid.
+        mergeDuplicates = if (ask.merge && kind.isMergeable) 1 else 0,
+        hiddenMask = ask.hidden.toMask(),
+        unknownMask = SCRIPT_MASK_UNKNOWN,
+    ).map { rows -> rows.readableBy(ask) }
 
     /**
      * The playable rows behind a set of ids, for the feeds that choose by id rather than by query.
@@ -358,13 +370,19 @@ class ChannelRepository(
             ::Pair,
         )
             .flatMapLatest { (ask, hasDates) ->
-                if (hasDates) {
+                val newest = if (hasDates) {
                     datedRecents(ask, sourceId, limit, sinceEpochMillis)
                 } else {
                     listOrderRecents(ask, sourceId, limit)
                 }
+                lastRecents.before(RecentsAsked(sourceId, ask, hasDates, limit), newest)
             }
             .flowOn(browseDispatcher)
+
+    /** Not when it is asked: the window moves with the clock, and the row it had is still the one to begin with. */
+    private data class RecentsAsked(val sourceId: Long, val ask: Ask, val hasDates: Boolean, val limit: Int)
+
+    private val lastRecents = LastAnswers<RecentsAsked, RecentlyAddedFeed>(RECENTS_KEPT)
 
     private fun datedRecents(ask: Ask, sourceId: Long, limit: Int, sinceEpochMillis: Long): Flow<RecentlyAddedFeed> =
         channelDao.observeRecentlyAdded(
@@ -610,6 +628,12 @@ class ChannelRepository(
          * reaches.
          */
         const val DEFAULT_PER_CATEGORY = 40
+
+        /** Films and series, for this viewer and for the one before. */
+        const val ROWS_KEPT = 4
+
+        /** One viewer's newest titles and the last one's. */
+        const val RECENTS_KEPT = 2
     }
 }
 

@@ -110,8 +110,8 @@
 .my-list-chips > i { width: .1rem; height: 2.4rem; margin: 0 1.6rem 0 .8rem; background: rgba(255,255,255,.25); }
 
 /* --- Pick for me ----------------------------------------------------------------------------------------------------------------- */
-.pick-tiles { display: flex; padding: 1rem 0; }
-.pick-tile { position: relative; width: 28.8rem; height: 14.6rem; margin-right: 2rem; border-radius: .8rem; overflow: hidden; background: var(--ink2); }
+.pick-tiles { display: flex; justify-content: center; padding: 1rem 0; }
+.pick-tile { position: relative; width: 28.8rem; height: 14.6rem; margin: 0 1rem; border-radius: .8rem; overflow: hidden; background: var(--ink2); }
 .pick-tile span { position: absolute; left: 2rem; top: 4.7rem; width: 9.2rem; font: 600 2rem/2.6rem Outfit, var(--body); opacity: .85; }
 .pick-tile:focus span { opacity: 1; }
 .pick-tile:focus { box-shadow: 0 0 0 .2rem #fff; }
@@ -127,8 +127,7 @@
 .pick-deck { display: flex; flex-direction: column; height: 100%; }
 .pick h1 { font: 600 3rem/3.8rem Outfit, var(--body); }
 .pick-head { flex: none; }
-.pick-kinds { display: flex; align-items: center; margin-bottom: .6rem; }
-.pick-kinds h1 { font-size: 2.4rem; line-height: 3.2rem; margin-right: 2.4rem; }
+.pick-head h1 { font-size: 2.4rem; line-height: 3.2rem; margin-bottom: .6rem; }
 .pick-head .chip { flex: none; margin-right: .8rem; }
 .pick-table { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pick-row { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; }

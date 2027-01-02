@@ -39,6 +39,7 @@ import dev.quiblo.core.data.WatchHistoryRepository
 import dev.quiblo.core.data.titleKeyOf
 import dev.quiblo.core.model.Category
 import dev.quiblo.core.model.Channel
+import dev.quiblo.core.model.FeedRowEntry
 import dev.quiblo.core.model.FeedRowId
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Profile
@@ -50,11 +51,15 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -62,6 +67,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -597,6 +604,119 @@ class BrowseViewModelTest {
     }
 
     /**
+     * The parts of Home have nothing to do with one another.
+     *
+     * The page waited for the slowest of them, which is somebody else's server and then arithmetic over a whole
+     * catalogue. What it showed yesterday is drawn meanwhile, and each part takes its own place when it is ready.
+     */
+    @Test
+    fun `Home shows what it has while the rest is worked out, and each part replaces only itself`() = runTest {
+        val fetched = CompletableDeferred<List<PopularEntry>>()
+        val worked = CompletableDeferred<List<Suggestion>>()
+        val yesterday = POPULAR_CHANNEL.copy(id = 95L, name = "Yesterday", streamUrl = "http://host.invalid/95")
+        every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns flow { awaitCancellation() }
+        every { metadataRepository.apiKey } returns MutableStateFlow("a-key")
+        coEvery { popularTitles.popular(any(), any()) } coAnswers { fetched.await() }
+        coEvery { recommendations.suggestions(any(), any(), any(), any()) } coAnswers { worked.await() }
+        coEvery { channelRepository.channelsByIds(any()) } returns listOf(POPULAR_CHANNEL)
+        coEvery { channelRepository.channelsByStableKeys(any(), any()) } returns listOf(yesterday)
+        coEvery { feedRowCache.cached(SOURCE.id) } returns
+            listOf(FeedRowId.POPULAR_MOVIES, FeedRowId.YOU_MAY_LIKE).associateWith { listOf(yesterday.remembered(it)) }
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU))
+        fun shown() = viewModel.uiState.value.extraRows.associate { row ->
+            row.id to row.items.filterIsInstance<FeedRowItem.Playable>().map { it.channel.id }
+        }
+
+        viewModel.uiState.test {
+            awaitItem()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(
+                mapOf(FeedRowId.POPULAR_MOVIES to listOf(95L), FeedRowId.YOU_MAY_LIKE to listOf(95L)),
+                shown(),
+            )
+
+            worked.complete(listOf(Suggestion(POPULAR_CHANNEL.id, MediaKind.VOD, becauseOf = "Another Film")))
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(
+                mapOf(FeedRowId.POPULAR_MOVIES to listOf(95L), FeedRowId.YOU_MAY_LIKE to listOf(POPULAR_CHANNEL.id)),
+                shown(),
+            )
+
+            fetched.complete(listOf(POPULAR_ENTRY))
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(POPULAR_CHANNEL.id), shown()[FeedRowId.POPULAR_MOVIES])
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** "There is nothing here" is a thing to say when it is known, and not while the newest are being looked for. */
+    @Test
+    fun `Home with nothing to show yet is still loading`() = runTest {
+        val newest = MutableSharedFlow<RecentlyAddedFeed>()
+        every { channelRepository.observeRecentlyAdded(any(), any(), any()) } returns newest
+        every { channelRepository.observeTitleKinds(any()) } returns flowOf(emptyList())
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.FOR_YOU))
+
+        viewModel.uiState.test {
+            awaitItem()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isLoading)
+
+            newest.emit(RecentlyAddedFeed(items = emptyList()))
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isLoading)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /**
+     * A tab left for longer than its feed goes on reading, and come back to.
+     *
+     * It was wiped first and then asked for again, so a television showed a spinner over rows it had had a moment
+     * before.
+     */
+    @Test
+    fun `a tab come back to shows what it showed until there is something newer`() = runTest {
+        val film = POPULAR_CHANNEL
+        val again = CompletableDeferred<Unit>()
+        var asked = 0
+        every { channelRepository.observeCategoryRows(any(), any(), any(), any()) } answers {
+            val isFirst = asked++ == 0
+            flow {
+                if (!isFirst) again.await()
+                emit(if (isFirst) listOf(film) else listOf(film, film.copy(id = 96L)))
+            }
+        }
+        every { historyRepository.observeContinueWatching(any(), any()) } returns flowOf(emptyList())
+        val viewModel = viewModelFor(BrowseFeed(MediaKind.VOD, BrowseScope.CATEGORY_ROWS))
+        viewModel.uiState.drain()
+        testDispatcher.scheduler.advanceTimeBy(LEFT_FOR_LONG_MILLIS)
+
+        viewModel.uiState.test {
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(2, asked, "the feed was not read again, so this says nothing")
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(listOf(film.id), viewModel.uiState.value.items.map { it.id })
+
+            again.complete(Unit)
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(listOf(film.id, 96L), viewModel.uiState.value.items.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun Channel.remembered(row: FeedRowId) = FeedRowEntry(
+        rowId = row,
+        position = 0,
+        stableKey = stableKey,
+        title = name,
+        kind = kind,
+        rank = 1.takeIf { row.isRanked },
+        becauseOf = "Another Film".takeIf { !row.isRanked },
+    )
+
+    /**
      * Subscribes and lets the feed actually resolve.
      *
      * `stateIn(… WhileSubscribed)` emits its initial value the instant it is collected, so
@@ -668,5 +788,8 @@ class BrowseViewModelTest {
          * the number stands for "not instant", which is what a `MasterKey` build is.
          */
         const val KEYSTORE_READ_MILLIS = 50L
+
+        /** Longer than a feed goes on reading once its screen stops looking. */
+        const val LEFT_FOR_LONG_MILLIS = 6L * 60 * 1000
     }
 }

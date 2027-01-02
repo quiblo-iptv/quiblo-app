@@ -33,6 +33,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -53,8 +54,17 @@ import org.junit.jupiter.api.Test
 class RecommendationRepositoryTest {
 
     private val history: WatchHistoryRepository = mockk()
-    private val titleMetadataDao: TitleMetadataDao = mockk()
-    private val channelDao: ChannelDao = mockk()
+    private val titleMetadataDao: TitleMetadataDao = mockk {
+        coEvery { count() } returns 1
+        coEvery { factRowsFor(any()) } coAnswers {
+            val names = firstArg<List<String>>()
+            allFactRows().filter { it.searchTitle in names }
+        }
+    }
+    private val channelDao: ChannelDao = mockk {
+        coEvery { newestId(any()) } returns 1L
+        coEvery { hiddenCategories(any()) } returns emptyList()
+    }
 
     private val watchEvents: WatchEventRepository = mockk(relaxed = true)
     private val opinions: TitleOpinionRepository = mockk(relaxed = true)
@@ -71,6 +81,12 @@ class RecommendationRepositoryTest {
         titleMetadataDao = titleMetadataDao,
         channelDao = channelDao,
         favoriteDao = favoriteDao,
+        catalogue = CatalogueInMemory(
+            channelDao = channelDao,
+            titleMetadataDao = titleMetadataDao,
+            profiles = fakeProfiles(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        ),
         matchDispatcher = Dispatchers.Unconfined,
         now = { NOW },
     )
@@ -169,12 +185,24 @@ class RecommendationRepositoryTest {
             learned().map { factRow(it.title.lowercase(), "Animation", kind = MediaKind.SERIES) } +
             factRow("naruto", "Animation", kind = MediaKind.SERIES) + factRow("a film", "Animation")
         coEvery {
-            channelDao.titlesForMetadataByKind(SOURCE_ID, MediaKind.VOD.name, includeHidden = false, profileId = any())
+            channelDao.titlesForMetadata(SOURCE_ID, includeHidden = false, profileId = any())
         } returns listOf(
+            ChannelTitle(id = 1L, name = "Naruto", kind = MediaKind.SERIES.name),
             ChannelTitle(id = 2L, name = "A Film", kind = MediaKind.VOD.name),
         )
 
         assertEquals(listOf(2L), repository.suggestions(SOURCE_ID, kind = MediaKind.VOD).map { it.channelId })
+    }
+
+    /** Somebody in front of a deck is given something else to look at meanwhile. */
+    @Test
+    fun `asked not to wait, it says nothing until the catalogue is in memory`() = runTest {
+        watched(*learned())
+        catalogue("Naruto")
+
+        assertTrue(repository.suggestions(SOURCE_ID, mayWait = false).isEmpty())
+        // Which it is by now: asking is what starts the reading.
+        assertEquals(listOf(1L), repository.suggestions(SOURCE_ID, mayWait = false).map { it.channelId })
     }
 
     /** A tile that was answered for on its own page has to leave the row it was opened from. */

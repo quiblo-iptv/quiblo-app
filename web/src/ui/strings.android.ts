@@ -577,8 +577,6 @@ export const words = {
   home_hero_play: "Play",
   home_hero_shuffle: "Show different featured titles",
   home_hero_position: "Featured, %1$d of %2$d",
-  pick_title: "Pick for me",
-  pick_home_heading: "Can’t decide?",
   pick_random_movie: "Random movie",
   pick_random_series: "Random series",
   pick_from_quiblo: "Quiblo suggests",

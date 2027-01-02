@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -61,52 +60,36 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.quiblo.core.data.PickFrom
-import dev.quiblo.core.model.MediaKind
 import dev.quiblo.designsystem.QuibloDisplayFamily
 import dev.quiblo.feature.browse.PickUiState
 import dev.quiblo.feature.browse.label
-import dev.quiblo.feature.browse.labelRes
+import dev.quiblo.feature.browse.pickLabelRes
 import dev.quiblo.tv.ui.common.TvChip
 import dev.quiblo.tv.ui.common.TvFocusRow
 import dev.quiblo.tv.ui.common.insistOnFocus
 import dev.quiblo.feature.browse.R as BrowseR
 
-/** Films or series, and what they are drawn from: two lines above the card, and one press up from it. */
+/** What this is, and what it is drawn from: two lines above the card, and the second is one press up from it. */
 @Composable
 @Suppress("LongParameterList") // Each thing that can be pressed in the two lines, and where the remote goes in them.
 internal fun TvPickChips(
     state: PickUiState,
     chosenSource: FocusRequester,
     allGenres: FocusRequester,
-    onShow: (MediaKind) -> Unit,
     onDrawFrom: (PickFrom) -> Unit,
     onOpenList: () -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.focusGroup()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(BrowseR.string.pick_title),
-                color = Color.White,
-                fontFamily = QuibloDisplayFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 24.sp,
-                modifier = Modifier
-                    .padding(end = 16.dp)
-                    .semantics { heading() },
-            )
-            listOf(MediaKind.VOD, MediaKind.SERIES).forEach { kind ->
-                TvChip(
-                    label = stringResource(kind.labelRes),
-                    isSelected = kind == state.kind,
-                    onClick = { onShow(kind) },
-                )
-            }
-        }
+        Text(
+            text = stringResource(state.kind.pickLabelRes),
+            color = Color.White,
+            fontFamily = QuibloDisplayFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 24.sp,
+            modifier = Modifier.semantics { heading() },
+        )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier

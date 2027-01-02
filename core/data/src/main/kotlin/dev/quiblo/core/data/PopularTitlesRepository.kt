@@ -19,6 +19,7 @@
 package dev.quiblo.core.data
 
 import dev.quiblo.core.database.dao.ChannelDao
+import dev.quiblo.core.database.dao.ChannelTitle
 import dev.quiblo.core.database.dao.PopularTitleDao
 import dev.quiblo.core.database.entity.PopularTitleEntity
 import dev.quiblo.core.model.MediaKind
@@ -26,6 +27,7 @@ import dev.quiblo.core.model.Profile
 import dev.quiblo.source.tmdb.PopularTitle
 import dev.quiblo.source.tmdb.TmdbClient
 import dev.quiblo.source.tmdb.TmdbPopular
+import dev.quiblo.source.tmdb.cleanedForSearch
 import dev.quiblo.source.tmdb.titleIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +103,15 @@ class PopularTitlesRepository(
      */
     suspend fun popular(sourceId: Long, perKind: Int = DEFAULT_PER_KIND): List<PopularEntry> {
         refreshIfStale()
+        return held(sourceId, perKind)
+    }
 
+    /**
+     * The same, out of the last lists there were and never off the network.
+     *
+     * For a screen somebody is waiting in front of. The list is a day old at worst, and Home asks for a new one.
+     */
+    suspend fun held(sourceId: Long, perKind: Int = DEFAULT_PER_KIND): List<PopularEntry> {
         val held = dao.all()
         if (held.isEmpty()) return emptyList()
 
@@ -120,7 +130,9 @@ class PopularTitlesRepository(
         // Fast indexed lookup for the ~10-20 popular titles rather than scanning 60,000 catalogue rows.
         val matchedRows = KIND_ORDER.flatMap { kind ->
             val searchTitles = topByKind[kind].orEmpty()
-                .map { it.title.titleIdentity().searchTitle }
+                // Both ways of reading a name that ends in a year: `Wonder Woman 1984` is called that, and the
+                // provider's `(2020)` after it is what its own name was cleaned of.
+                .flatMap { listOf(it.title.titleIdentity().searchTitle, it.title.cleanedForSearch().lowercase()) }
                 .filter { it.isNotBlank() }
                 .distinct()
             if (searchTitles.isEmpty()) {
@@ -128,7 +140,7 @@ class PopularTitlesRepository(
             } else {
                 channelDao.findAllBySearchTitles(Profile.NONE_ID, sourceId, kind.name, searchTitles)
                     .map { row ->
-                        dev.quiblo.core.database.dao.ChannelTitle(
+                        ChannelTitle(
                             id = row.channel.id,
                             name = row.channel.name,
                             kind = row.channel.kind,

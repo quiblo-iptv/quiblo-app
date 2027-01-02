@@ -141,6 +141,11 @@ class PickViewModel(
 
     private val artwork = TitleArtwork(viewModelScope, metadataRepository, channelLogoRepository)
 
+    init {
+        // So that the first card already knows whether there is anybody to ask about it. See `BrowseViewModel`.
+        viewModelScope.launch { metadataRepository.load() }
+    }
+
     /** What was asked for. [shuffles] is not part of the question: a new number is the same one, dealt again. */
     private data class Game(
         val kind: MediaKind,
@@ -237,9 +242,6 @@ class PickViewModel(
         // it was being dealt.
         val held = pile.value
         if (held.isOver || table.copy(pile = held).left.size >= CARDS_IN_HAND) return
-        // Before the first deal and not only at the start of the class: what is popular cannot be asked for
-        // without the key, and a deck that lost that race would be dealt without it. See `extraRowsFor`.
-        metadataRepository.load()
         val more = picks.deal(
             sourceId = sourceId,
             kind = game.kind,
@@ -279,11 +281,6 @@ class PickViewModel(
     fun open(kind: MediaKind, visit: Long = 0L) {
         if (visit == this.visit) return
         this.visit = visit
-        show(kind)
-    }
-
-    /** The other kind, from the beginning: a genre of films is reset when switching kinds. */
-    fun show(kind: MediaKind) {
         tonight.value = null
         game.value = Game(kind = kind)
     }

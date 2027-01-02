@@ -39,13 +39,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * disk read on a television's storage, which is where the second or two before the first poster
  * goes.
  *
- * So the same queries are run while the sting is playing, and their answers are thrown away. What
- * survives is what makes the difference: SQLite's page cache holds the index pages the real query
- * will walk, and Room has compiled the statements. The screen that follows pays for neither.
+ * So the same queries are run while the sting is playing. SQLite's page cache then holds the index
+ * pages the real query will walk, and Room has compiled the statements.
  *
- * **The results are deliberately discarded.** Holding them would mean a second copy of the
- * catalogue outliving the screen that wanted it, and the queries are cheap to repeat once the
- * pages are hot — which is the whole claim being made here.
+ * **The repositories keep the answers**, a few of them and the last ones only (`LastAnswers`), so the tab
+ * that asks the same thing a moment later is given the rows themselves. They were thrown away once, for
+ * fear of a second copy of the catalogue: these are the tops of its shelves, a few thousand rows and not
+ * sixty, and on a slow processor sorting them again was the longer half of the wait.
  *
  * Run again whenever the profile changes, because a profile is part of every one of these queries:
  * the favourites join, the hidden categories and the per-viewer merge switch all key off it, so

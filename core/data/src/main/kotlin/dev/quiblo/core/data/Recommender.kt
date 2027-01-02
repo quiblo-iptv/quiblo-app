@@ -18,10 +18,12 @@
 
 package dev.quiblo.core.data
 
+import dev.quiblo.core.common.SCRIPT_MASK_UNKNOWN
 import dev.quiblo.core.model.MediaKind
 import dev.quiblo.core.model.Opinion
 import dev.quiblo.core.model.WatchOrigin
 import dev.quiblo.source.tmdb.NO_YEAR
+import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.min
@@ -155,9 +157,11 @@ data class CandidateTitle(
     val year: Int = NO_YEAR,
     /** The shelf it is on, for a title nothing else is known about. */
     val category: String? = null,
+    /** The writing systems its name is in, as the catalogue row has them. */
+    val scriptMask: Int = SCRIPT_MASK_UNKNOWN,
 ) {
 
-    val key: TitleKey get() = workOf(kind, title, year, facts)
+    val key: TitleKey = workOf(kind, title, year, facts)
 }
 
 /** The year as the provider wrote it, or as the film database knows it when the provider did not. */
@@ -254,36 +258,40 @@ object Recommender {
         settled: List<TitleKey> = emptyList(),
         perSeed: Int = PER_SEED,
         random: Random? = null,
+    ): List<Suggestion> =
+        suggest(watched, CandidatePool(candidates.asSequence()), now, hourOfDay, limit, settled, perSeed, random)
+
+    /**
+     * The same, out of a [pool] that is kept from one question to the next.
+     *
+     * @param kind films or series alone, or null for both.
+     */
+    @Suppress("LongParameterList")
+    fun suggest(
+        watched: List<WatchedTitle>,
+        pool: CandidatePool,
+        now: Long,
+        hourOfDay: Int = 0,
+        limit: Int = DEFAULT_LIMIT,
+        settled: List<TitleKey> = emptyList(),
+        perSeed: Int = PER_SEED,
+        random: Random? = null,
+        kind: MediaKind? = null,
     ): List<Suggestion> {
-        if (!hasLearnedEnough(watched)) return emptyList()
+        val seeds = if (hasLearnedEnough(watched)) seedsAmong(watched, now, hourOfDay) else emptyList()
+        if (seeds.isEmpty()) return emptyList()
 
-        // A thumbs-down is not a weak seed, it is not a seed. Scoring it at a low weight would
-        // still let it choose tiles whenever nothing else was competing for them.
-        val seeds = watched
-            .filter { it.opinion != Opinion.DOWN && it.canPropose }
-            .map { it to it.weight(now, hourOfDay) }
-            .filter { (_, weight) -> weight > 0.0 }
-            .sortedByDescending { it.second }
-            .take(SEED_COUNT)
-        val open = if (seeds.isEmpty()) {
-            emptyList()
-        } else {
-            val closed = SettledTitles(watched.map { it.key } + settled)
-            candidates.filter { it.isWorthOffering && it.key !in closed }
-        }
-        if (open.isEmpty()) return emptyList()
+        val open = pool.candidates
+        val taken = BooleanArray(pool.size) { !open[it].mayBeOffered(kind) }
 
-        // Index open candidates by (kind, name) so marking all duplicate copies of a chosen title
-        // is O(1) instead of scanning the entire catalogue on every pick.
-        val indicesByTitle = HashMap<Pair<MediaKind, String>, MutableList<Int>>(open.size)
-        open.forEachIndexed { index, candidate ->
-            indicesByTitle.getOrPut(candidate.kind to candidate.key.name) { mutableListOf() }.add(index)
-        }
+        // Every copy of a title and not only one: the next quality of the same film scores the same, and was the
+        // next tile in the row (`BUG-119`).
+        fun take(key: TitleKey) = pool.copiesOf(key).forEach { taken[it] = true }
+        watched.forEach { take(it.key) }
+        settled.forEach { take(it) }
 
-        val rarity = rarityOf(open)
         val capPerShelf = maxOf(limit * SHELF_CAP_MULTIPLIER, MIN_SHELF_CAP)
-        val shelves = seeds.map { (seed, weight) -> Shelf(seed, weight, seed.topAffinities(open, rarity, capPerShelf)) }
-        val taken = BooleanArray(open.size)
+        val shelves = seeds.map { (seed, weight) -> Shelf(seed, weight, seed.topAffinities(pool, taken, capPerShelf)) }
         val chosen = mutableListOf<Suggestion>()
         val fatigue = mutableMapOf<String, Double>()
 
@@ -292,13 +300,8 @@ object Recommender {
         repeat(perSeed) {
             shelves.forEach { shelf ->
                 if (chosen.size >= limit) return@forEach
-                val chosenIndex = shelf.pick(open, taken, fatigue, random) ?: return@forEach
-                val candidate = open[chosenIndex]
-                // Every copy of it and not only this one: the next quality of the same film scores the same,
-                // and was the next tile in the row (`BUG-119`).
-                indicesByTitle[candidate.kind to candidate.key.name]?.forEach { idx ->
-                    if (open[idx].key.mayBe(candidate.key)) taken[idx] = true
-                }
+                val candidate = shelf.pick(open, taken, fatigue, random)?.let { open[it] } ?: return@forEach
+                take(candidate.key)
                 chosen += Suggestion(candidate.channelId, candidate.kind, shelf.seed.title)
                 candidate.subjects.forEach { fatigue[it] = (fatigue[it] ?: 1.0) * SATURATION }
             }
@@ -307,7 +310,21 @@ object Recommender {
         return chosen
     }
 
+    /** What is worth asking after, and how much, the most telling first. */
+    private fun seedsAmong(watched: List<WatchedTitle>, now: Long, hourOfDay: Int): List<Pair<WatchedTitle, Double>> =
+        // A thumbs-down is not a weak seed, it is not a seed. Scoring it at a low weight would
+        // still let it choose tiles whenever nothing else was competing for them.
+        watched
+            .filter { it.opinion != Opinion.DOWN && it.canPropose }
+            .map { it to it.weight(now, hourOfDay) }
+            .filter { (_, weight) -> weight > 0.0 }
+            .sortedByDescending { it.second }
+            .take(SEED_COUNT)
+
     private data class ScoredIndex(val index: Int, val affinity: Double, val channelId: Long)
+
+    /** The id breaks ties, so the same input gives the same row twice running. */
+    private val BEST_FIRST = compareByDescending<ScoredIndex> { it.affinity }.thenBy { it.channelId }
 
     /** One watched title, and its strongest positive-affinity candidates sorted descending. */
     private class Shelf(
@@ -387,18 +404,45 @@ object Recommender {
         }
     }
 
-    private fun WatchedTitle.topAffinities(
-        open: List<CandidateTitle>,
-        rarity: Map<String, Double>,
-        cap: Int,
-    ): List<ScoredIndex> {
-        val positive = ArrayList<ScoredIndex>()
-        open.forEachIndexed { index, candidate ->
-            val alike = affinityTo(candidate, rarity)
-            if (alike > 0.0) positive += ScoredIndex(index, alike, candidate.channelId)
+    /** The [cap] titles most like this one, best first. */
+    private fun WatchedTitle.topAffinities(pool: CandidatePool, taken: BooleanArray, cap: Int): List<ScoredIndex> {
+        // The worst on top, where it can be dropped for a better one.
+        val best = PriorityQueue(BEST_FIRST.reversed())
+        fun offer(index: Int, alike: Double) {
+            val worst = best.peek()?.affinity ?: 0.0
+            if (alike <= 0.0 || (best.size >= cap && alike < worst)) return
+            best += ScoredIndex(index, alike, pool.candidates[index].channelId)
+            if (best.size > cap) best.poll()
         }
-        positive.sortWith(compareByDescending<ScoredIndex> { it.affinity }.thenBy { it.channelId })
-        return if (positive.size > cap) positive.subList(0, cap) else positive
+
+        if (facts.genres.isEmpty()) {
+            // Two titles nobody has described: are they on one shelf?
+            pool.undescribedOn(kind, category).forEach { if (!taken[it]) offer(it, SAME_SHELF) }
+        } else {
+            eachLike(pool, taken, ::offer)
+        }
+        return best.sortedWith(BEST_FIRST)
+    }
+
+    /**
+     * Everything with a genre or a word in common with this, and how alike the two are.
+     *
+     * The words and the genres of the one title are looked up, and not those of every other: what shares neither
+     * is never looked at.
+     */
+    private fun WatchedTitle.eachLike(pool: CandidatePool, taken: BooleanArray, found: (Int, Double) -> Unit) {
+        val genres = IntArray(pool.size)
+        val words = DoubleArray(pool.size)
+        facts.sharedGenres.forEach { genre -> pool.about(genre).forEach { genres[it]++ } }
+        facts.keywords.forEach { word ->
+            val rarity = pool.rarityOf(word)
+            pool.saying(word).forEach { words[it] += rarity }
+        }
+        for (index in 0 until pool.size) {
+            if (!taken[index] && (genres[index] > 0 || words[index] > 0.0)) {
+                found(index, affinityTo(pool.candidates[index], genres[index], words[index]))
+            }
+        }
     }
 
     /** Something has to be known about a title before it can be like another: what it is, or where it sits. */
@@ -411,6 +455,9 @@ object Recommender {
      */
     private val CandidateTitle.isWorthOffering: Boolean
         get() = facts.rating.let { it == null || it <= 0.0 || it >= MINIMUM_RATING }
+
+    private fun CandidateTitle.mayBeOffered(wanted: MediaKind?): Boolean =
+        isWorthOffering && (wanted == null || kind == wanted)
 
     /** What the row has said once this is in it: its genres, or its shelf when it has none. */
     private val CandidateTitle.subjects: List<String>
@@ -492,19 +539,19 @@ object Recommender {
      * A weighted sum rather than a product, so that one missing fact costs its own share and not
      * the answer. The weights are in [Weights] with the sentence that justifies each.
      */
-    private fun WatchedTitle.affinityTo(candidate: CandidateTitle, rarity: Map<String, Double>): Double {
-        val isDescribed = facts.genres.isNotEmpty() && candidate.facts.genres.isNotEmpty()
-        return if (isDescribed) subjectAffinityTo(candidate, rarity) else shelfAffinityTo(candidate)
-    }
-
-    private fun WatchedTitle.subjectAffinityTo(candidate: CandidateTitle, rarity: Map<String, Double>): Double {
+    private fun WatchedTitle.affinityTo(candidate: CandidateTitle, sharedGenres: Int, sharedRarity: Double): Double {
         val mine = facts
         val theirs = candidate.facts
 
-        val genre = overlap(mine.sharedGenres, theirs.sharedGenres)
-        val keyword = weightedOverlap(mine.keywords, theirs.keywords, rarity)
+        // Over the square root of both counts. Dividing by the count itself is a mean, which punishes a title that
+        // matches one loved genre strongly and carries three the viewer has no opinion about; not dividing lets
+        // anything filed under eight genres win by breadth. Both counts, because the candidate's alone went past 1.
+        val of = sqrt(mine.sharedGenres.size.toDouble() * theirs.sharedGenres.size)
+        val genre = if (of > 0.0) sharedGenres / of else 0.0
+        val keyword = min(sharedRarity / KEYWORD_SATURATION, 1.0)
         // Being about the same thing is the ticket in. Everything below is which of those to prefer.
-        if (Weights.GENRE * genre + Weights.KEYWORD * keyword < MINIMUM_SUBJECT) return 0.0
+        val isAboutTheSame = Weights.GENRE * genre + Weights.KEYWORD * keyword >= MINIMUM_SUBJECT
+        if (theirs.genres.isEmpty() || !isAboutTheSame) return 0.0
 
         val form = if (mine.form(kind) == theirs.form(candidate.kind)) 1.0 else 0.0
         val language = when {
@@ -533,13 +580,6 @@ object Recommender {
             Weights.QUALITY * quality
     }
 
-    /** The same question about two titles nobody has described: are they on one shelf? */
-    private fun WatchedTitle.shelfAffinityTo(candidate: CandidateTitle): Double {
-        val isUndescribed = facts.genres.isEmpty() && candidate.facts.genres.isEmpty()
-        val isSameShelf = kind == candidate.kind && !category.isNullOrBlank() && category == candidate.category
-        return if (isUndescribed && isSameShelf) SAME_SHELF else 0.0
-    }
-
     /**
      * How much a genre is still worth once the row has used it.
      *
@@ -551,59 +591,6 @@ object Recommender {
         val said = subjects
         if (said.isEmpty()) return 1.0
         return said.sumOf { fatigue[it] ?: 1.0 } / said.size
-    }
-
-    /**
-     * Shared members over the square root of both counts: 1 for the same genres, 0 for none in common.
-     *
-     * The square roots rather than the counts: dividing by the count is a mean, and a mean punishes
-     * a title that matches one loved genre strongly and carries three the viewer has no opinion
-     * about — which is most titles. Not dividing at all lets anything filed under eight genres win
-     * by breadth. Both of them rather than the candidate's alone, because that went past 1 — two titles of
-     * four genres each were twice as alike as two titles can be — and outweighed every other signal there is.
-     */
-    private fun overlap(mine: List<String>, theirs: List<String>): Double {
-        if (mine.isEmpty() || theirs.isEmpty()) return 0.0
-        val shared = theirs.count { it in mine }
-        return shared / sqrt(mine.size.toDouble() * theirs.size)
-    }
-
-    /**
-     * The same, with each shared word worth how rare it is.
-     *
-     * "the", "story" and "life" are shared by half a catalogue and say nothing; "pirate",
-     * "assassin" and "ninja" are shared by a handful and say almost everything. Weighting by
-     * rarity is what makes a description a signal rather than noise, and it is the difference
-     * between One Piece answering with another pirate story and answering with any adventure.
-     */
-    private fun weightedOverlap(mine: Set<String>, theirs: Set<String>, rarity: Map<String, Double>): Double {
-        if (mine.isEmpty() || theirs.isEmpty()) return 0.0
-        val small = if (mine.size <= theirs.size) mine else theirs
-        val large = if (mine.size <= theirs.size) theirs else mine
-        var score = 0.0
-        for (word in small) {
-            if (word in large) score += rarity[word] ?: 0.0
-        }
-        if (score <= 0.0) return 0.0
-        return min(score / KEYWORD_SATURATION, 1.0)
-    }
-
-    /**
-     * How rare each keyword is across the candidates, as inverse document frequency.
-     *
-     * Computed over the catalogue in front of us rather than from a fixed list, so it describes
-     * *this* provider: a service that carries nothing but Arabic drama has a different set of
-     * common words to one that carries nothing but Hollywood films, and a rarity table shipped
-     * with the app would be wrong for both.
-     */
-    private fun rarityOf(candidates: List<CandidateTitle>): Map<String, Double> {
-        if (candidates.isEmpty()) return emptyMap()
-        val counts = mutableMapOf<String, Int>()
-        candidates.forEach { candidate ->
-            candidate.facts.keywords.forEach { word -> counts[word] = (counts[word] ?: 0) + 1 }
-        }
-        val total = candidates.size.toDouble()
-        return counts.mapValues { (_, count) -> ln(total / count) }
     }
 
     /** 1 when two numbers are equal, 0 when they are [span] apart or either is missing. */

@@ -108,8 +108,6 @@
       Pick for me (FEAT-055): one title at a time, and three yeses make a choice. Here rather than in either
       app, as My List's words are. Who suggests is always named: Quiblo, chance, or a category.
     -->
-    <string name="pick_title">Pick for me</string>
-    <string name="pick_home_heading">Can’t decide?</string>
     <string name="pick_random_movie">Random movie</string>
     <string name="pick_random_series">Random series</string>
     <string name="pick_from_quiblo">Quiblo suggests</string>

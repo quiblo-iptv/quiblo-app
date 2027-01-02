@@ -49,13 +49,15 @@ export function Home() {
         ...rows.reduce<readonly FeedEntry[]>((all, it) => all.concat(it), []).map((it) => it.channel),
         ...library.catalogue.recentlyAdded(RECENT_LIMIT).items,
       ]
-      list.push(shelf('picks', t('pick_home_heading'), PICK_TILE_HEIGHT, () => (
-        <div class="pick-tiles">
-          {kinds.map((kind) => (
-            <PickTile key={kind} kind={kind} covers={coversOf(kind, shown)} onPress={() => navigation.push({ kind: 'pick', of: kind })} />
-          ))}
-        </div>
-      )))
+      list.push({
+        key: 'picks', height: PICK_TILE_HEIGHT, render: () => (
+          <div class="pick-tiles">
+            {kinds.map((kind) => (
+              <PickTile key={kind} kind={kind} covers={coversOf(kind, shown)} onPress={() => navigation.push({ kind: 'pick', of: kind })} />
+            ))}
+          </div>
+        ),
+      })
     }
 
     const feed = (row: FeedRowId, title: StringId, isRanked: boolean) => {
@@ -121,7 +123,7 @@ function coversOf(kind: PickKind, shown: readonly (Channel | null)[]): readonly 
   return covers
 }
 
-/** "Can't decide?" for one kind (FEAT-055): `TvPickTiles.kt`. */
+/** The way into Pick for me, for one kind (FEAT-055): `TvPickTiles.kt`. */
 function PickTile({ kind, covers, onPress }: { kind: PickKind; covers: readonly string[]; onPress: () => void }) {
   const ambient = useAmbientSink()
   return (

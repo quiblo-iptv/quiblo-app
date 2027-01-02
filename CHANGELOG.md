@@ -15,6 +15,23 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+### Changed
+
+- **Pick for me draws from real genres.** Choose Horror, Comedy, Drama and so on, instead of your provider's
+  categories.
+- **My List is for films and series.** Live channels are no longer shown there.
+
+### Fixed
+
+- **Pick for me opens faster**, mixes its cards better, and is where you left it when you come back the same
+  evening.
+- **The opening screen says what it is doing after an update.** It updates the database and indexes your library
+  there, instead of slowing down the pages afterwards, and the choice of profiles waits for your profiles instead of
+  looking empty.
+- **The eye answers at once** when you mark something as watched or take it back, even with a very large playlist.
+- **The ambient light round the picture is back in the player**, on the phone and on the television.
+- **Covers load faster.**
+
 ## 0.40.0
 
 ### Added

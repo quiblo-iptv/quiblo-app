@@ -15,6 +15,8 @@ Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ve
 
 ## Unreleased
 
+## 0.40.1
+
 ### Changed
 
 - **Pick for me draws from real genres.** Choose Horror, Comedy, Drama and so on, instead of your provider's
